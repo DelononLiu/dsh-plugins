@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { compareVersions, detectKernelUpdate, localVersions, readCache, KERNEL_PACKAGE } from '../src/kernel-update.js'
+import { compareVersions, detectKernelUpdate, localVersions, newestPublished, readCache, KERNEL_PACKAGE } from '../src/kernel-update.js'
 
 let pool: string
 let env: NodeJS.ProcessEnv
@@ -22,12 +22,20 @@ function putRuntime(version: string): void {
   writeFileSync(join(dir, '.dsh-runtime.json'), JSON.stringify({ version }))
 }
 
-/** 假 registry 响应（只用到 dist-tags）。 */
-function tagsFetch(distTags: Record<string, string>, count = { n: 0 }): typeof fetch {
+/** 假 registry 响应：可同时给 dist-tags 与已发布版本清单（缺省只给前者）。 */
+function registryFetch(payload: { tags?: Record<string, string>; versions?: string[] }, count = { n: 0 }): typeof fetch {
   return (async () => {
     count.n += 1
-    return { ok: true, status: 200, json: async () => ({ 'dist-tags': distTags }) }
+    const body: Record<string, unknown> = {}
+    if (payload.tags !== undefined) body['dist-tags'] = payload.tags
+    if (payload.versions !== undefined) body.versions = Object.fromEntries(payload.versions.map((v) => [v, { version: v }]))
+    return { ok: true, status: 200, json: async () => body }
   }) as unknown as typeof fetch
+}
+
+/** 只给 dist-tags 的便捷写法（旧用例沿用）。 */
+function tagsFetch(distTags: Record<string, string>, count = { n: 0 }): typeof fetch {
+  return registryFetch({ tags: distTags }, count)
 }
 
 beforeEach(() => {
@@ -53,6 +61,35 @@ describe('compareVersions', () => {
   })
 })
 
+describe('newestPublished', () => {
+  it('按版本序取最高，不按 tag 名取（latest 落后于 next 的真实形态）', () => {
+    const r = newestPublished([], { latest: '0.2.1-rc.2', next: '0.2.1-rc.3', alpha: '0.2.1-alpha.5' })
+    expect(r.version).toBe('0.2.1-rc.3')
+    expect(r.tag).toBe('next')
+  })
+
+  it('已发布清单里有、tag 尚未推进的版本也能取到', () => {
+    const r = newestPublished(['0.2.1-rc.2', '0.2.1-rc.3'], { latest: '0.2.1-rc.2' })
+    expect(r.version).toBe('0.2.1-rc.3')
+    expect(r.tag).toBeNull() // 没有 tag 指向它
+  })
+
+  it('多个 tag 指向同一最高版本时优先 latest，其次 next', () => {
+    expect(newestPublished([], { latest: '0.2.1-rc.3', next: '0.2.1-rc.3' }).tag).toBe('latest')
+    expect(newestPublished([], { next: '0.2.1-rc.3', alpha: '0.2.1-rc.3' }).tag).toBe('next')
+  })
+
+  it('非 semver 的 tag 值被跳过；没有任何可解析版本 → null', () => {
+    expect(newestPublished([], { latest: 'beta' })).toEqual({ version: null, tag: null })
+    expect(newestPublished(['not-a-version'], {})).toEqual({ version: null, tag: null })
+  })
+
+  it('并集去重：同一版本同时出现在清单与 tag 里不会重复计算', () => {
+    const r = newestPublished(['0.2.1-rc.3'], { next: '0.2.1-rc.3' })
+    expect(r).toEqual({ version: '0.2.1-rc.3', tag: 'next' })
+  })
+})
+
 describe('localVersions', () => {
   it('池内版本降序；池为空/不存在 → []', () => {
     expect(localVersions({ ...env, DSH_RUNTIMES: join(pool, 'missing') })).toEqual([])
@@ -63,7 +100,7 @@ describe('localVersions', () => {
 })
 
 describe('detectKernelUpdate', () => {
-  it('本机落后于官方 latest → updateAvailable，latest 取 dist-tags.latest', async () => {
+  it('本机落后于官方最高版本 → updateAvailable，latest 取并集里 semver 最大者', async () => {
     putRuntime('0.1.7-rc.2')
     const info = await detectKernelUpdate({ env, fetchImpl: tagsFetch({ latest: '0.2.0-rc.2', next: '0.2.0-rc.2', alpha: '0.1.7-alpha.2' }) })
     expect(info.local).toBe('0.1.7-rc.2')
@@ -73,10 +110,44 @@ describe('detectKernelUpdate', () => {
     expect(info.error).toBeUndefined()
   })
 
-  it('latest 缺省时回落 next', async () => {
+  it('只有 next tag 时也能取到（不再依赖 latest 存在）', async () => {
     putRuntime('0.1.7-rc.2')
     const info = await detectKernelUpdate({ env, fetchImpl: tagsFetch({ next: '0.2.0-rc.2' }) })
     expect(info.latest).toBe('0.2.0-rc.2')
+    expect(info.latestTag).toBe('next')
+  })
+
+  /** 回归：官方 `latest` 落后于 `next` 时曾把 rc.2 报成最新（漏报 rc.3）。 */
+  it('latest 落后于 next → 报 next 的更高版本，不被 tag 名骗（回归 2026-10）', async () => {
+    putRuntime('0.2.0-rc.2')
+    const info = await detectKernelUpdate({
+      env,
+      fetchImpl: registryFetch({
+        tags: { latest: '0.2.1-rc.2', next: '0.2.1-rc.3', alpha: '0.2.1-alpha.5' },
+        versions: ['0.2.0-rc.2', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3'],
+      }),
+    })
+    expect(info.latest).toBe('0.2.1-rc.3')
+    expect(info.latestTag).toBe('next')
+    expect(info.updateAvailable).toBe(true)
+  })
+
+  it('新版本已发布但还没有 tag 指向 → 仍按清单取到', async () => {
+    putRuntime('0.2.0-rc.2')
+    const info = await detectKernelUpdate({
+      env,
+      fetchImpl: registryFetch({ tags: { latest: '0.2.1-rc.2' }, versions: ['0.2.1-rc.2', '0.2.1-rc.3'] }),
+    })
+    expect(info.latest).toBe('0.2.1-rc.3')
+    expect(info.latestTag).toBeNull()
+    expect(info.updateAvailable).toBe(true)
+  })
+
+  it('本机等于并集最高版本 → updateAvailable=false', async () => {
+    putRuntime('0.2.1-rc.3')
+    const info = await detectKernelUpdate({ env, fetchImpl: registryFetch({ tags: { latest: '0.2.1-rc.2', next: '0.2.1-rc.3' } }) })
+    expect(info.latest).toBe('0.2.1-rc.3')
+    expect(info.updateAvailable).toBe(false)
   })
 
   it('本机已是官方最新 → updateAvailable=false（不谎报有更新）', async () => {
@@ -158,13 +229,34 @@ describe('detectKernelUpdate', () => {
     expect(info.error).toMatch(/dist-tags/)
   })
 
+  it('只有 versions、没有 dist-tags → 仍能取到最新（缺 tag 不再当成残缺响应）', async () => {
+    putRuntime('0.2.0-rc.2')
+    const info = await detectKernelUpdate({ env, fetchImpl: registryFetch({ versions: ['0.2.0-rc.2', '0.2.1-rc.3'] }) })
+    expect(info.error).toBeUndefined()
+    expect(info.distTags).toEqual({})
+    expect(info.latest).toBe('0.2.1-rc.3')
+  })
+
+  it('旧格式缓存（无 schema，可能是按 tag 名取错的结论）被作废', async () => {
+    putRuntime('0.1.7-rc.2')
+    writeFileSync(join(pool, '.kernel-update-check.json'), JSON.stringify({
+      local: '0.1.7-rc.2', pooled: ['0.1.7-rc.2'],
+      distTags: { latest: '0.2.1-rc.2', next: '0.2.1-rc.3' },
+      latest: '0.2.1-rc.2', updateAvailable: true,
+      checkedAt: new Date().toISOString(), cached: false,
+    }))
+    expect(readCache(env)).toBeNull()
+  })
+
   it('缓存文件落在池旁且写入的是本次结果（可审计）', async () => {
     putRuntime('0.1.7-rc.2')
     await detectKernelUpdate({ env, fetchImpl: tagsFetch({ latest: '0.2.0-rc.2' }) })
     const file = join(pool, '.kernel-update-check.json')
     expect(existsSync(file)).toBe(true)
-    const cached = JSON.parse(readFileSync(file, 'utf8')) as { latest: string; updateAvailable: boolean }
+    const cached = JSON.parse(readFileSync(file, 'utf8')) as { schema: number; latest: string; latestTag: string | null; updateAvailable: boolean }
+    expect(cached.schema).toBe(2) // 旧结论（按 tag 名取 latest）不可复用
     expect(cached.latest).toBe('0.2.0-rc.2')
+    expect(cached.latestTag).toBe('latest')
     expect(cached.updateAvailable).toBe(true)
     expect(readCache(env)?.latest).toBe('0.2.0-rc.2')
   })

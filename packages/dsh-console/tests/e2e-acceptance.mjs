@@ -47,11 +47,11 @@ const step = (n, ok, extra = '') => {
 
 // 先确保版本在池（首次运行会真导入；已存在则跳过——不能用 || 让两种结果都算通过）
 if (!c.listRuntimePool().versions.some((v) => v.version === '0.1.2-rc.1')) {
-  const imported = c.importRuntimeVersion('0.1.2-rc.1')
+  const imported = await c.importRuntimeVersion('0.1.2-rc.1')
   step('首次运行：导入 runtime 0.1.2-rc.1', imported.ok, imported.error ?? '')
 }
 step('池内有 0.1.2-rc.1 且自检通过', c.listRuntimePool().versions.some((v) => v.version === '0.1.2-rc.1' && v.ok))
-step('重复导入被拒（池不可变）', c.importRuntimeVersion('0.1.2-rc.1').ok === false)
+step('重复导入被拒（池不可变）', (await c.importRuntimeVersion('0.1.2-rc.1')).ok === false)
 const pool = c.listRuntimePool()
 step('池内版本自检通过', pool.versions.every((v) => v.ok), JSON.stringify(pool.versions))
 step('模板清单来自仓库 profiles/', JSON.stringify(c.listTemplates()) === JSON.stringify(['dev', 'explorer', 'master', 'minimal']), JSON.stringify(c.listTemplates()))

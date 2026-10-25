@@ -55,7 +55,7 @@ import {
   type Registry,
 } from './registry.js'
 import { currentRuntimeVersion, kernelVersionAt, linkRuntimeInto, runtimeReady } from './runtimes.js'
-import { importRuntime, listRuntimes, poolRoot, removeRuntime, runtimeDir, verifyRuntime } from './runtimes.js'
+import { importRuntime, installKernelFromNpm, listRuntimes, poolRoot, removeRuntime, runtimeDir, verifyRuntime } from './runtimes.js'
 import { resolveKernelVersion } from './kernel-version.js'
 import { detectKernelUpdate } from './kernel-update.js'
 import { archiveInstance, deleteGuard, restoreInstance } from './lifecycle.js'
@@ -349,6 +349,9 @@ export class ConsoleService extends TypertRemoteService {
    */
   /** 直连守护控制面的 HTTP 实现（可注入，测试用；默认全局 fetch）。 */
   static fetchImpl: typeof fetch = fetch
+  /** 内核 runtime 安装实现（可注入，测试用）：默认 npm 安装到池内 staging 再导入。 */
+  static kernelInstallImpl: typeof installKernelFromNpm = installKernelFromNpm
+
   /** 删除前等待实例进程退出的上限（超时即放弃归档，绝不归档活实例）。 */
   static DELETE_STOP_TIMEOUT_MS = 5_000
 
@@ -1069,8 +1072,17 @@ export class ConsoleService extends TypertRemoteService {
           } else if (method === 'listDeletedInstances') {
             result = this.listDeletedInstances()
           } else if (method === 'importRuntimeVersion') {
+            // async（本机没有该版本时要跑 npm 安装，可能几分钟）→ 异步回执，勿把 Promise 当结果。
             const { version, source } = (frame.payload?.args ?? {}) as { version: string; source?: string }
-            result = this.importRuntimeVersion(version, source)
+            void this.importRuntimeVersion(version, source).then((value) => {
+              const ok = value.ok !== false
+              res.writeHead(ok ? 200 : 400, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ type: 'server-response', rpcId: frame.rpcId, result: ok ? { ok: true, value } : { ok: false, error: { code: 'control-error', message: value.error ?? '导入失败', details: {} } } }))
+            }).catch((err) => {
+              res.writeHead(500, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ type: 'server-response', rpcId: frame.rpcId, result: { ok: false, error: { code: 'internal', message: err instanceof Error ? err.message : String(err), details: {} } } }))
+            })
+            return
           } else if (method === 'removeRuntimeVersion') {
             const { version } = (frame.payload?.args ?? {}) as { version: string }
             result = this.removeRuntimeVersion(version)
@@ -2589,23 +2601,51 @@ export class ConsoleService extends TypertRemoteService {
     return detectKernelUpdate({ refresh: refresh === true })
   }
 
+  /** 同一时刻只允许一个 npm 安装（避免并发写 staging / 池）。 */
+  private kernelInstallBusy = false
+
   /**
    * 导入 runtime 版本到池（typert @Remote；UI「导入版本」入口）。
-   * 池不可变：同版本重复导入被拒绝；来源版本不符被拒绝。
-   * @param version - 目标版本号（= dsh 版本，如 0.1.2-rc.1）。
+   *
+   * 两条路径：
+   * 1. **本机已有安装**（默认 `~/dsh-alpha5-cli`，或显式 `source`）→ 直接硬链接导入（快，不联网）。
+   * 2. **本机没有该版本**（检测出来的新版本通常属于这类）→ 从 npm 安装到池内 staging 再导入；
+   *    安装是异步的（不阻塞宿主事件循环），同一时刻只允许一个。
+   * 池不可变：同版本重复导入被拒绝；显式来源版本不符直接报错（不偷偷换来源）。
+   * @param version - 目标版本号（= dsh 版本，如 0.2.1-rc.3）。
    * @param source - 来源目录（缺省 = 本机独立 CLI `~/dsh-alpha5-cli`）。
    */
   @Remote
-  importRuntimeVersion(version: string, source?: string): ControlResult {
-    const result = this.importRuntimeVersionCore(version, source)
-    this.adminEvent('import-runtime', version, result.ok, 'system', result.ok ? '' : (result.error ?? ''))
-    return result
-  }
-
-  private importRuntimeVersionCore(version: string, source?: string): ControlResult {
-    const r = importRuntime({ version, source: source === undefined || source === '' ? undefined : source })
-    this.log(`[dsh-console] 导入 runtime ${version}：${r.ok ? `完成（${r.dir ?? ''}）` : `失败（${r.error ?? ''}）`}`, { scope: 'upgrade' })
-    return r.ok ? { ok: true, detail: `已导入 runtime ${version}` } : { ok: false, error: r.error ?? '导入失败' }
+  async importRuntimeVersion(version: string, source?: string): Promise<ControlResult> {
+    const v = version.trim()
+    if (v === '') return { ok: false, error: '版本号不能为空' }
+    const explicitSource = source !== undefined && source !== '' ? source : undefined
+    const local = importRuntime({ version: v, source: explicitSource })
+    if (local.ok) {
+      this.log(`[dsh-console] 导入 runtime ${v}：完成（${local.dir ?? ''}）`, { scope: 'upgrade' })
+      this.adminEvent('import-runtime', v, true, 'system', '本地安装导入')
+      return { ok: true, detail: `已从本机安装导入 runtime ${v}` }
+    }
+    // 池内已存在 / 显式来源失败：直接报错，不联网也不偷换来源。
+    if (explicitSource !== undefined || (local.error ?? '').startsWith('版本已存在')) {
+      this.adminEvent('import-runtime', v, false, 'system', local.error ?? '')
+      return { ok: false, error: local.error ?? '导入失败' }
+    }
+    if (this.kernelInstallBusy) return { ok: false, error: '已有版本正在安装，请稍后再试' }
+    this.kernelInstallBusy = true
+    this.log(`[dsh-console] 池内没有 ${v}（${local.error ?? ''}），改为从 npm 安装…`, { scope: 'upgrade' })
+    try {
+      const r = await ConsoleService.kernelInstallImpl({ version: v })
+      this.log(`[dsh-console] npm 安装并导入 runtime ${v}：${r.ok ? `完成（${r.dir ?? ''}）` : `失败（${r.error ?? ''}）`}`, { scope: 'upgrade' })
+      this.adminEvent('import-runtime', v, r.ok, 'system', r.ok ? 'npm 安装' : (r.error ?? ''))
+      return r.ok ? { ok: true, detail: `已从 npm 安装并导入 runtime ${v}` } : { ok: false, error: r.error ?? 'npm 安装失败' }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      this.adminEvent('import-runtime', v, false, 'system', msg)
+      return { ok: false, error: `npm 安装异常：${msg}` }
+    } finally {
+      this.kernelInstallBusy = false
+    }
   }
 
   /** 删除池内 runtime 版本（typert @Remote）：被实例引用时拒绝。 */

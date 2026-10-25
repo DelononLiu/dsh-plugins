@@ -78,8 +78,14 @@ export interface KernelUpdateInfo {
   pooled: string[]
   /** 官方 npm dist-tags（latest/next/alpha…）。 */
   distTags: Record<string, string>
-  /** 官方最新（`latest`，缺省回落 `next`）；检测失败为 null。 */
+  /**
+   * 官方最新**发布版本**：dist-tags 与已发布版本清单的并集里 semver 最大者
+   * （**不按 tag 名取**——`latest` 只在新正式版发布时推进，会落后于 `next`）。
+   * 检测失败为 null。
+   */
   latest: string | null
+  /** `latest` 命中的 dist-tag 名（如 `next`；没有任何 tag 指向它时为 null）。 */
+  latestTag: string | null
   /** 官方最新是否高于本机池最高版本（两边都有值才可能 true）。 */
   updateAvailable: boolean
   /** 本次检测时间（ISO）。 */

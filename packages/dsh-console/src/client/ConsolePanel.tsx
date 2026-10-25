@@ -8,16 +8,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConsoleHost } from './types'
-import type { ConsoleInstanceViewItem, HostRecord, KernelUpdateInfo, LogFileList, LogFileMeta, LogReadOptions, LogReadResult, LogTarget, LogLevel, LogRecord, RuntimePoolView } from 'dsh-console/types'
+import type { ConsoleInstanceViewItem, HostRecord, LogFileList, LogFileMeta, LogReadOptions, LogReadResult, LogTarget, LogLevel, LogRecord, RuntimePoolView } from 'dsh-console/types'
 import { UpgradeDialog } from './UpgradeDialog'
 import * as logView from './logView'
 import { versionLabel, versionTitle } from './version-label'
 
 // ---- 页签定义 ----
-type TabId = 'overview' | 'instances' | 'hosts' | 'versions' | 'logs'
+type TabId = 'overview' | 'hosts' | 'versions' | 'logs'
 const TABS: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'overview', label: '总览', icon: '▤' },
-  { id: 'instances', label: '实例', icon: '☰' },
   { id: 'hosts', label: '主机', icon: '⛁' },
   { id: 'versions', label: '版本', icon: '◈' },
   { id: 'logs', label: '日志', icon: '⎙' },
@@ -265,8 +264,7 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
   const [showDeleted, setShowDeleted] = useState(false)
   const [deleted, setDeleted] = useState<Array<{ id: string; host: string; deletedAt: string | null; archivePath?: string; version: string | null }>>([])
   const [poolBusy, setPoolBusy] = useState(false)
-  /** 内核新版本检测结果（只读报告；null = 尚未出结果）。 */
-  const [kernelUpdate, setKernelUpdate] = useState<KernelUpdateInfo | null>(null)
+  /** 内核新版本检测（按钮触发；结果只填输入框，不常驻展示）。 */
   const [kernelBusy, setKernelBusy] = useState(false)
   const [newInstResult, setNewInstResult] = useState<string | null>(null)
   const [newInstBusy, setNewInstBusy] = useState(false)
@@ -320,20 +318,32 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
   }, [host])
 
   /**
-   * 内核新版本检测（只读）：宿主侧带 TTL 缓存，所以页签进入时调用不会每次打网络；
-   * `refresh=true`（按钮）才绕过缓存。检测失败只落到 `error` 字段——**不显示成
-   * "已是最新"**（两者的区别正是这个功能存在的理由）。
+   * 检测内核新版本（只读，按钮触发）：查官方 npm 最新发布版本，**只把版本号填进输入框**——
+   * 是否导入仍由人点「导入版本」决定。检测失败/已是最新都给 toast，绝不填入过期版本号。
+   * 宿主侧有 TTL 缓存，按钮语义是强制重查（`refresh=true`）。
    */
-  const loadKernelUpdate = useCallback(async (refresh: boolean): Promise<void> => {
+  const detectLatestKernel = useCallback(async (): Promise<void> => {
     setKernelBusy(true)
     try {
-      setKernelUpdate(await host.checkKernelUpdate(refresh))
+      const info = await host.checkKernelUpdate(true)
+      if (info.error !== undefined) {
+        setToast({ kind: 'error', msg: `检测失败：${info.error}` })
+        return
+      }
+      if (info.latest === null) {
+        setToast({ kind: 'error', msg: '官方 registry 未返回任何可解析的发布版本' })
+        return
+      }
+      const tag = info.latestTag !== null ? `（${info.latestTag} tag）` : ''
+      // 池为空也算"可填"：没有可比较的基线，官方最新就是起点版本。
+      if (info.updateAvailable || info.local === null) {
+        setPoolInput(info.latest)
+        setToast({ kind: 'ok', msg: `已填入 ${info.latest}${tag}` })
+      } else {
+        setToast({ kind: 'ok', msg: `已是官方最新 ${info.latest}${tag}` })
+      }
     } catch (e) {
-      setKernelUpdate({
-        local: null, pooled: [], distTags: {}, latest: null, updateAvailable: false,
-        checkedAt: new Date().toISOString(), cached: false,
-        error: e instanceof Error ? e.message : String(e),
-      })
+      setToast({ kind: 'error', msg: `检测调用失败：${e instanceof Error ? e.message : String(e)}` })
     } finally {
       setKernelBusy(false)
     }
@@ -431,13 +441,6 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
 
   useEffect(() => { void loadPool() }, [loadPool])
 
-  // 内核新版本**自动检测**：面板打开时查一次，进入「版本」页签时再查一次——宿主侧
-  // 有 TTL 缓存，重复调用不打网络。只报告，不触发任何写操作。
-  useEffect(() => { void loadKernelUpdate(false) }, [loadKernelUpdate])
-  useEffect(() => {
-    if (tab === 'versions') void loadKernelUpdate(false)
-  }, [tab, loadKernelUpdate])
-
   useEffect(() => {
     void refreshInstances()
     const timer = window.setInterval(() => { void refreshInstances() }, REFRESH_LIST_MS)
@@ -526,25 +529,6 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
               <Stat value={hostCount} label="主机" detail="含管理端" />
               <Stat value={instances.length - online} label="离线" detail="含重启/停止中" color="var(--dsw-alias-state-error-primary)" />
             </div>
-            <div className="dsh-console-sect"><h3>最近事件</h3><button type="button" className="dsh-console-more" onClick={() => setTab('instances')}>查看全部 →</button></div>
-            {!loaded && <div className="dsh-console-toolbar"><span className="hint">加载中…</span></div>}
-            {loaded && sortedInstances.slice(0, 5).map((i) => (
-              <div className="dsh-console-row" key={i.id}>
-                <span className={`dot ${i.status === 'online' ? 'on' : 'off'}`} />
-                <div className="grow">
-                  <div className="name">{i.name} <span style={{ color: 'var(--dsw-alias-label-tertiary)', fontSize: 12 }}>· {machineNameOf(i.host) || i.id}{i.self ? ' · 当前实例' : ''}</span></div>
-                  <div className="meta" title={versionTitle(i)}>{versionLabel(i)}</div>
-                </div>
-                <span style={{ color: i.status === 'online' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)', fontSize: 11 }}>
-                  {i.status === 'online' ? '● 在线' : '● 离线'}
-                </span>
-              </div>
-            ))}
-          </>
-        )
-      case 'instances':
-        return (
-          <>
             <div className="dsh-console-toolbar">
               <span className="hint">{instances.length} 个实例</span>
               <div className="grow" />
@@ -624,6 +608,8 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
                 }}
               />
             ))}
+            {!loaded && <div className="dsh-console-toolbar"><span className="hint">加载中…</span></div>}
+            {loaded && sortedInstances.length === 0 && <div className="dsh-console-toolbar"><span className="hint">暂无实例：点「新建实例」部署一个</span></div>}
           </>
         )
       case 'hosts':
@@ -702,53 +688,10 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
           </>
         )
       case 'versions': {
-        // 内核新版本检测（只读报告）：官方 npm dist-tags vs 本机 runtime 池最高版本。
-        // 三种状态必须能分辨——有更新 / 已是最新 / **没查到**（后者不得显示成最新）。
-        const k = kernelUpdate
-        const kernelErr = k?.error ?? null
-        const kernelUp = k?.updateAvailable === true
-        const kernelDot = kernelErr !== null ? 'off' : (kernelUp ? 'pend' : k === null ? '' : 'on')
-        const kernelLine = kernelErr !== null
-          ? `检测失败：${kernelErr}`
-          : k === null
-            ? (kernelBusy ? '检测中…' : '尚未检测')
-            : k.latest === null
-              ? '官方未提供 latest/next dist-tag'
-              : kernelUp
-                ? `官方最新 ${k.latest}（本机池最高 ${k.local ?? '—'}）`
-                : k.local === null
-                  ? `官方最新 ${k.latest} · 本机池为空，无法比较`
-                  : `官方最新 ${k.latest} · 本机池 ${k.local} 已是该版本或更新`
-        const kernelSub = kernelErr !== null
-          ? '检测失败不等于"已是最新"——稍后重试，或确认本机可访问 npm registry'
-          : kernelUp
-            ? '升级由人发起（到「实例」页签选实例 → 升级）：检测只报告，不自动升级'
-            : k === null ? '' : `检测于 ${new Date(k.checkedAt).toLocaleTimeString()}${k.cached ? '（TTL 内缓存）' : ''}`
+        // 版本池：导入入口 + 池内版本列表。检测只做一件事——有新版本就把版本号填进
+        // 输入框，是否导入仍由人点「导入版本」决定（检测结果不常驻展示）。
         return (
           <>
-            <div className="dsh-console-toolbar">
-              <span className="hint">runtime 池：{pool?.poolPath ?? '（不可用）'} · 版本 = 内核版本，池只增不改</span>
-              <button type="button" className="dsh-console-btn" onClick={() => { void loadPool() }}>⟳ 刷新</button>
-            </div>
-            <div className="dsh-console-sect"><h3>内核新版本</h3></div>
-            <div className="dsh-console-row">
-              <span className={`dot ${kernelDot}`} />
-              <div className="grow">
-                <div className="name">{kernelLine}</div>
-                {kernelSub !== '' && (
-                  <div style={{ color: 'var(--dsw-alias-label-tertiary)', fontSize: 12 }}>{kernelSub}</div>
-                )}
-              </div>
-              <button
-                type="button"
-                className="dsh-console-btn"
-                disabled={kernelBusy}
-                title="强制重查官方 npm（绕过 TTL 缓存）"
-                onClick={() => { void loadKernelUpdate(true) }}
-              >
-                {kernelBusy ? '检测中…' : '检测更新'}
-              </button>
-            </div>
             <div className="dsh-console-sect"><h3>导入版本</h3></div>
             <div className="dsh-console-row">
               <div className="grow">
@@ -757,8 +700,23 @@ export function ConsolePanel(props: ConsolePanelProps): React.JSX.Element {
                   <input className="dsh-console-input" placeholder="0.1.2-rc.1" value={poolInput} onChange={(e) => setPoolInput(e.target.value)} />
                 </div>
               </div>
-              <button type="button" className="dsh-console-btn primary" disabled={poolBusy || poolInput.trim() === ''} onClick={() => { void importVersion() }}>
-                {poolBusy ? '处理中…' : '导入版本'}
+              <button
+                type="button"
+                className="dsh-console-btn primary"
+                disabled={poolBusy || poolInput.trim() === ''}
+                title="导入到 runtime 池；本机没装该版本时自动从 npm 安装（可能耗时几分钟）"
+                onClick={() => { void importVersion() }}
+              >
+                {poolBusy ? '导入中…' : '导入版本'}
+              </button>
+              <button
+                type="button"
+                className="dsh-console-btn"
+                disabled={kernelBusy}
+                title="查官方 npm 最新发布版本；有新版本时填入左侧输入框"
+                onClick={() => { void detectLatestKernel() }}
+              >
+                {kernelBusy ? '检测中…' : '检测新版本'}
               </button>
             </div>
             <div className="dsh-console-sect"><h3>池内版本（{(pool?.versions ?? []).length}）</h3></div>

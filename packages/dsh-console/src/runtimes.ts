@@ -12,13 +12,18 @@
  */
 
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { hostId, instancesUsingVersion, loadRegistry } from './registry.js'
 
 const MARKER = '.dsh-runtime.json'
+/** 官方内核包名（池里存的就是它和它的依赖闭包）。 */
+const KERNEL_PACKAGE = '@deepseek-ai/dsh'
+/** 从 npm 安装内核的超时（给慢网/大依赖留足余量）。 */
+const NPM_INSTALL_TIMEOUT_MS = 10 * 60 * 1000
+
 /** 池根目录：`$DSH_RUNTIMES` 覆盖，缺省 `~/.dsh-runtimes`。 */
 export function poolRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.DSH_RUNTIMES || join(env.HOME || homedir(), '.dsh-runtimes')
@@ -67,8 +72,9 @@ export function verifyRuntime(version: string, env: NodeJS.ProcessEnv = process.
 /**
  * 导入一个版本到池（默认来源 = 现有独立 CLI `~/dsh-alpha5-cli`）。
  * 拒绝：来源版本与版本号不符 / 该版本已存在（池不可变）。
+ * @param origin - 标记文件里记录的来源说明（npm 安装时用，`source` 目录随后会被删）。
  */
-export function importRuntime(input: { version: string; source?: string; env?: NodeJS.ProcessEnv }): { ok: boolean; error?: string; dir?: string } {
+export function importRuntime(input: { version: string; source?: string; origin?: string; env?: NodeJS.ProcessEnv }): { ok: boolean; error?: string; dir?: string } {
   const env = input.env ?? process.env
   const source = input.source ?? join(env.HOME || homedir(), 'dsh-alpha5-cli')
   const dir = runtimeDir(input.version, env)
@@ -89,9 +95,87 @@ export function importRuntime(input: { version: string; source?: string; env?: N
   }
   writeFileSync(
     join(dir, MARKER),
-    `${JSON.stringify({ version: input.version, source, importedAt: new Date().toISOString(), host: hostId(env) }, null, 2)}\n`,
+    `${JSON.stringify({ version: input.version, source: input.origin ?? source, importedAt: new Date().toISOString(), host: hostId(env) }, null, 2)}\n`,
   )
   return { ok: true, dir }
+}
+
+/** 跑 `npm install <kernel>@<version>`（异步 spawn，绝不阻塞宿主事件循环）。 */
+function runNpmInstall(
+  dir: string,
+  version: string,
+  timeoutMs = NPM_INSTALL_TIMEOUT_MS,
+): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stderr = ''
+    const finish = (r: { ok: boolean; error?: string }): void => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      resolve(r)
+    }
+    const child = spawn('npm', ['install', `${KERNEL_PACKAGE}@${version}`, '--no-audit', '--no-fund', '--loglevel', 'error'], {
+      cwd: dir,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: process.env,
+    })
+    timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      finish({ ok: false, error: `npm 安装超时（${Math.round(timeoutMs / 1000)}s）：${version}` })
+    }, timeoutMs)
+    child.stderr?.on('data', (chunk) => { stderr = (stderr + String(chunk)).slice(-4000) })
+    child.on('error', (e) => finish({ ok: false, error: `无法启动 npm：${e.message}` }))
+    child.on('close', (code) => {
+      if (code === 0) return finish({ ok: true })
+      const tail = stderr.trim()
+      return finish({ ok: false, error: `npm 安装失败（exit ${String(code)}）${tail === '' ? '' : `：${tail}`}` })
+    })
+  })
+}
+
+/**
+ * 从 npm 安装一个内核版本并导入池（检测到的新版本本机没装时的兜底）。
+ *
+ * 流程：池内 staging 目录建最小 package.json → `npm install @deepseek-ai/dsh@<version>`
+ * → 校验安装出来的内核版本 → `importRuntime` 硬链接进池 → 删 staging。
+ * 失败/超时**不留半成品**：staging 一律清掉、池里不写目录（池不可变不能被污染）。
+ * @returns `{ ok, error?, dir? }`；`installer` 为测试缝（默认真跑 npm）。
+ */
+export async function installKernelFromNpm(input: {
+  version: string
+  env?: NodeJS.ProcessEnv
+  installer?: (dir: string, version: string) => Promise<{ ok: boolean; error?: string }>
+  timeoutMs?: number
+}): Promise<{ ok: boolean; error?: string; dir?: string }> {
+  const env = input.env ?? process.env
+  const version = input.version.trim()
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+    return { ok: false, error: `版本号不合法：${version}（期望 semver，如 0.2.1-rc.3）` }
+  }
+  if (existsSync(runtimeDir(version, env))) {
+    return { ok: false, error: `版本已存在（池不可变）：${version}——请删除该版本或改用新版本号` }
+  }
+  const staging = join(poolRoot(env), '.staging', version)
+  rmSync(staging, { recursive: true, force: true }) // 上次失败残留：重来
+  mkdirSync(staging, { recursive: true })
+  try {
+    writeFileSync(
+      join(staging, 'package.json'),
+      `${JSON.stringify({ name: `dsh-runtime-staging-${version}`, version: '0.0.0', private: true }, null, 2)}\n`,
+    )
+    const installer = input.installer ?? ((dir, v) => runNpmInstall(dir, v, input.timeoutMs))
+    const installed = await installer(staging, version)
+    if (!installed.ok) return { ok: false, error: installed.error ?? 'npm 安装失败' }
+    const actual = officialKernelVersion(staging)
+    if (actual !== version) {
+      return { ok: false, error: `npm 装出的内核版本不符：期望 ${version}，实际 ${actual ?? '（缺 node_modules/@deepseek-ai/dsh）'}` }
+    }
+    return importRuntime({ version, source: staging, origin: `npm:${KERNEL_PACKAGE}@${version}`, env })
+  } finally {
+    rmSync(staging, { recursive: true, force: true }) // 硬链接已被池接管，staging 可删
+  }
 }
 
 /**

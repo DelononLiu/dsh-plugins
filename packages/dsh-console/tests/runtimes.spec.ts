@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 
 import {
   importRuntime,
+  installKernelFromNpm,
   listRuntimes,
   removeRuntime,
   linkRuntimeInto,
@@ -181,5 +182,56 @@ describe('注册表：console 内置实现与 scripts/dsh-registry.mjs 双向兼
     expect(entry?.layout).toBe('legacy')
     execFileSync('node', [REGISTRY_CLI, 'remove', 'web9'], { env: { ...env(), HOME: home }, encoding: 'utf8' })
     expect(findInstance(loadRegistry(), 'web9')?.status).toBe('deleted')
+  })
+})
+
+describe('从 npm 安装内核并导入池（检测到的新版本本机没装时）', () => {
+  const env = (): NodeJS.ProcessEnv => ({ ...process.env, DSH_RUNTIMES: pool })
+
+  it('安装到 staging → 校验版本 → 导入池 → 清掉 staging', async () => {
+    const r = await installKernelFromNpm({
+      version: '0.2.1-rc.3',
+      env: env(),
+      installer: async (dir, v) => { fakeCli(dir, v); return { ok: true } },
+    })
+    expect(r.ok).toBe(true)
+    expect(listRuntimes(env())).toContain('0.2.1-rc.3')
+    expect(existsSync(join(pool, '.staging', '0.2.1-rc.3'))).toBe(false)
+    const marker = JSON.parse(readFileSync(join(runtimeDir('0.2.1-rc.3', env()), '.dsh-runtime.json'), 'utf8')) as { source: string }
+    expect(marker.source).toBe('npm:@deepseek-ai/dsh@0.2.1-rc.3')
+  })
+
+  it('装出来的版本不符 → 报错，池里不留目录、staging 清掉', async () => {
+    const r = await installKernelFromNpm({
+      version: '0.2.1-rc.3',
+      env: env(),
+      installer: async (dir) => { fakeCli(dir, '0.2.0-rc.2'); return { ok: true } },
+    })
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/版本不符/)
+    expect(existsSync(runtimeDir('0.2.1-rc.3', env()))).toBe(false)
+    expect(existsSync(join(pool, '.staging', '0.2.1-rc.3'))).toBe(false)
+  })
+
+  it('安装失败 → 报错，池里不留目录', async () => {
+    const r = await installKernelFromNpm({
+      version: '0.2.1-rc.3',
+      env: env(),
+      installer: async () => ({ ok: false, error: 'npm ERR! 404 Not Found' }),
+    })
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/404/)
+    expect(existsSync(runtimeDir('0.2.1-rc.3', env()))).toBe(false)
+  })
+
+  it('版本号不合法 / 池内已存在 → 直接拒绝，不调用安装器', async () => {
+    let called = 0
+    const installer = async (): Promise<{ ok: boolean }> => { called += 1; return { ok: true } }
+    expect((await installKernelFromNpm({ version: 'latest', env: env(), installer })).ok).toBe(false)
+    importRuntime({ version: '0.2.1-rc.3', source: fakeCli(join(tmp, 'existing'), '0.2.1-rc.3'), env: env() })
+    const r = await installKernelFromNpm({ version: '0.2.1-rc.3', env: env(), installer })
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/已存在/)
+    expect(called).toBe(0)
   })
 })
