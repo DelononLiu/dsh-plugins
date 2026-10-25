@@ -61,7 +61,7 @@ read_instance_port() {
   ' "$patch"
 }
 # 解析实例：<name> → 读注册表（唯一权威，不扫描）→ 校验布局 → 输出
-# "home|profile|port(空=headless)|chanId"
+# "home|profile|port(空=headless)|chanId|runtimeVersion(空=自带安装)"
 # chanId = 本实例 id 的 env 载体（DSH_CHANNEL_ID，channel 读它认身份）：daemon 特判总控守护
 # `host-master`（守护 agent 名规范形态 `host-<id>`）；其它 = 实例名（web3 → DSH_CHANNEL_ID=web3）。
 # 返回 0=有效（echo 元数据），1=无效（已打印原因）。
@@ -93,7 +93,7 @@ resolve_instance() {
   [[ -n "$live_port" ]] || live_port="$port"
   local chanId="$name"
   [[ "$name" == "daemon" ]] && chanId="host-master"
-  echo "$home|$prof|$live_port|$chanId"
+  echo "$home|$prof|$live_port|$chanId|${version:-}"
 }
 
 # 目标 pid 是否为当前 shell 的祖先（是 → 杀它就是杀自己）。
@@ -196,10 +196,10 @@ proc_home() {
 
 # 启动实例并等待就绪：spawn 的 pid 存活 +（web）该端口占用者就是它 + HTTP 有应答；
 # headless 只看 spawn 的 pid。spawn 退出或超时都打印日志尾部并非零退出。
-# 参数：<name> <home> <profile> <port|空=headless> <chanId> [额外 env VAR=value ...]
+# 参数：<name> <home> <profile> <port|空=headless> <chanId> <runtimeVersion|空> [额外 env VAR=value ...]
 # 返回 0=就绪，1=未就绪（失败）。
 launch_instance() {
-  local name="$1" home="$2" profile="$3" port="$4" chanId="$5"; shift 5
+  local name="$1" home="$2" profile="$3" port="$4" chanId="$5" ver="${6:-}"; shift 6
   local log="/tmp/dsh-$name.log"
   echo "[$name] 启动：DSH_HOME=$home dsh --profile $profile（port ${port:-headless}）"
   # 启动环境 = 调用方 env（`env` 只叠加、不清除）→ 必须先踢掉会话/宿主作用域变量，
@@ -210,11 +210,20 @@ launch_instance() {
   # 不认该旗标，故仅在读到 webserver port 时传）。
   local -a launch_args=(--profile "$profile")
   [[ -n "$port" ]] && launch_args+=(--no-open)
+  # 内核版本优先取**档案里的 runtime 池版本**（与守护 daemonStart 同一判据）：池内
+  # `<ver>/node_modules/.bin/dsh` 在就用它。写死单 CLI 会把 rc.2 的 CLI 顶到 rc.3 的
+  # 引用上——内核错配的失败信息毫无指向性（`xxx is not a function`），且看起来像"起不来"。
+  local pool_root="${DSH_RUNTIMES:-$HOME/.dsh-runtimes}"
+  local launch_bin="$DSH_BIN"
+  if [[ -n "$ver" && -x "$pool_root/$ver/node_modules/.bin/dsh" ]]; then
+    launch_bin="$pool_root/$ver/node_modules/.bin/dsh"
+  fi
+  echo "[$name] 启动 CLI = $launch_bin（档案版本 ${ver:-未登记}）"
   env -u DSH_SESSION_ID -u DSH_SESSION_JSONL -u DSH_SHELL -u DSH_WEB_URL -u DSH_WEB_MODE \
     DSH_HOME="$home" \
     "DSH_CHANNEL_ID=$chanId" \
     "$@" \
-    nohup "$DSH_BIN" "${launch_args[@]}" > "$log" 2>&1 &
+    nohup "$launch_bin" "${launch_args[@]}" > "$log" 2>&1 &
   # 就绪必须绑到**本次 spawn 的 pid**（nohup/env 都是 exec 接力，$! 就是最终进程）：
   # 「某进程活着 + 端口在听 + HTTP 有应答」会被占着该端口的**旧进程**骗过——旧进程答
   # 的 200/401 就是假就绪（2026-09-26 与 2026-10-04 两次事故的同一误报面）。
@@ -343,20 +352,20 @@ find_instance_pid() {
 start_one() {
   local name="$1"
   local info; info="$(resolve_instance "$name")" || return 1
-  IFS='|' read -r home profile port chanId <<< "$info"
+  IFS='|' read -r home profile port chanId version <<< "$info"
   local pid; pid="$(find_instance_pid "$home" "$profile" "$port" || true)"
   if [[ -n "$pid" ]]; then
     echo "[$name] 已在运行 pid=$pid（$home）"
     return 0
   fi
   # 实例 id 由 launch_instance 注入（DSH_CHANNEL_ID；broker 已退场，多机走 hub/worker 出站拉取）。
-  launch_instance "$name" "$home" "$profile" "$port" "$chanId"
+  launch_instance "$name" "$home" "$profile" "$port" "$chanId" "$version"
 }
 
 stop_one() {
   local name="$1"
   local info; info="$(resolve_instance "$name")" || return 1
-  IFS='|' read -r home profile port chanId <<< "$info"
+  IFS='|' read -r home profile port chanId version <<< "$info"
   local pid; pid="$(find_instance_pid "$home" "$profile" "$port" || true)"
   # 先定位 pid 再判自操作（祖先链判据需要 pid；见 guard_no_self_operate）。
   guard_no_self_operate "$name" "$home" "$pid" || return 1
@@ -381,7 +390,7 @@ stop_one() {
 restart_one() {
   local name="$1"
   local info; info="$(resolve_instance "$name")" || return 1
-  IFS='|' read -r home profile port chanId <<< "$info"
+  IFS='|' read -r home profile port chanId version <<< "$info"
   local pid; pid="$(find_instance_pid "$home" "$profile" "$port" || true)"
   local -a inherit=()
   if [[ -n "$pid" ]]; then
@@ -394,7 +403,7 @@ restart_one() {
     echo "[$name] 继承旧进程 env：${names:-（无）}（${#inherit[@]} 项；已过滤 $(( ${total:-0} - ${#inherit[@]} )) 项会话/宿主变量）"
   fi
   stop_one "$name"
-  launch_instance "$name" "$home" "$profile" "$port" "$chanId" ${inherit[@]+"${inherit[@]}"}
+  launch_instance "$name" "$home" "$profile" "$port" "$chanId" "$version" ${inherit[@]+"${inherit[@]}"}
 }
 
 # 注册表内的实例名（唯一权威；不含墓碑，按名排序）。运行时**不扫描目录**。
@@ -414,7 +423,7 @@ status() {
       continue
     fi
     local home profile port chanId
-    IFS='|' read -r home profile port chanId <<< "$info"
+    IFS='|' read -r home profile port chanId version <<< "$info"
     local pid; pid="$(find_instance_pid "$home" "$profile" "$port" || true)"
     local port_txt="port=headless"
     if [[ -n "$port" ]]; then
