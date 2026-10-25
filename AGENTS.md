@@ -82,7 +82,8 @@ UI                         dsh-focus-session（侧栏关注区：置顶/活跃/�
 
 - `"type": "module"`，ESM 全栈。
 - `dsh` 字段：client 插件声明 `client.inject`（官方 client 包）+ `client.platform: "web"`；需补丁的声明 `bundle.patch`。
-- **peerDependencies 必列** `@deepseek-ai/cordis`（`^4.0.2`，rc.1 内核）与所有 inject 目标（对齐官方 rc.1，如 `0.1.2-rc.1`）；type-only 引用的内部服务包也放 peerDependencies（发布后 .d.ts 解析需要）。
+- **peerDependencies 必列** `@deepseek-ai/cordis`（`^4.0.4`）与所有 inject 目标；type-only 引用的内部服务包也放 peerDependencies（发布后 .d.ts 解析需要）。
+- **官方包 peer 用并集区间，不写死单版本**：内核与插件是两条发布节奏，写死 `^0.1.7-rc.2` 会在换内核时被 **peer 闸门**（`dsh-app-boot` 的 `unmetRequirements`，`semver.satisfies(…,{includePrerelease:true})`）整行禁用，表现为实例"起来了但管理组件/通信面消失"（`/api/channel/identity` 无应答）。当前写法：`^0.1.7-rc.2 || ^0.2.1-rc.3`——两个基线都实测可跑，中间未验证的版本（如 `0.2.0-rc.2`）故意不放进来。
 - 内部依赖用 `workspace:*`；exports 含 `"./package.json"` 子路径。
 - 服务端插件：`export const name` + `export function apply(ctx)`；client 入口在 `src/client.ts`。
 

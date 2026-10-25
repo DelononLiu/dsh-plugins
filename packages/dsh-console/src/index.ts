@@ -54,7 +54,7 @@ import {
   type InstanceEntry,
   type Registry,
 } from './registry.js'
-import { currentRuntimeVersion, linkRuntimeInto, runtimeReady } from './runtimes.js'
+import { currentRuntimeVersion, kernelVersionAt, linkRuntimeInto, runtimeReady } from './runtimes.js'
 import { importRuntime, listRuntimes, poolRoot, removeRuntime, runtimeDir, verifyRuntime } from './runtimes.js'
 import { resolveKernelVersion } from './kernel-version.js'
 import { detectKernelUpdate } from './kernel-update.js'
@@ -324,6 +324,22 @@ export class ConsoleService extends TypertRemoteService {
   static execImpl: typeof exec = exec
   /** 端口空闲探测实现（测试可替换为确定性实现；生产 = isPortFree）。 */
   static portFreeImpl: (port: number) => Promise<boolean> = isPortFree
+  /**
+   * 实例自报运行版本探测（测试可替换）：GET `/api/channel/identity` → `version`。
+   * 拿不到（未应答/老实例无此端点）返回 null——不编造版本。
+   */
+  static identityProbeImpl: (port: number) => Promise<string | null> = async (port) => {
+    try {
+      const res = await ConsoleService.fetchImpl(`http://127.0.0.1:${port}/api/channel/identity`, {
+        signal: AbortSignal.timeout(2_000),
+      })
+      if (!res.ok) return null
+      const body = (await res.json()) as { version?: unknown }
+      return typeof body.version === 'string' ? body.version : null
+    } catch {
+      return null
+    }
+  }
   /** 测试钩子：快照后/应用前抛错，验证升级失败自动回滚（生产不设置）。 */
   static upgradeApplyError?: Error
   /**
@@ -333,7 +349,6 @@ export class ConsoleService extends TypertRemoteService {
    */
   /** 直连守护控制面的 HTTP 实现（可注入，测试用；默认全局 fetch）。 */
   static fetchImpl: typeof fetch = fetch
-
   /** 删除前等待实例进程退出的上限（超时即放弃归档，绝不归档活实例）。 */
   static DELETE_STOP_TIMEOUT_MS = 5_000
 
@@ -1290,6 +1305,43 @@ export class ConsoleService extends TypertRemoteService {
   }
 
   /**
+   * 落盘**某实例的档案版本**（null = 未登记），其余字段原样保留。
+   *
+   * 为什么不能复用 {@link persistDeployedInstances}：它对 `spec.version === undefined`
+   * 会用 `prev.version` 兜底（正常语义：没动版本就别覆盖），于是"升级失败把版本回退成
+   * 未登记"会被兜底成升级前的目标版本——实测：回滚后档案仍写着 0.2.1-rc.3，下次守护
+   * 重启就会拿目标内核的 CLI 去拉旧内核的实例。回退必须显式写 null。
+   */
+  private persistInstanceVersion(instanceId: string, spec: LaunchSpec, version: string | null): void {
+    try {
+      const reg = loadRegistry()
+      const prev = findRegistryInstance(reg, instanceId)
+      if (prev === undefined) {
+        // 静态配置里的实例还没有档案条目：建一条
+        upsertInstance(reg, {
+          id: instanceId,
+          host: hostId(),
+          home: spec.dshHome,
+          profileDir: spec.profile,
+          port: spec.port ?? null,
+          addr: spec.addr ?? null,
+          template: spec.profile,
+          layout: 'home',
+        })
+        const created = findRegistryInstance(reg, instanceId)
+        if (created !== undefined) created.version = version
+      } else {
+        // 直接改字段：upsertInstance 的 `input.version ?? prev.version` 会把 null 兜底成旧值，
+        // 清不掉上一轮写进去的版本。
+        prev.version = version
+      }
+      saveRegistry(reg)
+    } catch (error) {
+      this.log(`[dsh-console/daemon] 档案版本回退失败：${error instanceof Error ? error.message : String(error)}`, { scope: 'upgrade' })
+    }
+  }
+
+  /**
    * daemon 启动对账（reconcile）：报告清单内实例的端口占用情况，以及"日志存在但
    * 不在清单"的疑似孤儿（清单丢失/手工起的实例），让半完成状态可见而不是静默。
    * 结果同时供注册上报与 `getReconcileReport()` 查询。
@@ -1636,12 +1688,16 @@ export class ConsoleService extends TypertRemoteService {
         this.log(`[dsh-console/daemon] 升级 ${instanceId} 失败：实例 home 不存在（${homeProfile}）`, { scope: 'upgrade' })
         return
       }
-      // 两种升级路径（见 console 实例模型 note）：
-      // - **切引用**（实例引用 runtime 池时）：只改官方包软链，秒级且回滚 = 切回旧引用，不拷目录；
-      // - 重拷发行包（老实例 / 未引用池）：保持既有事务语义（快照 → 对齐守护发行包源 → 回滚）。
+      // 升级 = 切内核引用（R7）：目标版本在池里就切软链。
+      // **老实例（自带安装、此前未引用池）的首次升级也走这条**——否则会退化成
+      // "重拷发行包"，把创建时快照的插件组合换掉，且发行包源不是目标版本时只写了
+      // 一个版本号戳（用户实见：控制台报升级完成，实例仍跑旧内核）。
+      // 仅当目标不在池里时，才回落到"对齐守护发行包源"（其落地由下面的内核校验兜底）。
       const switchFrom = currentRuntimeVersion(homeProfile)
       const switchTo = version !== '' && runtimeReady(version) ? version : null
-      const useSwitch = switchFrom !== null && switchTo !== null && switchFrom !== switchTo
+      const useSwitch = switchTo !== null && switchFrom !== switchTo
+      /** 首次建立池引用：没有旧引用可切回，回滚点必须是快照。 */
+      const firstLink = switchFrom === null
       if (version !== '' && switchFrom !== null && switchTo === null) {
         // 明确失败而不是抛异常：本方法由 `void` 调用且外层无 catch，抛出会变成未处理的
         // promise rejection（守护进程带着未处理异常继续跑）。
@@ -1652,15 +1708,16 @@ export class ConsoleService extends TypertRemoteService {
         this.emitUpgradeResult(instanceId, version, false, message, false)
         return
       }
-      // 1. 快照（升级前状态 = 回滚点）。切引用模式下回滚点就是旧引用，不需要拷贝。
+      // 1. 快照（升级前状态 = 回滚点）。池→池切引用时回滚点就是旧引用，不需要拷贝；
+      //    首次建立引用（自带安装 → 池）必须拷贝，否则回滚无处可退。
       this.writeUpgradeStatus(spec, instanceId, {
         step: 'snapshot',
         done: false,
         version,
-        message: useSwitch ? `记录当前引用（${switchFrom}）…` : '开始升级：快照当前发行包…',
+        message: useSwitch && !firstLink ? `记录当前引用（${switchFrom}）…` : '开始升级：快照当前发行包…',
       })
       const snapRoot = join(spec.dshHome, '.dsh-upgrade-snapshots', instanceId)
-      const snapshot = useSwitch ? '' : this.saveReleaseSnapshot(snapRoot, homeProfile)
+      const snapshot = useSwitch && !firstLink ? '' : this.saveReleaseSnapshot(snapRoot, homeProfile)
       let applied = false
       try {
         // 2. 应用：切引用 or 对齐守护发行包源。
@@ -1678,42 +1735,59 @@ export class ConsoleService extends TypertRemoteService {
           this.applyReleaseFromTemplate(homeProfile, instanceId, spec, version)
         }
         if (ConsoleService.upgradeApplyError) throw ConsoleService.upgradeApplyError
+        // 落地校验（切引用路径）：实例重启后**会解析到的内核**必须就是目标——软链没指向
+        // 目标、或池内目录不是该版本，都不能记成升级完成。发行包重拷路径不动内核，
+        // 那里的 version 是发行包版本（记录值），不做内核比对。
+        if (useSwitch) {
+          const landed = kernelVersionAt(homeProfile)
+          if (landed !== switchTo) {
+            throw new Error(`内核落地版本不符：期望 ${String(switchTo)}，实际 ${landed ?? '解不到'}（引用没指向池内该版本）`)
+          }
+        }
         applied = true
         this.log(
           `[dsh-console/daemon] 升级 ${instanceId}：${useSwitch ? `runtime 引用 ${String(switchFrom)} → ${String(switchTo)}` : `发行包已对齐守护源（version=${version || '当前'}）`}，滚动重启`,
           { scope: 'upgrade' },
         )
         this.writeUpgradeStatus(spec, instanceId, { step: 'align', done: true, version, message: useSwitch ? '引用已切换' : '发行包已对齐守护源' })
-        // 3. 滚动重启 + 健康探测。
+        // 2b. 档案先落：滚动重启按**档案版本**选池内 CLI（daemonStart；用旧内核拉起
+        //     新包的失败信息毫无指向性）——必须写在重启之前。
+        if (useSwitch) {
+          spec.version = switchTo ?? undefined
+          this.runtimeInstances.set(instanceId, spec)
+          this.persistDeployedInstances()
+        }
+        // 3. 滚动重启 + 健康探测（给目标版本时校验实例自报版本）。
         this.writeUpgradeStatus(spec, instanceId, { step: 'restart', done: false, version, message: '滚动重启实例…' })
-        await this.restartAfterUpgrade(instanceId, spec)
+        await this.restartAfterUpgrade(instanceId, spec, useSwitch ? version : '')
         this.writeUpgradeStatus(spec, instanceId, { step: 'restart', done: true, version, message: '实例已重启' })
         this.writeUpgradeStatus(spec, instanceId, { step: 'health', done: false, version, message: '健康探测…' })
         // 健康探测结果经 restartAfterUpgrade 内确认；完成后标记 done。
         this.writeUpgradeStatus(spec, instanceId, { step: 'health', done: true, version, message: '健康检查通过' })
         this.recordUpgradeResult(homeProfile, instanceId, true, version)
         this.writeUpgradeStatus(spec, instanceId, { step: 'done', done: true, ok: true, version, message: '升级完成' })
-        // 档案同步：引用版本落注册表（升级后档案与实际引用必须一致）。
-        if (useSwitch) {
-          spec.version = switchTo ?? undefined
-          this.runtimeInstances.set(instanceId, spec)
-          this.persistDeployedInstances()
-        }
         this.adminEvent('upgrade', instanceId, true, 'daemon', `version=${version || '当前'}${useSwitch ? '（切引用）' : ''}`)
         this.emitUpgradeResult(instanceId, version, true)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         this.log(`[dsh-console/daemon] 升级 ${instanceId} 失败（${message}），自动回滚`, { scope: 'upgrade' })
-        // 4. 失败自动回滚：切引用模式切回旧引用；重拷模式恢复最近快照。
+        // 4. 失败自动回滚：池→池切引用切回旧引用；首次建立引用/重拷发行包恢复快照。
         try {
           this.writeUpgradeStatus(spec, instanceId, { step: 'rollback', done: false, version, message: `升级失败（${message}），自动回滚…` })
-          if (useSwitch) {
+          if (useSwitch && switchFrom !== null) {
             const back = linkRuntimeInto(homeProfile, switchFrom)
             if (!back.ok) throw new Error(back.error ?? '回滚切引用失败')
           } else {
             this.restoreReleaseSnapshot(snapshot, homeProfile)
           }
-          if (applied) await this.restartAfterUpgrade(instanceId, spec)
+          if (useSwitch) {
+            // 档案跟着回退（首次建立引用 → 回到未登记）。**显式写 null**：persistDeployedInstances
+            // 会用 prev.version 兜底，把升级前落的目标版本又留下来。
+            spec.version = switchFrom ?? undefined
+            this.persistInstanceVersion(instanceId, spec, switchFrom ?? null)
+          }
+          // 回滚后的重启不校验目标版本（恢复的就是旧内核），只看端口在位。
+          if (applied) await this.restartAfterUpgrade(instanceId, spec, '')
           this.recordUpgradeResult(homeProfile, instanceId, false, version, message, true)
           this.writeUpgradeStatus(spec, instanceId, { step: 'rollback', done: true, version, message: '已回滚到升级前版本' })
           this.writeUpgradeStatus(spec, instanceId, { step: 'done', done: true, ok: false, error: message, rolledBack: true, version, message: '升级失败，已回滚' })
@@ -1788,8 +1862,9 @@ export class ConsoleService extends TypertRemoteService {
   /**
    * 升级用滚动重启：停旧进程（守护子进程 kill 等退出；非守护拉起的在线实例走
    * 本机端口定位 kill 等释放）→ 以已对齐的发行包 spawn → 健康确认。
+   * @param expectVersion - 健康判据要求的目标内核版本（空 = 不校验自报版本，回滚用）。
    */
-  private async restartAfterUpgrade(instanceId: string, spec: LaunchSpec): Promise<void> {
+  private async restartAfterUpgrade(instanceId: string, spec: LaunchSpec, expectVersion: string): Promise<void> {
     const child = this.children.get(instanceId)
     if (child !== undefined && child.exitCode === null) {
       await this.stopChildWait(instanceId, child)
@@ -1802,7 +1877,7 @@ export class ConsoleService extends TypertRemoteService {
       }
     }
     this.daemonStart(instanceId, spec)
-    await this.waitUpgradeHealthy(instanceId, spec)
+    await this.waitUpgradeHealthy(instanceId, spec, expectVersion)
   }
 
   /** kill 守护子进程并等退出（SIGTERM → 宽限 SIGKILL → watchdog 兜底解锁，防永久挂起）。 */
@@ -1831,27 +1906,72 @@ export class ConsoleService extends TypertRemoteService {
     })
   }
 
-  /** 升级后健康确认：有端口 → 轮询监听（最多 40s）；无端口 → 固定宽限。
-   * 探测超时但守护子进程仍存活 → 视为健康（监听可能慢于探测窗口）。 */
-  private async waitUpgradeHealthy(instanceId: string, spec: LaunchSpec): Promise<void> {
+  /**
+   * 升级后健康确认：有端口 → 轮询「端口在位 **且**（给了目标版本时）实例自报的运行
+   * 版本 == 目标」（最多 40s）；无端口 → 固定宽限（落地校验已在应用阶段做过）。
+   *
+   * 只看端口会把"旧进程还在答"当成升级成功（用户实见：控制台报升级完成，实例网页
+   * 还是旧版本）。自报来自实例自己的 `/api/channel/identity`，是"它到底在跑哪个内核"
+   * 的唯一权威口径——版本是运行时属性，不是磁盘布局。
+   * @param expectVersion - 目标内核版本（空 = 不校验自报版本，如回滚后的重启）。
+   */
+  private async waitUpgradeHealthy(instanceId: string, spec: LaunchSpec, expectVersion: string): Promise<void> {
     const port = spec.port
     if (port === undefined) {
       await sleep(ConsoleService.UPGRADE_HEALTH_GRACE_MS)
       return
     }
+    let lastReported: string | null = null
     for (let i = 0; i < ConsoleService.UPGRADE_PROBE_LIMIT; i++) {
       if (!(await ConsoleService.portFreeImpl(port))) {
-        this.log(`[dsh-console/daemon] ${instanceId} 升级后健康：http://127.0.0.1:${port} 监听中`, { scope: 'upgrade' })
-        return
+        if (expectVersion === '') {
+          this.log(`[dsh-console/daemon] ${instanceId} 升级后健康：http://127.0.0.1:${port} 监听中`, { scope: 'upgrade' })
+          return
+        }
+        lastReported = await ConsoleService.identityProbeImpl(port)
+        if (lastReported === expectVersion) {
+          this.log(`[dsh-console/daemon] ${instanceId} 升级后健康：http://127.0.0.1:${port} 自报 ${expectVersion}`, { scope: 'upgrade' })
+          return
+        }
+        if (i === 0 || i % 10 === 0) {
+          this.log(`[dsh-console/daemon] ${instanceId} 升级后等待自报目标版本：期望 ${expectVersion}，当前 ${lastReported ?? '未应答'}`, { scope: 'upgrade' })
+        }
       }
       await sleep(500)
     }
+    // 不校验版本（发行包重拷路径/回滚重启）：保留"子进程存活即视为健康"的兜底
+    // ——监听可能慢于探测窗口；校验版本时**不**兜底，否则又变成看端口猜成功。
     const child = this.children.get(instanceId)
-    if (child !== undefined && child.exitCode === null) {
+    if (expectVersion === '' && child !== undefined && child.exitCode === null) {
       this.log(`[dsh-console/daemon] ${instanceId} 升级后探测超时但进程存活，视为健康`, { scope: 'upgrade' })
       return
     }
-    throw new Error(`升级后健康探测超时（http://127.0.0.1:${port} 未监听，进程已退出）`)
+    throw new Error(
+      expectVersion === ''
+        ? `升级后健康探测超时（http://127.0.0.1:${port} 未监听，进程已退出）`
+        : `升级后实例自报版本不是目标：期望 ${expectVersion}，实际 ${lastReported ?? '未应答'}（http://127.0.0.1:${port}）${this.peerGateHint(instanceId)}`,
+    )
+  }
+
+  /**
+   * 升级失败诊断：从实例自己的启动日志里捞 peer 闸门结论。
+   *
+   * 自报版本"未应答"最常见的成因不是没起来，而是**起来了但自研插件被 peer 闸门禁用**
+   * （内核版本与插件 peer 不匹配）：通信面（`/api/channel/identity`）随 dsh-console 一起
+   * 消失，外部只能看到"未应答"。把日志里的结论抬进错误文案，故障才可行动。
+   * @param instanceId - 实例 id（日志文件名）。
+   * @returns 以 `；` 开头的提示片段；日志里没有这类结论时为空串。
+   */
+  private peerGateHint(instanceId: string): string {
+    try {
+      const text = readFileSync(join(roleDataRoot('daemon'), 'logs', `${instanceId}.log`), 'utf8').slice(-128 * 1024)
+      const names = [...new Set([...text.matchAll(/disabling profile plugin row "([^"]+)"/g)].map((m) => m[1]))]
+      return names.length === 0
+        ? ''
+        : `；实例日志显示这些插件被 peer 闸门禁用（内核与插件 peer 版本不匹配）：${names.join(', ')}`
+    } catch {
+      return ''
+    }
   }
 
   /**

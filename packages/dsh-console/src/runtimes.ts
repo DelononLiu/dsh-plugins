@@ -14,12 +14,11 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { hostId, instancesUsingVersion, loadRegistry } from './registry.js'
 
 const MARKER = '.dsh-runtime.json'
-
 /** 池根目录：`$DSH_RUNTIMES` 覆盖，缺省 `~/.dsh-runtimes`。 */
 export function poolRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.DSH_RUNTIMES || join(env.HOME || homedir(), '.dsh-runtimes')
@@ -93,6 +92,29 @@ export function importRuntime(input: { version: string; source?: string; env?: N
     `${JSON.stringify({ version: input.version, source, importedAt: new Date().toISOString(), host: hostId(env) }, null, 2)}\n`,
   )
   return { ok: true, dir }
+}
+
+/**
+ * 实例 profile **重启后实际会加载**的内核版本（升级落地校验用）。
+ *
+ * 与 {@link currentRuntimeVersion}（只认池软链）互补：老实例的自带安装是真实目录、
+ * 引用池时是软链，两者都要能读出"这台实例跑的是哪个内核"。解析按 Node 的向上
+ * 查找（`<profile>/node_modules` → `<home>/profiles/node_modules` → `<home>/node_modules`），
+ * 都读不到返回 null（不编造）。
+ * @param profileDir - 实例 profile 目录（`<dshHome>/profiles/<profile>`）。
+ * @param env - 环境（测试注入；生产用 process.env）。
+ * @returns 该 profile 会解析到的官方内核版本，或 null。
+ */
+export function kernelVersionAt(profileDir: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  let current = profileDir
+  for (let level = 0; level < 4; level += 1) {
+    const found = officialKernelVersion(current)
+    if (found !== null) return found
+    const parent = dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  return null
 }
 
 /** 删除池内版本；**被实例引用则拒绝**（引用完整性优先于磁盘清理）。 */

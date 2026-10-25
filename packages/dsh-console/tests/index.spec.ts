@@ -52,6 +52,8 @@ beforeEach(() => {
   // 指向临时文件，否则会把实例档案写进真实 ~/.dsh-home/registry.json。
   process.env.DSH_REGISTRY = join(testDshHome, 'registry.json')
   process.env.DSH_HOST_ID = 'master'
+  // runtime 池也隔离：否则 runtimeReady() 会命中真实 ~/.dsh-runtimes，测试结论随机器漂移
+  process.env.DSH_RUNTIMES = join(testDshHome, 'runtimes')
 })
 afterEach(() => {
   if (savedDshHome !== undefined) process.env.DSH_HOME = savedDshHome
@@ -486,6 +488,16 @@ describe('daemon 角色（主机守护）', () => {
   })
 
   it('deploy：动态加入运行时清单并 spawn 新实例（复用本地发行包）', async () => {
+    // 池内造一个版本（测试的池是隔离的临时目录，不能指望机器上有）
+    const poolVer = join(process.env.DSH_RUNTIMES!, '0.1.2-rc.1')
+    mkdirSync(join(poolVer, 'node_modules', '@deepseek-ai', 'dsh'), { recursive: true })
+    writeFileSync(
+      join(poolVer, 'node_modules', '@deepseek-ai', 'dsh', 'package.json'),
+      JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.1.2-rc.1' }),
+    )
+    mkdirSync(join(poolVer, 'node_modules', '.bin'), { recursive: true })
+    writeFileSync(join(poolVer, 'node_modules', '.bin', 'dsh'), '#!/bin/sh\n')
+    writeFileSync(join(poolVer, '.dsh-runtime.json'), '{}\n')
     const child = fakeChild()
     const spawnSpy = mockSpawn(child)
     const ctx = await bootDaemon({})
@@ -496,7 +508,7 @@ describe('daemon 角色（主机守护）', () => {
     })
     await new Promise((r) => setTimeout(r, 30))
     expect(spawnSpy).toHaveBeenCalledWith(
-      join(process.env.HOME ?? '', '.dsh-runtimes', '0.1.2-rc.1', 'node_modules', '.bin', 'dsh'),
+      join(process.env.DSH_RUNTIMES!, '0.1.2-rc.1', 'node_modules', '.bin', 'dsh'),
       ['--profile', 'web'],
       expect.objectContaining({
       env: expect.objectContaining({ DSH_HOME: '/tmp/.dsh-web6-deploy', DSH_CHANNEL_ID: 'web6' }),
@@ -1773,6 +1785,102 @@ describe('runtime 池：创建引用 + 升级 = 切引用（批 3）', () => {
     }
   })
 
+  it('老实例首次升级（档案 version 未登记、自带安装）→ 切到池内内核，并在重启前落档案', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'dsh-rt-legacy-upgrade-'))
+    const origPortFree = ConsoleService.portFreeImpl
+    const origIdentityProbe = ConsoleService.identityProbeImpl
+    try {
+      importIntoPool(tmp, '0.1.1-rc.2')
+      // daemonStart 按档案版本选池内 CLI：池里要有 .bin/dsh（缺了会回退守护自身 CLI）
+      mkdirSync(join(tmp, 'runtimes', '0.1.1-rc.2', 'node_modules', '.bin'), { recursive: true })
+      writeFileSync(join(tmp, 'runtimes', '0.1.1-rc.2', 'node_modules', '.bin', 'dsh'), '#!/bin/sh\n')
+      const dshHome = join(tmp, 'inst')
+      const profileDir = join(dshHome, 'profiles', 'dev')
+      // 自带安装 = 真实目录（非软链），内核是旧的
+      mkdirSync(join(profileDir, 'node_modules', '@deepseek-ai', 'dsh'), { recursive: true })
+      writeFileSync(
+        join(profileDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json'),
+        JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.1.7-rc.2' }),
+      )
+      expect(currentRuntimeVersion(profileDir)).toBeNull()
+      // 端口状态：spawn 前空闲（离线）、spawn 后占用（在答）——两侧分支都要探到
+      const spawned: string[] = []
+      let up = false
+      const child = fakeChild()
+      ConsoleService.spawnImpl = ((bin: string) => {
+        up = true
+        spawned.push(bin)
+        return child
+      }) as unknown as typeof childProcess.spawn
+      ConsoleService.portFreeImpl = async () => !up
+      ConsoleService.identityProbeImpl = async () => '0.1.1-rc.2'
+      const reg0 = loadRegistry()
+      upsertInstance(reg0, { id: 'legacy-a', host: 'master', home: dshHome, profileDir: 'dev', layout: 'legacy', port: 3092 })
+      saveRegistry(reg0)
+      const ctx = await bootDaemon({})
+      ctx.channel.sendControl('host-lab1', { type: 'upgrade', payload: { instanceId: 'legacy-a', version: '0.1.1-rc.2' } })
+      await new Promise((r) => setTimeout(r, 120))
+      // 内核真的切到池（老实例的自带安装 → 首次建立引用）
+      expect(currentRuntimeVersion(profileDir)).toBe('0.1.1-rc.2')
+      // 档案版本先落 → 重启用池内 CLI（否则会用守护自身的旧内核拉起新包）
+      expect(JSON.parse(readFileSync(process.env.DSH_REGISTRY!, 'utf8')).instances['master/legacy-a'].version).toBe('0.1.1-rc.2')
+      expect(spawned.at(-1) ?? '').toContain(join('runtimes', '0.1.1-rc.2'))
+      // 升级 = 只换内核引用：自带安装的发行包条目不被重拷覆盖
+      expect(existsSync(join(profileDir, 'dsh.lock.json'))).toBe(false)
+    } finally {
+      ConsoleService.portFreeImpl = origPortFree
+      ConsoleService.identityProbeImpl = origIdentityProbe
+      delete process.env.DSH_RUNTIMES
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('重启后自报版本与目标不符 → 判升级失败并回滚（不把「端口在听」当成成功）', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'dsh-rt-lie-'))
+    const origPortFree = ConsoleService.portFreeImpl
+    const origIdentityProbe = ConsoleService.identityProbeImpl
+    vi.useFakeTimers()
+    try {
+      importIntoPool(tmp, '0.1.1-rc.2')
+      mkdirSync(join(tmp, 'runtimes', '0.1.1-rc.2', 'node_modules', '.bin'), { recursive: true })
+      writeFileSync(join(tmp, 'runtimes', '0.1.1-rc.2', 'node_modules', '.bin', 'dsh'), '#!/bin/sh\n')
+      const dshHome = join(tmp, 'inst')
+      const profileDir = join(dshHome, 'profiles', 'dev')
+      mkdirSync(join(profileDir, 'node_modules', '@deepseek-ai', 'dsh'), { recursive: true })
+      writeFileSync(
+        join(profileDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json'),
+        JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.1.7-rc.2' }),
+      )
+      let up = false
+      const child = fakeChild()
+      ConsoleService.spawnImpl = (() => { up = true; return child }) as unknown as typeof childProcess.spawn
+      ConsoleService.portFreeImpl = async () => !up
+      // 进程在答、但自报仍是旧内核（= 用户看到的「升级完成版本还是旧的」）
+      ConsoleService.identityProbeImpl = async () => '0.1.7-rc.2'
+      const reg0 = loadRegistry()
+      upsertInstance(reg0, { id: 'legacy-b', host: 'master', home: dshHome, profileDir: 'dev', layout: 'legacy', port: 3093 })
+      saveRegistry(reg0)
+      const ctx = await bootDaemon({})
+      ctx.channel.sendControl('host-lab1', { type: 'upgrade', payload: { instanceId: 'legacy-b', version: '0.1.1-rc.2' } })
+      await vi.advanceTimersByTimeAsync(60_000)
+      const result = JSON.parse(readFileSync(join(profileDir, '.dsh-upgrade-result.json'), 'utf8')) as { ok: boolean; rolledBack?: boolean }
+      expect(result.ok).toBe(false)
+      expect(result.rolledBack).toBe(true)
+      // 回滚 = 还原升级前状态（自带安装的旧内核）
+      expect(currentRuntimeVersion(profileDir)).toBeNull()
+      // 档案也必须回退到"未登记"——升级前写进去的目标版本不能留在档案里，
+      // 否则下次守护重启会拿目标内核的 CLI 去拉旧内核的实例。
+      const entry = JSON.parse(readFileSync(process.env.DSH_REGISTRY!, 'utf8')).instances['master/legacy-b']
+      expect(entry.version ?? null).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      ConsoleService.portFreeImpl = origPortFree
+      ConsoleService.identityProbeImpl = origIdentityProbe
+      delete process.env.DSH_RUNTIMES
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
   it('listTemplates：读 templateHome 下的 profiles/*（模板清单不硬编码在 UI）', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'dsh-templates-'))
     try {
@@ -1805,8 +1913,8 @@ describe('runtime 池：创建引用 + 升级 = 切引用（批 3）', () => {
       expect(view.versions.map((v) => v.version)).toEqual(['0.1.2-rc.1'])
       expect(view.versions[0].ok).toBe(true)
       expect(view.versions[0].inUseBy).toEqual([])
-      // 重复导入 = 池不可变 → 拒绝
-      const dup = ctx.console.importRuntimeVersion('0.1.2-rc.1')
+      // 重复导入 = 池不可变 → 拒绝（async：导入可能走 npm 安装）
+      const dup = await ctx.console.importRuntimeVersion('0.1.2-rc.1')
       expect(dup.ok).toBe(false)
       expect(dup.error).toMatch(/已存在|不可变/)
       // 无引用 → 可删
