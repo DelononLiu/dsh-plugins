@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SSH 桥",
+    "description": "在 Windows 上用系统 OpenSSH 给 DSH 一个远程执行面：持久远程 bash、远程文件工具，以及用本地挂载点代表远程目录树。连接信息走 ~/.ssh/config，远端无需安装任何东西。（M1：只有 ssh_* 工具）"
+  }
+}

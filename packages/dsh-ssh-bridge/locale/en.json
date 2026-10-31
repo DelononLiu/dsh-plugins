@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SSH Bridge",
+    "description": "Remote SSH execution for DSH on Windows: persistent remote bash, remote file tools, and local mount points standing in for remote trees. Connections come from the system OpenSSH client and ~/.ssh/config; nothing to install on the remote host. (M1: ssh_* tools only.)"
+  }
+}
