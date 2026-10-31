@@ -224,7 +224,7 @@ test('the package declares a web client half and a bundle patch', () => {
 
 test('index.js loads and exports the mount contract', async () => {
   const module = await import('../index.js')
-  assert.equal(module.name, 'dsh-wsl-bridge-fork')
+  assert.equal(module.name, 'dsh-wsl-bridge')
   assert.deepEqual(module.inject, ['tools', 'subprocess', 'systemPrompt'])
   assert.equal(typeof module.apply, 'function')
 })

@@ -1,5 +1,5 @@
 {
-  "name": "dsh-wsl-bridge-fork",
+  "name": "dsh-wsl-bridge",
   "version": "0.5.0-fork.4",
   "type": "module",
   "main": "index.js",
@@ -65,7 +65,7 @@
     "workspace"
   ],
   "scripts": {
-    "test": "node --test test/fork.test.mjs",
+    "test": "node --test test/bridge.test.mjs",
     "test:integration": "node test/integration.test.js"
   }
 }

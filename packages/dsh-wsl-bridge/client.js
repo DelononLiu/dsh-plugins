@@ -1,5 +1,5 @@
 /**
- * Browser half of dsh-wsl-bridge-fork: a session whose workspace lives inside
+ * Browser half of dsh-wsl-bridge: a session whose workspace lives inside
  * a WSL distribution opens in the `WSL` composition, automatically.
  *
  * The composition is the only mechanism DSH has for giving one session a
@@ -9,11 +9,11 @@
  * under `\\wsl.localhost\...` gets it applied here while the session is still
  * blank. One attempt per session, so a manual choice is never fought.
  *
- * @module dsh-wsl-bridge-fork/client
+ * @module dsh-wsl-bridge/client
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-wsl-bridge-fork',
+  id: 'dsh-wsl-bridge',
   factory: () => {
     /** Preset id of the WSL composition (declared by this package's bundle patch). */
     const WSL_PRESET = 'wsl'
@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       const sessions = readService(ctx, 'sessions')
       if (sessions?.list?.subscribe === undefined || typeof sessions.list.getSnapshot !== 'function') {
-        ctx.logger?.info?.('dsh-wsl-bridge-fork: WSL composition auto-apply left inactive')
+        ctx.logger?.info?.('dsh-wsl-bridge: WSL composition auto-apply left inactive')
         return
       }
       /** Sessions this run already tried to switch (a refusal must not loop). */
@@ -34,15 +34,15 @@ window.__ModuleLoader__.load({
         const remote = readService(ctx, 'remote')
         const api = remote?.agentPresets
         if (typeof api?.select !== 'function') {
-          ctx.logger?.info?.('dsh-wsl-bridge-fork: agent-presets remote is unavailable; WSL composition not applied')
+          ctx.logger?.info?.('dsh-wsl-bridge: agent-presets remote is unavailable; WSL composition not applied')
           return
         }
         Promise.resolve(api.select(sessionId, WSL_PRESET)).then((result) => {
           if (result?.ok === false) {
-            ctx.logger?.info?.('dsh-wsl-bridge-fork: WSL composition refused for ' + sessionId)
+            ctx.logger?.info?.('dsh-wsl-bridge: WSL composition refused for ' + sessionId)
           }
         }, (error) => {
-          ctx.logger?.warn?.('dsh-wsl-bridge-fork: WSL composition failed: ' + messageOf(error))
+          ctx.logger?.warn?.('dsh-wsl-bridge: WSL composition failed: ' + messageOf(error))
         })
       }
 

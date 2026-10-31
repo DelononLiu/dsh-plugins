@@ -11,7 +11,7 @@ DSH（DeepSeek Harness）是内核，本仓库产出**面向团队的发行包**
 ## 仓库布局
 
 ```
-packages/   自研家族（packages/<plugin>/：package.json + tsconfig*.json + src/；例外：执行面适配层 packages/dsh-wsl-bridge-fork、packages/dsh-ssh-bridge 为纯 ESM JS、无构建步骤、**未启用**；另有 packages/typert-protocol = 官方同名包的**构建期源码镜像**，不是插件、标记 private、不进任何 profile）
+packages/   自研家族（packages/<plugin>/：package.json + tsconfig*.json + src/；例外：执行面适配层 packages/dsh-wsl-bridge、packages/dsh-ssh-bridge 为纯 ESM JS、无构建步骤、**未启用**；另有 packages/typert-protocol = 官方同名包的**构建期源码镜像**，不是插件、标记 private、不进任何 profile）
 vendored/   社区插件清单（npm 安装 + lock 锁版本；见 Vendoring policy）
 profiles/   实例模板（master=开发+正式全家桶 / dev=管理端 console 组合 / explorer=核心组合 / minimal=官方默认），各含 package.json + cordis.patch.yml + dsh.lock.json；创建实例时选模板（模板 = 创建时快照，见 console 实例模型 note）
 presets/    团队自定义 agent preset 源（<id>/{agent.cordis.yml,preset.yml}），安装=铺到目标环境 $DSH_HOME/.agent-presets/<id>/
@@ -31,7 +31,7 @@ pnpm kernel:check # 内核新版本检测（报告；`--check` = 闸门：有新
 ```
 
 各包统一脚本：build（tsc -p tsconfig.build.json）/ typecheck（tsc --noEmit）/ test（vitest run）。
-例外：两个执行面桥包（`dsh-wsl-bridge-fork` / `dsh-ssh-bridge`）是纯 JS，无 build/typecheck，test 用 `node --test`——见 [导入 note](.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
+例外：两个执行面桥包（`dsh-wsl-bridge` / `dsh-ssh-bridge`）是纯 JS，无 build/typecheck，test 用 `node --test`——见 [导入 note](.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
 开发期接入 profile：`dsh plugin --profile web add <本地包路径>`（linked 安装），改代码后重新 build。
 
 ## 分层与依赖纪律（最高优先级）
@@ -41,7 +41,7 @@ pnpm kernel:check # 内核新版本检测（报告；`--check` = 闸门：有新
 UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-quick-nav（顶部区域，保留但不加载）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
 管理组件                    dsh-console（档案/生命周期/部署编排/inbox + **内置通信面**：发现/心跳·事件总线·鉴权·控制指令，升级回滚为遗留项）
 系统                        dsh-user（身份）· 认证网关（社区 clarknu/dsh-gateway，2026-09-26 起不内置实例——独立部署为 backlog）· LLM 记忆（社区 dsh-memento，选定未接入）
-适配层（执行面）           dsh-wsl-bridge-fork（WSL）· dsh-ssh-bridge（SSH）——适配 fs/subprocess/shell/tools/prompt/terminal/picker 等内核 seam；**已导入、未启用**（engines 要求内核 ≥0.2.1-rc.2，当前基线仍 0.1.7-rc.2）
+适配层（执行面）           dsh-wsl-bridge（WSL）· dsh-ssh-bridge（SSH）——适配 fs/subprocess/shell/tools/prompt/terminal/picker 等内核 seam；**已导入、未启用**（engines 要求内核 ≥0.2.1-rc.2，当前基线仍 0.1.7-rc.2）
 内核                        官方 deepseek-harness（0.1.7-rc.2，2026-09-26 对齐）
 ```
 

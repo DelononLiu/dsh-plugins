@@ -7,7 +7,7 @@
 import { directoryListCommand, isListedLinuxPath, parseDirectoryListing } from './dir-list.js'
 import { isLoopback } from './home-route.js'
 
-export const DIRS_ROUTE_PATH = '/api/dsh-wsl-bridge-fork/dirs'
+export const DIRS_ROUTE_PATH = '/api/dsh-wsl-bridge/dirs'
 
 /**
  * @param {object} ctx

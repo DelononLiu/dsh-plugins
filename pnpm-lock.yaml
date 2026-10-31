@@ -261,7 +261,7 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.4)(happy-dom@20.14.5)(yaml@2.9.1)
 
-  packages/dsh-wsl-bridge-fork: {}
+  packages/dsh-wsl-bridge: {}
 
   packages/typert-protocol:
     dependencies:

@@ -1,6 +1,6 @@
 # dsh-wsl-bridge
 
-> **Imported into the dsh-plugins monorepo (2026-10-31)**: development now happens in `packages/dsh-wsl-bridge-fork/`; the plugin is **not enabled in any profile yet**. See the [Agent Note](../../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md).
+> **Imported into the dsh-plugins monorepo (2026-10-31)**: development now happens in `packages/dsh-wsl-bridge/`; the plugin is **not enabled in any profile yet**. See the [Agent Note](../../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md). The in-repo name matches the upstream npm package; npm `dsh-wsl-bridge` is still upstream 0.4.7 and **this repo does not publish**.
 
 [中文](README.md)
 

@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "WSL Bridge (fork)",
-    "description": "Local fork of dsh-wsl-bridge: the Add-workspace dialog is the in-app browser with a WSL distribution root (any subfolder inside the distribution can be chosen), and sidebar terminals of a WSL workspace open inside the distribution. Sessions stay in standard mode: no automatic WSL preset switch, no automatic workspace registration."
-  }
-}

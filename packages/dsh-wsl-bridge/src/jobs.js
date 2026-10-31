@@ -16,7 +16,7 @@
  */
 
 /** Job kind / id prefix; keeps these jobs distinguishable in `job_list`. */
-export const BACKGROUND_JOB_KIND = 'dsh-wsl-bridge-fork'
+export const BACKGROUND_JOB_KIND = 'dsh-wsl-bridge'
 
 /** In-memory capture ceiling for a background job's stdout. */
 export const BACKGROUND_STDOUT_BYTES = 4 * 1024 * 1024

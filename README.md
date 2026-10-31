@@ -10,13 +10,13 @@ DSH（DeepSeek Harness）是内核，本仓库产出**面向团队的发行包**
 | UI | dsh-focus-session · dsh-show-me · dsh-quick-nav（保留但不加载） | 会话关注区（置顶+活跃+胶囊标签）/ 消息内复杂内容呈现（约定围栏 → 图）/ 实例导航（不在任何 profile 中）/ console UI 并入 dsh-console |
 | 管理组件 | dsh-console（内置通信面；+社区 dsh-update-checker/dsh-prometheus） | 主机/实例档案、生命周期、部署编排、inbox/投递、总览 · 通信（发现/心跳、事件总线、鉴权、控制指令） |
 | 系统 | dsh-user · 认证网关（社区）· LLM 记忆（社区 dsh-memento） | 身份模型（侧边栏用户徽标/登出）· 登录认证 · 跨会话记忆 |
-| 适配层（执行面） | dsh-wsl-bridge-fork · dsh-ssh-bridge（已导入，**未启用**） | 把会话的工具世界切到 WSL / 远程主机（常驻 bash、文件工具、挂载点、会话自动切换） |
+| 适配层（执行面） | dsh-wsl-bridge · dsh-ssh-bridge（已导入，**未启用**） | 把会话的工具世界切到 WSL / 远程主机（常驻 bash、文件工具、挂载点、会话自动切换） |
 | 内核 | deepseek-harness（rc 锁定） | 官方内核 + 内置插件 |
 
 ## 仓库结构
 
 ```
-packages/   自研家族（发布 npm，dsh-* 前缀；含两个未启用的执行面桥包：dsh-wsl-bridge-fork / dsh-ssh-bridge）
+packages/   自研家族（发布 npm，dsh-* 前缀；含两个未启用的执行面桥包：dsh-wsl-bridge / dsh-ssh-bridge）
 vendored/   社区插件清单（npm 安装 + lock 锁版本；dst-* 标记第三方）
 profiles/   发行包 profile 模板（git clone 即用）：web=开发+正式 / web2=单插件测试 / web3=多插件测试，各含 dsh.lock.json 版本锁
 presets/    团队自定义 agent preset 源（orchestrator 等，见下方「Agent preset」）

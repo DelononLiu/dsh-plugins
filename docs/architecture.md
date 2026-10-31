@@ -251,7 +251,7 @@ profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名
 
 | 插件 | 层 | 职责 | 状态 |
 | --- | --- | --- | --- |
-| dsh-wsl-bridge-fork | 适配层·执行面 | WSL 执行面：常驻 Linux bash、Linux 路径的文件/搜索工具、WSL 会话模式（选发行版目录作 workspace）；经 `wsl.exe` 复用系统 WSL，不在发行版内安装任何东西 | 📦 已导入（`0.5.0-fork.4`，fork 自 TGWgulugu/dsh-wsl-bridge）；**未启用**；要求内核 ≥0.2.1-rc.2 |
+| dsh-wsl-bridge | 适配层·执行面 | WSL 执行面：常驻 Linux bash、Linux 路径的文件/搜索工具、WSL 会话模式（选发行版目录作 workspace）；经 `wsl.exe` 复用系统 WSL，不在发行版内安装任何东西 | 📦 已导入（`0.5.0-fork.4`，fork 自 TGWgulugu/dsh-wsl-bridge）；**未启用**；要求内核 ≥0.2.1-rc.2 |
 | dsh-ssh-bridge | 适配层·执行面 | SSH 执行面：常驻远程 bash、远程文件工具（read/write/edit/path/env）、挂载点（把远端目录镜像成本地真实路径，`ssh_mount` 注册为 workspace）、SSH 会话自动切换执行面；用系统 OpenSSH + `~/.ssh/config`，远端零安装 | 📦 已导入（`0.1.0`）；**未启用**；要求内核 ≥0.2.1-rc.2 |
 
 > 2026-10-31 从仓库外**原样导入**（纯 ESM JS，无构建步骤、无 tsconfig），不进任何 profile；启用前置条件是内核基线先迁到 ≥0.2.1-rc.2。决策、排除物与代价见 [note](../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。

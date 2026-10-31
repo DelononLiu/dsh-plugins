@@ -6,7 +6,7 @@
  * @module dsh-wsl-bridge/home-route
  */
 
-export const HOME_ROUTE_PATH = '/api/dsh-wsl-bridge-fork/home'
+export const HOME_ROUTE_PATH = '/api/dsh-wsl-bridge/home'
 
 /**
  * @param {object} ctx

@@ -53,7 +53,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   /** Override for the routing text; empty means the built-in text. */
   promptText: '',
   /** Stable section name (also the uniqueness key in the prompt registry). */
-  promptSectionName: 'tool:wsl-bridge-fork',
+  promptSectionName: 'tool:wsl-bridge',
   /** Run the host-process WSL probe on mount (integration tests only). */
   selfCheck: false,
   /** Where the self-check record is appended; empty means log only. */

@@ -1,6 +1,6 @@
 # dsh-wsl-bridge
 
-> **已并入 dsh-plugins monorepo（2026-10-31）**：开发主源在 `packages/dsh-wsl-bridge-fork/`，当前**未在任何 profile 中启用**。导入决策与边界见 [Agent Note](../../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
+> **已并入 dsh-plugins monorepo（2026-10-31）**：开发主源在 `packages/dsh-wsl-bridge/`，当前**未在任何 profile 中启用**。导入决策与边界见 [Agent Note](../../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。仓库内包名与上游 npm 包同名；npm 上的 `dsh-wsl-bridge` 仍是上游 0.4.7，本仓库**不发布**。
 
 [English](README.en.md)
 

@@ -38,7 +38,7 @@ import { createShellPool } from './src/shell.js'
 import { buildTools } from './src/tools.js'
 
 /** Cordis plugin name (the loader row id is `wsl-bridge`, a separate namespace). */
-export const name = 'dsh-wsl-bridge-fork'
+export const name = 'dsh-wsl-bridge'
 
 /** Required services: tool registry, subprocess seam and prompt registry. */
 export const inject = ['tools', 'subprocess', 'systemPrompt']

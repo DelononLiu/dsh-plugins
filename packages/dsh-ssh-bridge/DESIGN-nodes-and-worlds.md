@@ -2,7 +2,7 @@
 
 > 状态：构想 / 部分已落地
 > 记录时间：2026-10-31
-> 适用：`dsh-ssh-bridge`、`dsh-wsl-bridge-fork`，以及后续的 `dsh-nodes` / `dsh-worlds`
+> 适用：`dsh-ssh-bridge`、`dsh-wsl-bridge`，以及后续的 `dsh-nodes` / `dsh-worlds`
 
 ---
 
@@ -226,7 +226,7 @@ nodes:
 
 | 组件 | 版本 | 能力 |
 |---|---|---|
-| `dsh-wsl-bridge-fork` | 0.5.0-fork.4 | WSL 世界：preset 自动套用、目录浏览（WSL 发行版根）、侧栏终端进发行版；保留宿主级 `wsl_*` 工具 |
+| `dsh-wsl-bridge` | 0.5.0-fork.4 | WSL 世界：preset 自动套用、目录浏览（WSL 发行版根）、侧栏终端进发行版；保留宿主级 `wsl_*` 工具 |
 | `dsh-ssh-bridge` | 0.1.0 | SSH 世界：mount point 工作区、`ssh_bash/read/write/edit/path/env/mount`、SSH 组合 |
 
 ### 7.2 计划（节点模型）

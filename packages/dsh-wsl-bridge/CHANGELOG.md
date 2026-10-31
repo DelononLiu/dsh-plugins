@@ -28,10 +28,11 @@
 - Kept from 0.5.0-fork.1: the in-app directory browser (home rows for every
   installed distribution, then the stock browse backend over the UNC path) and
   the sidebar-terminal redirect (`wsl.exe -d <distro> --cd <linux path>`).
-- **Renamed to `dsh-wsl-bridge-fork`**, so it installs beside upstream
-  `dsh-wsl-bridge` and the two can be compared by swapping one bundle entry:
-  `scripts/use-fork.sh` / `scripts/use-upstream.sh`, then restart DSH. Only one
-  of them may be composed at a time (both register the same tool names).
+- **Renamed to `dsh-wsl-bridge`**; it now shares the name with the upstream
+  package, so a profile can hold only one of the two. (2026-10-31: imported
+  into the `dsh-plugins` monorepo, which is now the development source; the
+  side-by-side `scripts/use-fork.sh` / `scripts/use-upstream.sh` helpers were
+  dropped. This repo does not publish.)
 - The `WSL` preset still ships as a manual choice for a session that wants a
   pure-Linux tool world; this fork simply never selects it.
 

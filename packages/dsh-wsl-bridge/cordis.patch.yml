@@ -1,4 +1,4 @@
-# Bundle layer for dsh-wsl-bridge-fork.
+# Bundle layer for dsh-wsl-bridge.
 #
 # Two rows:
 #   1. `wsl-bridge` — the host-wide bridge (wsl_* tools, routing prompt, the
@@ -11,7 +11,7 @@
 # Both are disabled outside Windows.
 - insert:
     - id: wsl-bridge
-      name: 'dsh-wsl-bridge-fork'
+      name: 'dsh-wsl-bridge'
       config:
         distro: ''
         timeoutMs: 120000
@@ -46,7 +46,7 @@
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
           - id: wsl-world
-            name: 'dsh-wsl-bridge-fork/wsl-world'
+            name: 'dsh-wsl-bridge/wsl-world'
             config:
               distro: ''
               timeoutMs: 120000
