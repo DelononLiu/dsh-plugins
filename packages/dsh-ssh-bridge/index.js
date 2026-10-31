@@ -26,6 +26,7 @@ import { createShellPool } from './src/shell.js'
 import { buildMountTool, buildTools } from './src/tools.js'
 import { installTerminalRedirect } from './src/terminal.js'
 import { buildPickerProbeTool, patchDirectoryPicker } from './src/picker.js'
+import { reconcileMountDirs } from './src/reconcile.js'
 
 /** Cordis plugin name (the loader row id is `ssh-bridge`, a separate namespace). */
 export const name = 'dsh-ssh-bridge'
@@ -82,6 +83,19 @@ export function apply(ctx, rawConfig) {
       const unregister = ctx.tools.register(tool)
       return () => unregister()
     }, 'dsh-ssh-bridge: ' + tool.name)
+  }
+
+  // A deleted mirror directory makes its session unstartable (DSH checks the
+  // session cwd). Recreate every registered mount directory best-effort; the
+  // remote tree is never touched.
+  try {
+    const healed = reconcileMountDirs({ config, logger: ctx.logger })
+    if (healed.recreated > 0) {
+      ctx.logger?.info?.('dsh-ssh-bridge: recreated ' + healed.recreated + ' mount director'
+        + (healed.recreated === 1 ? 'y' : 'ies'))
+    }
+  } catch (error) {
+    ctx.logger?.warn?.('dsh-ssh-bridge: mount reconciliation skipped: ' + messageOf(error))
   }
 
   if (config.promptSection) {
