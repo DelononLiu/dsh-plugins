@@ -1,0 +1,13 @@
+# Bundle layer for dsh-source-control.
+#
+# One Host row: the Git service behind the Source Control panel. The panel is a
+# Client-plugin half (package.json `dsh.client`), so no preset row is needed and
+# the feature is available in every session of the profile.
+- insert:
+    - id: source-control
+      name: 'dsh-source-control'
+      config:
+        # Longest a single git invocation may run; fetch/pull/push can be slow.
+        timeoutMs: 120000
+        # Cap for one diff response so a huge file never floods the browser.
+        maxDiffBytes: 1048576

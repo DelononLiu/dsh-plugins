@@ -1,0 +1,1094 @@
+/**
+ * Browser half of dsh-source-control: a VS Code-style Source Control panel.
+ *
+ * Registers two slots:
+ *  - `sidebar.panellist` — the sidebar row (id `source-control`) with a branch
+ *    glyph; clicking it selects the panel through the layout store.
+ *  - `main` (keyed, key `source-control`) — the panel itself.
+ *
+ * All Git work happens on the Host through `/api/dsh-source-control`; this file
+ * only renders state and posts operations.
+ *
+ * @module dsh-source-control/client
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-source-control',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useCallback, useEffect, useMemo, useRef, useState } = React
+
+    const NS = 'sourceControl'
+    const PANEL_ID = 'source-control'
+    const API = '/api/dsh-source-control'
+    const POLL_MS = 4000
+    const MAX_DIFF_LINES = 6000
+
+    // ── dictionaries ────────────────────────────────────────────────────────
+    const zh = {
+      'panel.title': '源代码管理',
+      'action.refresh': '刷新',
+      'action.more': '更多操作',
+      'action.fetch': '获取',
+      'action.pull': '拉取',
+      'action.push': '推送',
+      'action.stage': '暂存更改',
+      'action.unstage': '取消暂存',
+      'action.discard': '放弃更改',
+      'action.stageAll': '全部暂存',
+      'action.unstageAll': '全部取消暂存',
+      'action.discardAll': '放弃所有更改',
+      'action.switchBranch': '切换分支',
+      'action.newBranch': '新建分支',
+      'action.createBranch': '创建并切换',
+      'action.back': '返回列表',
+      'action.init': '初始化仓库',
+      'action.cancel': '取消',
+      'commit.placeholder': '消息（按 Ctrl+Enter 提交）',
+      'commit.button': '提交',
+      'commit.amend': '修正上次提交',
+      'commit.hint': '暂存更改后即可提交',
+      'changes.unstaged': '更改',
+      'changes.staged': '暂存的更改',
+      'changes.conflicts': '合并冲突',
+      'changes.none': '没有更改',
+      'changes.trackedHint': '工作区干净',
+      'branch.detached': '分离 HEAD',
+      'branch.noHead': '尚无提交',
+      'branch.ahead': '领先 {count}',
+      'branch.behind': '落后 {count}',
+      'diff.staged': '已暂存',
+      'diff.working': '工作区',
+      'diff.empty': '没有可显示的差异',
+      'diff.loading': '正在读取差异…',
+      'diff.truncated': '差异过大，已截断',
+      'empty.noWorkspace.title': '没有活动工作区',
+      'empty.noWorkspace.body': '选择一个会话后即可查看其工作区的 Git 状态。',
+      'empty.notRepo.title': '不是 Git 仓库',
+      'empty.notRepo.body': '当前工作区尚未初始化 Git。',
+      'empty.gitMissing.title': 'Git 不可用',
+      'empty.gitMissing.body': '未在系统中找到 git 命令。',
+      'error.emptyMessage': '请输入提交信息',
+      'error.operationFailed': '操作失败',
+      'error.readStatus': '读取 Git 状态失败',
+      'confirm.discard': '放弃 {path} 的更改？此操作不可撤销。',
+      'confirm.discardAll': '放弃所有更改？未跟踪的文件会被删除，此操作不可撤销。',
+      'notice.none': '完成',
+      'untracked': '未跟踪',
+      'loading': '加载中…',
+    }
+
+    const en = {
+      'panel.title': 'Source control',
+      'action.refresh': 'Refresh',
+      'action.more': 'More actions',
+      'action.fetch': 'Fetch',
+      'action.pull': 'Pull',
+      'action.push': 'Push',
+      'action.stage': 'Stage changes',
+      'action.unstage': 'Unstage changes',
+      'action.discard': 'Discard changes',
+      'action.stageAll': 'Stage all changes',
+      'action.unstageAll': 'Unstage all changes',
+      'action.discardAll': 'Discard all changes',
+      'action.switchBranch': 'Switch branch',
+      'action.newBranch': 'Create branch',
+      'action.createBranch': 'Create and switch',
+      'action.back': 'Back to changes',
+      'action.init': 'Initialize repository',
+      'action.cancel': 'Cancel',
+      'commit.placeholder': 'Message (Ctrl+Enter to commit)',
+      'commit.button': 'Commit',
+      'commit.amend': 'Amend last commit',
+      'commit.hint': 'Stage changes to commit',
+      'changes.unstaged': 'Changes',
+      'changes.staged': 'Staged changes',
+      'changes.conflicts': 'Merge conflicts',
+      'changes.none': 'No changes',
+      'changes.trackedHint': 'Working tree clean',
+      'branch.detached': 'Detached HEAD',
+      'branch.noHead': 'No commits yet',
+      'branch.ahead': '{count} ahead',
+      'branch.behind': '{count} behind',
+      'diff.staged': 'Staged',
+      'diff.working': 'Working tree',
+      'diff.empty': 'No diff to display',
+      'diff.loading': 'Reading diff…',
+      'diff.truncated': 'Diff too large, truncated',
+      'empty.noWorkspace.title': 'No active workspace',
+      'empty.noWorkspace.body': 'Select a session to inspect the Git state of its workspace.',
+      'empty.notRepo.title': 'Not a Git repository',
+      'empty.notRepo.body': 'The current workspace has no Git repository yet.',
+      'empty.gitMissing.title': 'Git is unavailable',
+      'empty.gitMissing.body': 'The git command was not found on this machine.',
+      'error.emptyMessage': 'Enter a commit message',
+      'error.operationFailed': 'Operation failed',
+      'error.readStatus': 'Could not read Git status',
+      'confirm.discard': 'Discard changes in {path}? This cannot be undone.',
+      'confirm.discardAll': 'Discard all changes? Untracked files are deleted. This cannot be undone.',
+      'notice.none': 'Done',
+      'untracked': 'Untracked',
+      'loading': 'Loading…',
+    }
+
+    /** English/Chinese fallback when the slot does not hand us a `t` seat. */
+    function fallbackTranslate() {
+      let lang = 'en'
+      try {
+        lang = document.documentElement.lang || navigator.language || 'en'
+      } catch {
+        lang = 'en'
+      }
+      const dict = String(lang).toLowerCase().startsWith('zh') ? zh : en
+      return (key, params) => {
+        let text = dict[key] ?? en[key] ?? key
+        if (params !== undefined && params !== null) {
+          for (const name of Object.keys(params)) {
+            text = text.split('{' + name + '}').join(String(params[name]))
+          }
+        }
+        return text
+      }
+    }
+
+    // ── tiny icons ──────────────────────────────────────────────────────────
+    const ICONS = {
+      branch: ['M6 3a2 2 0 1 0-2 2v6a2 2 0 1 0 2 0V5', 'M6 4h3a3 3 0 0 1 3 3v3', 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],
+      refresh: ['M13 8a5 5 0 1 1-1.5-3.5', 'M13 2v3h-3'],
+      more: ['M4 8h.01M8 8h.01M12 8h.01'],
+      chevron: ['M4 6l4 4 4-4'],
+      chevronLeft: ['M10 4L6 8l4 4'],
+      plus: ['M8 3v10M3 8h10'],
+      minus: ['M3 8h10'],
+      undo: ['M4 6h6a4 4 0 0 1 0 8H6', 'M4 6l3-3M4 6l3 3'],
+      fetch: ['M8 2v8', 'M5 7l3 3 3-3', 'M3 13h10'],
+      pull: ['M8 2v8', 'M5 7l3 3 3-3', 'M3 13h10'],
+      push: ['M8 13V5', 'M5 8l3-3 3 3', 'M3 2h10'],
+      alert: ['M8 5v4', 'M8 11h.01', 'M8 2l6 11H2z'],
+      file: ['M4 2h5l3 3v9H4z', 'M9 2v3h3'],
+    }
+
+    function Glyph(props) {
+      const paths = ICONS[props.name] ?? []
+      return h(
+        'svg',
+        {
+          width: props.size ?? 16,
+          height: props.size ?? 16,
+          viewBox: '0 0 16 16',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.3,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+          focusable: false,
+        },
+        paths.map((d, index) => h('path', { key: index, d })),
+      )
+    }
+
+    // ── host API ────────────────────────────────────────────────────────────
+    async function requestJson(url, init) {
+      let response
+      try {
+        response = await fetch(url, init)
+      } catch (error) {
+        return { ok: false, error: messageOf(error) }
+      }
+      const text = await response.text().catch(() => '')
+      let data = null
+      try {
+        data = text === '' ? null : JSON.parse(text)
+      } catch {
+        data = null
+      }
+      if (data === null) return { ok: false, error: 'HTTP ' + String(response.status) }
+      if (data.ok === false) return data
+      if (!response.ok) return { ok: false, error: 'HTTP ' + String(response.status) }
+      return data
+    }
+
+    const fetchStatus = (cwd) => requestJson(API + '/status?' + new URLSearchParams({ cwd }).toString())
+    const fetchDiff = (cwd, path, staged) => requestJson(
+      API + '/diff?' + new URLSearchParams({ cwd, path, staged: staged === true ? '1' : '0' }).toString(),
+    )
+    const postOperation = (payload) => requestJson(API + '/op', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+
+    // ── helpers ─────────────────────────────────────────────────────────────
+    function messageOf(error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+
+    function selectActiveCwd(state) {
+      const byId = state?.byId
+      if (byId === undefined || byId === null) return ''
+      for (const row of Object.values(byId)) {
+        if (row !== undefined && row !== null && (row.retainedBy?.mainView ?? 0) > 0) {
+          return typeof row.cwd === 'string' ? row.cwd : ''
+        }
+      }
+      return ''
+    }
+
+    function baseName(path) {
+      const parts = String(path).split('/')
+      return parts[parts.length - 1]
+    }
+
+    function dirName(path) {
+      const parts = String(path).split('/')
+      parts.pop()
+      return parts.join('/')
+    }
+
+    function codeLabel(entry) {
+      if (entry.untracked === true) return 'U'
+      const code = typeof entry.code === 'string' && entry.code !== '' && entry.code !== ' ' ? entry.code : 'M'
+      return code
+    }
+
+    function diffLines(patch) {
+      const lines = String(patch).split('\n')
+      const out = []
+      for (const line of lines) {
+        let kind = 'context'
+        if (line.startsWith('@@')) kind = 'hunk'
+        else if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ')
+          || line.startsWith('index ') || line.startsWith('new file') || line.startsWith('deleted file')
+          || line.startsWith('similarity') || line.startsWith('rename ') || line.startsWith('old mode')
+          || line.startsWith('new mode') || line.startsWith('Binary files')) kind = 'meta'
+        else if (line.startsWith('+')) kind = 'add'
+        else if (line.startsWith('-')) kind = 'del'
+        else if (line.startsWith('\\')) kind = 'note'
+        out.push({ kind, text: line })
+        if (out.length >= MAX_DIFF_LINES) break
+      }
+      return out
+    }
+
+    // ── components ──────────────────────────────────────────────────────────
+    function SourceControlIcon(props) {
+      return h(
+        'span',
+        { className: 'dsc-panelIcon', 'data-active': props.active === true ? 'true' : undefined },
+        h(Glyph, { name: 'branch', size: props.size ?? 16 }),
+      )
+    }
+
+    function StatusChip(props) {
+      return h('span', { className: 'dsc-status', 'data-code': props.label }, props.label)
+    }
+
+    function FileRow(props) {
+      const t = props.t
+      const file = props.file
+      const staged = props.staged === true
+      const name = baseName(file.path)
+      const dir = dirName(file.path)
+      return h(
+        'div',
+        {
+          className: 'dsc-row',
+          role: 'button',
+          tabIndex: 0,
+          title: file.originalPath === undefined ? file.path : file.path + ' ← ' + file.originalPath,
+          onClick: () => props.onOpen(file, staged),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              props.onOpen(file, staged)
+            }
+          },
+        },
+        h(StatusChip, { label: codeLabel(file) }),
+        h('span', { className: 'dsc-fileName' }, name),
+        dir === '' ? null : h('span', { className: 'dsc-fileDir' }, dir),
+        h(
+          'span',
+          { className: 'dsc-rowActions' },
+          staged
+            ? h('button', {
+              type: 'button',
+              className: 'dsc-iconBtn small',
+              title: t('action.unstage'),
+              'aria-label': t('action.unstage'),
+              onClick: (event) => {
+                event.stopPropagation()
+                props.onUnstage(file)
+              },
+            }, h(Glyph, { name: 'minus', size: 14 }))
+            : h('button', {
+              type: 'button',
+              className: 'dsc-iconBtn small',
+              title: t('action.stage'),
+              'aria-label': t('action.stage'),
+              onClick: (event) => {
+                event.stopPropagation()
+                props.onStage(file)
+              },
+            }, h(Glyph, { name: 'plus', size: 14 })),
+          staged
+            ? null
+            : h('button', {
+              type: 'button',
+              className: 'dsc-iconBtn small',
+              title: t('action.discard'),
+              'aria-label': t('action.discard'),
+              onClick: (event) => {
+                event.stopPropagation()
+                props.onDiscard(file)
+              },
+            }, h(Glyph, { name: 'undo', size: 14 })),
+        ),
+      )
+    }
+
+    function Section(props) {
+      const t = props.t
+      const files = props.files
+      const kind = props.kind
+      if (files.length === 0) return null
+      const title = kind === 'staged' ? t('changes.staged') : kind === 'conflicts' ? t('changes.conflicts') : t('changes.unstaged')
+      return h(
+        'div',
+        { className: 'dsc-section', 'data-kind': kind },
+        h(
+          'div',
+          { className: 'dsc-sectionHead' },
+          h('span', { className: 'dsc-sectionTitle' }, title),
+          h('span', { className: 'dsc-count' }, String(files.length)),
+          h('span', { className: 'dsc-flex' }),
+          h(
+            'span',
+            { className: 'dsc-sectionActions' },
+            kind === 'staged'
+              ? h('button', {
+                type: 'button',
+                className: 'dsc-iconBtn small',
+                title: t('action.unstageAll'),
+                'aria-label': t('action.unstageAll'),
+                onClick: props.onUnstageAll,
+              }, h(Glyph, { name: 'minus', size: 14 }))
+              : h('button', {
+                type: 'button',
+                className: 'dsc-iconBtn small',
+                title: t('action.stageAll'),
+                'aria-label': t('action.stageAll'),
+                onClick: props.onStageAll,
+              }, h(Glyph, { name: 'plus', size: 14 })),
+            kind === 'staged'
+              ? null
+              : h('button', {
+                type: 'button',
+                className: 'dsc-iconBtn small',
+                title: t('action.discardAll'),
+                'aria-label': t('action.discardAll'),
+                onClick: props.onDiscardAll,
+              }, h(Glyph, { name: 'undo', size: 14 })),
+          ),
+        ),
+        files.map((file) => h(FileRow, {
+          key: kind + ':' + file.path,
+          t,
+          file,
+          staged: kind === 'staged',
+          onOpen: props.onOpen,
+          onStage: props.onStage,
+          onUnstage: props.onUnstage,
+          onDiscard: props.onDiscard,
+        })),
+      )
+    }
+
+    function DiffPane(props) {
+      const t = props.t
+      const state = props.state
+      if (state.loading) {
+        return h('div', { className: 'dsc-diffBody' }, h('div', { className: 'dsc-placeholder' }, t('diff.loading')))
+      }
+      if (state.error !== '') {
+        return h('div', { className: 'dsc-diffBody' }, h('div', { className: 'dsc-placeholder', 'data-error': 'true' }, state.error))
+      }
+      if (state.diff === null || state.diff.empty === true) {
+        return h('div', { className: 'dsc-diffBody' }, h('div', { className: 'dsc-placeholder' }, t('diff.empty')))
+      }
+      const lines = diffLines(state.diff.patch)
+      return h(
+        'div',
+        { className: 'dsc-diffBody' },
+        h(
+          'div',
+          { className: 'dsc-diffCode' },
+          lines.map((line, index) => h('div', { key: index, className: 'dsc-line', 'data-kind': line.kind }, line.text === '' ? '\u00a0' : line.text)),
+        ),
+      )
+    }
+
+    function BranchMenu(props) {
+      const t = props.t
+      return h(
+        'div',
+        { className: 'dsc-menu', 'data-dsc-menu': 'branch' },
+        h('div', { className: 'dsc-menuHead' }, t('action.switchBranch')),
+        h(
+          'div',
+          { className: 'dsc-menuList' },
+          props.branches.map((branch) => h('button', {
+            key: branch,
+            type: 'button',
+            className: 'dsc-menuRow',
+            'data-current': branch === props.current ? 'true' : undefined,
+            onClick: () => props.onCheckout(branch),
+          }, h('span', { className: 'dsc-menuLabel' }, branch), branch === props.current ? h('span', { className: 'dsc-menuCheck' }, '✓') : null)),
+          props.branches.length === 0 ? h('div', { className: 'dsc-menuEmpty' }, t('branch.noHead')) : null,
+        ),
+        h(
+          'div',
+          { className: 'dsc-menuForm' },
+          h('input', {
+            className: 'dsc-input',
+            placeholder: t('action.newBranch'),
+            value: props.draft,
+            onChange: (event) => props.onDraft(event.target.value),
+            onKeyDown: (event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                props.onCreate()
+              }
+            },
+          }),
+          h('button', { type: 'button', className: 'dsc-btn', disabled: props.draft.trim() === '', onClick: props.onCreate }, t('action.createBranch')),
+        ),
+      )
+    }
+
+    function MoreMenu(props) {
+      const t = props.t
+      const items = [
+        { key: 'stageAll', label: t('action.stageAll'), run: props.onStageAll, disabled: props.hasChanges !== true },
+        { key: 'unstageAll', label: t('action.unstageAll'), run: props.onUnstageAll, disabled: props.hasStaged !== true },
+        { key: 'discardAll', label: t('action.discardAll'), run: props.onDiscardAll, disabled: props.hasChanges !== true, danger: true, separatorBefore: true },
+        { key: 'fetch', label: t('action.fetch'), run: props.onFetch, separatorBefore: true },
+        { key: 'pull', label: t('action.pull'), run: props.onPull },
+        { key: 'push', label: t('action.push'), run: props.onPush },
+      ]
+      return h(
+        'div',
+        { className: 'dsc-menu compact', 'data-dsc-menu': 'more' },
+        items.map((item) => h(
+          'button',
+          {
+            key: item.key,
+            type: 'button',
+            className: 'dsc-menuRow',
+            'data-danger': item.danger === true ? 'true' : undefined,
+            'data-separator': item.separatorBefore === true ? 'true' : undefined,
+            disabled: item.disabled === true,
+            onClick: item.run,
+          },
+          h('span', { className: 'dsc-menuLabel' }, item.label),
+        )),
+      )
+    }
+
+    // ── the panel ───────────────────────────────────────────────────────────
+    function SourceControlPanel(props) {
+      const t = typeof props.t === 'function' ? props.t : fallbackTranslate()
+      const useSessions = props.useSessions
+      const cwd = typeof useSessions === 'function' ? useSessions(selectActiveCwd) : ''
+
+      const [status, setStatus] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState('')
+      const [notice, setNotice] = useState('')
+      const [draft, setDraft] = useState('')
+      const [amend, setAmend] = useState(false)
+      const [view, setView] = useState({ kind: 'list' })
+      const [diffState, setDiffState] = useState({ loading: false, error: '', diff: null })
+      const [menu, setMenu] = useState(null)
+      const [branchDraft, setBranchDraft] = useState('')
+
+      const busyRef = useRef(false)
+      const cwdRef = useRef(cwd)
+      cwdRef.current = cwd
+
+      const repo = typeof status?.root === 'string' && status.root !== '' ? status.root : cwd
+
+      const refresh = useCallback(async () => {
+        const target = cwdRef.current
+        if (target === '') {
+          setStatus(null)
+          return
+        }
+        const data = await fetchStatus(target)
+        if (data.ok === false) {
+          setError(typeof data.error === 'string' && data.error !== '' ? data.error : t('error.readStatus'))
+          return
+        }
+        setStatus(data.status)
+      }, [t])
+
+      useEffect(() => {
+        let disposed = false
+        const tick = () => {
+          if (disposed) return
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          refresh()
+        }
+        tick()
+        const timer = setInterval(tick, POLL_MS)
+        const onFocus = () => refresh()
+        window.addEventListener('focus', onFocus)
+        return () => {
+          disposed = true
+          clearInterval(timer)
+          window.removeEventListener('focus', onFocus)
+        }
+      }, [refresh])
+
+      useEffect(() => {
+        if (notice === '') return undefined
+        const timer = setTimeout(() => setNotice(''), 4000)
+        return () => clearTimeout(timer)
+      }, [notice])
+
+      useEffect(() => {
+        if (error === '') return undefined
+        const timer = setTimeout(() => setError(''), 9000)
+        return () => clearTimeout(timer)
+      }, [error])
+
+      useEffect(() => {
+        if (menu === null) return undefined
+        const onPointerDown = (event) => {
+          const target = event.target
+          if (target instanceof Element && target.closest('[data-dsc-menu]') !== null) return
+          setMenu(null)
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') setMenu(null)
+        }
+        document.addEventListener('mousedown', onPointerDown)
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+          document.removeEventListener('mousedown', onPointerDown)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [menu])
+
+      const runOperation = useCallback(async (op, payload, options) => {
+        if (busyRef.current) return null
+        const target = options?.root ?? repo
+        if (target === '') return null
+        busyRef.current = true
+        setBusy(true)
+        try {
+          const data = await postOperation({ op, cwd: target, ...payload })
+          if (data.ok === false) {
+            setError(typeof data.error === 'string' && data.error !== '' ? data.error : t('error.operationFailed'))
+            return null
+          }
+          if (typeof data.message === 'string' && data.message !== '' && data.message !== t('notice.none')) setNotice(data.message)
+          else setNotice('')
+          await refresh()
+          return data
+        } finally {
+          busyRef.current = false
+          setBusy(false)
+        }
+      }, [repo, refresh, t])
+
+      const changes = Array.isArray(status?.changes) ? status.changes : []
+      const staged = Array.isArray(status?.staged) ? status.staged : []
+      const conflicts = Array.isArray(status?.conflicts) ? status.conflicts : []
+      const branches = Array.isArray(status?.branches) ? status.branches : []
+      const hasChanges = changes.length > 0 || conflicts.length > 0
+      const hasStaged = staged.length > 0
+
+      const openDiff = useCallback(async (file, isStaged) => {
+        setView({ kind: 'diff', file, staged: isStaged })
+        setDiffState({ loading: true, error: '', diff: null })
+        const data = await fetchDiff(repo, file.path, isStaged)
+        if (data.ok === false) {
+          setDiffState({ loading: false, error: typeof data.error === 'string' ? data.error : t('diff.empty'), diff: null })
+          return
+        }
+        setDiffState({ loading: false, error: '', diff: data.diff })
+      }, [repo, t])
+
+      const closeDiff = useCallback(() => {
+        setView({ kind: 'list' })
+        setDiffState({ loading: false, error: '', diff: null })
+      }, [])
+
+      const stageFile = useCallback((file) => { runOperation('stage', { paths: [file.path] }) }, [runOperation])
+      const unstageFile = useCallback((file) => { runOperation('unstage', { paths: [file.path] }) }, [runOperation])
+      const discardFile = useCallback((file) => {
+        const message = t('confirm.discard', { path: file.path })
+        if (typeof window.confirm === 'function' && !window.confirm(message)) return
+        runOperation('discard', file.untracked === true
+          ? { tracked: [], untracked: [file.path] }
+          : { tracked: [file.path], untracked: [] })
+      }, [runOperation, t])
+
+      const stageAll = useCallback(() => {
+        const paths = changes.map((file) => file.path).concat(conflicts.map((file) => file.path))
+        if (paths.length === 0) return
+        runOperation('stage', { paths })
+      }, [changes, conflicts, runOperation])
+
+      const unstageAll = useCallback(() => {
+        const paths = staged.map((file) => file.path)
+        if (paths.length === 0) return
+        runOperation('unstage', { paths })
+      }, [staged, runOperation])
+
+      const discardAll = useCallback(() => {
+        if (typeof window.confirm === 'function' && !window.confirm(t('confirm.discardAll'))) return
+        const tracked = changes.filter((file) => file.untracked !== true).map((file) => file.path)
+        const untracked = changes.filter((file) => file.untracked === true).map((file) => file.path)
+        runOperation('discard', { tracked, untracked })
+      }, [changes, runOperation, t])
+
+      const commit = useCallback(async () => {
+        const message = draft.trim()
+        if (message === '') {
+          setError(t('error.emptyMessage'))
+          return
+        }
+        const data = await runOperation('commit', { message, amend })
+        if (data !== null) {
+          setDraft('')
+          setAmend(false)
+          closeDiff()
+        }
+      }, [draft, amend, runOperation, closeDiff, t])
+
+      const checkoutBranch = useCallback((branch) => {
+        setMenu(null)
+        setBranchDraft('')
+        runOperation('checkout', { branch })
+      }, [runOperation])
+
+      const createBranch = useCallback(() => {
+        const name = branchDraft.trim()
+        if (name === '') return
+        const data = runOperation('createBranch', { name })
+        if (data !== null) {
+          setMenu(null)
+          setBranchDraft('')
+        }
+      }, [branchDraft, runOperation])
+
+      const onTextareaKeyDown = useCallback((event) => {
+        if ((event.ctrlKey || event.metaKey) && (event.key === 'Enter' || event.key === 'NumpadEnter')) {
+          event.preventDefault()
+          commit()
+        }
+      }, [commit])
+
+      const panelClass = 'dsc-root' + (busy ? ' busy' : '')
+      const styleTag = h('style', null, CSS)
+
+      // ── header ────────────────────────────────────────────────────────────
+      const branchLabel = status?.isRepo === true
+        ? (status.branch !== null && status.branch !== undefined
+          ? status.branch
+          : (status.head !== null && status.head !== undefined ? 'HEAD ' + status.head : t('branch.noHead')))
+        : ''
+
+      const titleRow = h(
+        'div',
+        { className: 'dsc-titleRow' },
+        h('span', { className: 'dsc-brand' }, h(Glyph, { name: 'branch', size: 16 })),
+        h('span', { className: 'dsc-title' }, t('panel.title')),
+        h('span', { className: 'dsc-flex' }),
+        h('button', {
+          type: 'button',
+          className: 'dsc-iconBtn',
+          title: t('action.refresh'),
+          'aria-label': t('action.refresh'),
+          onClick: () => refresh(),
+        }, h(Glyph, { name: 'refresh', size: 15 })),
+        h('button', {
+          type: 'button',
+          className: 'dsc-iconBtn',
+          title: t('action.more'),
+          'aria-label': t('action.more'),
+          'data-dsc-menu': 'trigger-more',
+          'aria-expanded': menu === 'more',
+          onClick: () => setMenu(menu === 'more' ? null : 'more'),
+        }, h(Glyph, { name: 'more', size: 15 })),
+        menu === 'more'
+          ? h(MoreMenu, {
+            t,
+            hasChanges,
+            hasStaged,
+            onStageAll: () => { setMenu(null); stageAll() },
+            onUnstageAll: () => { setMenu(null); unstageAll() },
+            onDiscardAll: () => { setMenu(null); discardAll() },
+            onFetch: () => { setMenu(null); runOperation('fetch') },
+            onPull: () => { setMenu(null); runOperation('pull') },
+            onPush: () => { setMenu(null); runOperation('push') },
+          })
+          : null,
+      )
+
+      const syncRow = status?.isRepo === true
+        ? h(
+          'div',
+          { className: 'dsc-repoRow' },
+          h('button', {
+            type: 'button',
+            className: 'dsc-branchBtn',
+            title: t('action.switchBranch'),
+            'data-dsc-menu': 'trigger-branch',
+            'aria-expanded': menu === 'branch',
+            onClick: () => setMenu(menu === 'branch' ? null : 'branch'),
+          }, h(Glyph, { name: 'branch', size: 14 }), h('span', { className: 'dsc-branchName' }, branchLabel), h(Glyph, { name: 'chevron', size: 12 })),
+          (status.ahead ?? 0) > 0
+            ? h('span', { className: 'dsc-counter', title: t('branch.ahead', { count: status.ahead }) }, '↑' + String(status.ahead))
+            : null,
+          (status.behind ?? 0) > 0
+            ? h('span', { className: 'dsc-counter', title: t('branch.behind', { count: status.behind }) }, '↓' + String(status.behind))
+            : null,
+          h('span', { className: 'dsc-flex' }),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn',
+            title: t('action.fetch'),
+            'aria-label': t('action.fetch'),
+            onClick: () => runOperation('fetch'),
+          }, h(Glyph, { name: 'fetch', size: 15 })),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn',
+            title: t('action.pull'),
+            'aria-label': t('action.pull'),
+            onClick: () => runOperation('pull'),
+          }, h(Glyph, { name: 'pull', size: 15 })),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn',
+            title: t('action.push'),
+            'aria-label': t('action.push'),
+            onClick: () => runOperation('push'),
+          }, h(Glyph, { name: 'push', size: 15 })),
+          menu === 'branch'
+            ? h(BranchMenu, {
+              t,
+              branches,
+              current: status.branch ?? '',
+              draft: branchDraft,
+              onDraft: setBranchDraft,
+              onCheckout: checkoutBranch,
+              onCreate: createBranch,
+            })
+            : null,
+        )
+        : null
+
+      const commitRow = status?.isRepo === true
+        ? h(
+          'div',
+          { className: 'dsc-commit' },
+          h('textarea', {
+            className: 'dsc-textarea',
+            rows: 2,
+            placeholder: t('commit.placeholder'),
+            value: draft,
+            disabled: busy,
+            onChange: (event) => setDraft(event.target.value),
+            onKeyDown: onTextareaKeyDown,
+          }),
+          h(
+            'div',
+            { className: 'dsc-commitActions' },
+            h(
+              'label',
+              { className: 'dsc-check', title: t('commit.amend') },
+              h('input', {
+                type: 'checkbox',
+                checked: amend,
+                disabled: busy,
+                onChange: (event) => setAmend(event.target.checked),
+              }),
+              h('span', null, t('commit.amend')),
+            ),
+            h('span', { className: 'dsc-flex' }),
+            h('button', {
+              type: 'button',
+              className: 'dsc-btn primary',
+              disabled: busy || draft.trim() === '' || !hasStaged,
+              title: hasStaged ? t('commit.button') : t('commit.hint'),
+              onClick: commit,
+            }, t('commit.button')),
+          ),
+        )
+        : null
+
+      // ── body ──────────────────────────────────────────────────────────────
+      let body
+      if (cwd === '') {
+        body = h(
+          'div',
+          { className: 'dsc-emptyState' },
+          h('span', { className: 'dsc-emptyIcon' }, h(Glyph, { name: 'branch', size: 30 })),
+          h('div', { className: 'dsc-emptyTitle' }, t('empty.noWorkspace.title')),
+          h('div', { className: 'dsc-emptyText' }, t('empty.noWorkspace.body')),
+        )
+      } else if (status === null) {
+        body = h('div', { className: 'dsc-emptyState' }, h('div', { className: 'dsc-placeholder' }, t('loading')))
+      } else if (status.git === false) {
+        body = h(
+          'div',
+          { className: 'dsc-emptyState' },
+          h('span', { className: 'dsc-emptyIcon' }, h(Glyph, { name: 'alert', size: 30 })),
+          h('div', { className: 'dsc-emptyTitle' }, t('empty.gitMissing.title')),
+          h('div', { className: 'dsc-emptyText' }, t('empty.gitMissing.body')),
+        )
+      } else if (status.isRepo !== true) {
+        body = h(
+          'div',
+          { className: 'dsc-emptyState' },
+          h('span', { className: 'dsc-emptyIcon' }, h(Glyph, { name: 'branch', size: 30 })),
+          h('div', { className: 'dsc-emptyTitle' }, t('empty.notRepo.title')),
+          h('div', { className: 'dsc-emptyText' }, t('empty.notRepo.body')),
+          h('button', {
+            type: 'button',
+            className: 'dsc-btn primary',
+            disabled: busy,
+            onClick: () => runOperation('init', {}, { root: cwd }),
+          }, t('action.init')),
+        )
+      } else if (view.kind === 'diff') {
+        body = h(
+          'div',
+          { className: 'dsc-diffView' },
+          h(
+            'div',
+            { className: 'dsc-diffHeader' },
+            h('button', {
+              type: 'button',
+              className: 'dsc-iconBtn',
+              title: t('action.back'),
+              'aria-label': t('action.back'),
+              onClick: closeDiff,
+            }, h(Glyph, { name: 'chevronLeft', size: 15 })),
+            h('span', { className: 'dsc-diffPath', title: view.file.path }, view.file.path),
+            h('span', { className: 'dsc-flex' }),
+            h('span', { className: 'dsc-diffMeta' }, view.staged ? t('diff.staged') : t('diff.working')),
+            view.staged
+              ? h('button', {
+                type: 'button',
+                className: 'dsc-iconBtn',
+                title: t('action.unstage'),
+                'aria-label': t('action.unstage'),
+                onClick: () => unstageFile(view.file),
+              }, h(Glyph, { name: 'minus', size: 15 }))
+              : h('button', {
+                type: 'button',
+                className: 'dsc-iconBtn',
+                title: t('action.stage'),
+                'aria-label': t('action.stage'),
+                onClick: () => stageFile(view.file),
+              }, h(Glyph, { name: 'plus', size: 15 })),
+          ),
+          h(DiffPane, { t, state: diffState }),
+        )
+      } else {
+        const sections = []
+        if (conflicts.length > 0) {
+          sections.push(h(Section, {
+            key: 'conflicts',
+            t,
+            kind: 'conflicts',
+            files: conflicts,
+            onOpen: openDiff,
+            onStage: stageFile,
+            onUnstage: unstageFile,
+            onDiscard: discardFile,
+            onStageAll: stageAll,
+            onUnstageAll: unstageAll,
+            onDiscardAll: discardAll,
+          }))
+        }
+        sections.push(h(Section, {
+          key: 'changes',
+          t,
+          kind: 'changes',
+          files: changes,
+          onOpen: openDiff,
+          onStage: stageFile,
+          onUnstage: unstageFile,
+          onDiscard: discardFile,
+          onStageAll: stageAll,
+          onUnstageAll: unstageAll,
+          onDiscardAll: discardAll,
+        }))
+        sections.push(h(Section, {
+          key: 'staged',
+          t,
+          kind: 'staged',
+          files: staged,
+          onOpen: openDiff,
+          onStage: stageFile,
+          onUnstage: unstageFile,
+          onDiscard: discardFile,
+          onStageAll: stageAll,
+          onUnstageAll: unstageAll,
+          onDiscardAll: discardAll,
+        }))
+        const nothing = changes.length === 0 && staged.length === 0 && conflicts.length === 0
+        body = h(
+          'div',
+          { className: 'dsc-scroll' },
+          nothing
+            ? h('div', { className: 'dsc-emptyState inline' }, h('div', { className: 'dsc-emptyText' }, t('changes.none')))
+            : sections,
+        )
+      }
+
+      const footer = (error !== '' || notice !== '')
+        ? h('div', { className: 'dsc-statusBar', 'data-tone': error !== '' ? 'error' : 'info' }, error !== '' ? error : notice)
+        : null
+
+      return h(
+        'div',
+        { className: panelClass, 'data-dsc-panel': PANEL_ID },
+        styleTag,
+        h('div', { className: 'dsc-header' }, titleRow, syncRow, commitRow),
+        h('div', { className: 'dsc-main' }, body),
+        footer,
+      )
+    }
+
+    // ── styles (component-owned; unmount removes them) ──────────────────────
+    const CSS = `
+.dsc-root{height:100%;display:flex;flex-direction:column;min-height:0;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font-size:13px;line-height:1.5;position:relative}
+.dsc-root.busy .dsc-main{opacity:.65}
+.dsc-root *{box-sizing:border-box}
+.dsc-flex{flex:1}
+.dsc-header{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dsc-titleRow{display:flex;align-items:center;gap:8px;position:relative;min-height:24px}
+.dsc-brand{display:inline-flex;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-title{font-size:13px;font-weight:600;letter-spacing:.01em}
+.dsc-iconBtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);cursor:pointer}
+.dsc-iconBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-iconBtn:disabled{opacity:.45;cursor:default}
+.dsc-iconBtn.small{width:22px;height:22px}
+.dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
+.dsc-branchBtn{display:inline-flex;align-items:center;gap:4px;max-width:240px;padding:3px 6px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font:inherit;min-width:0}
+.dsc-branchBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dsc-branchName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-counter{font-size:11px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));border-radius:8px;padding:0 6px;line-height:16px}
+.dsc-commit{display:flex;flex-direction:column;gap:6px}
+.dsc-textarea{width:100%;resize:vertical;min-height:52px;max-height:160px;padding:7px 9px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font:inherit;outline:none}
+.dsc-textarea:focus{border-color:var(--dsw-alias-state-business-primary,#0969da);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-textarea::placeholder{color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-commitActions{display:flex;align-items:center;gap:8px}
+.dsc-check{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-label-secondary,#57606a);font-size:12px;cursor:pointer;user-select:none}
+.dsc-check input{margin:0}
+.dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
+.dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dsc-btn.primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff;font-weight:500}
+.dsc-btn.primary:hover:not(:disabled){filter:brightness(1.05);background:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-btn:disabled{opacity:.5;cursor:default}
+.dsc-main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.dsc-scroll{flex:1;min-height:0;overflow-y:auto;padding:6px 8px 16px}
+.dsc-section{margin-top:6px}
+.dsc-sectionHead{display:flex;align-items:center;gap:6px;padding:4px 4px;border-radius:var(--dsw-radius-sm,4px);cursor:default}
+.dsc-sectionHead:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}
+.dsc-sectionTitle{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-count{font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));border-radius:8px;padding:0 6px;line-height:16px}
+.dsc-sectionActions{display:none;align-items:center;gap:2px}
+.dsc-sectionHead:hover .dsc-sectionActions{display:inline-flex}
+.dsc-row{display:flex;align-items:center;gap:6px;width:100%;padding:3px 4px 3px 6px;border-radius:var(--dsw-radius-sm,4px);cursor:pointer;min-height:26px}
+.dsc-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.dsc-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+.dsc-status{flex:none;width:14px;text-align:center;font-size:11px;font-weight:700;font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace)}
+.dsc-status[data-code="M"]{color:var(--dsw-alias-state-warning-primary,#9a6700)}
+.dsc-status[data-code="A"]{color:var(--dsw-alias-state-success-primary,#1a7f37)}
+.dsc-status[data-code="U"]{color:var(--dsw-alias-state-success-primary,#1a7f37)}
+.dsc-status[data-code="D"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-status[data-code="R"]{color:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-status[data-code="C"]{color:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-status[data-code="!"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-fileName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+.dsc-fileDir{color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.dsc-rowActions{display:none;align-items:center;gap:1px;flex:none}
+.dsc-row:hover .dsc-rowActions,.dsc-row:focus-within .dsc-rowActions{display:inline-flex}
+.dsc-emptyState{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:32px 20px;text-align:center;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-emptyState.inline{padding:20px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-emptyIcon{color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-emptyTitle{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-emptyText{font-size:12px;max-width:300px}
+.dsc-placeholder{padding:20px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-placeholder[data-error="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-diffView{flex:1;min-height:0;display:flex;flex-direction:column}
+.dsc-diffHeader{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dsc-diffPath{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%;font-family:var(--dsh-code-font-family,ui-monospace,monospace)}
+.dsc-diffMeta{font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-diffBody{flex:1;min-height:0;overflow:auto;background:var(--dsw-alias-bg-base,#fff)}
+.dsc-diffCode{font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:12px;line-height:1.55;padding-bottom:12px;min-width:100%;width:max-content}
+.dsc-line{white-space:pre;padding:0 10px;min-height:18px}
+.dsc-line[data-kind="add"]{background:rgba(46,160,67,.12);color:var(--dsw-alias-state-success-primary,#1a7f37)}
+.dsc-line[data-kind="del"]{background:rgba(248,81,73,.12);color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-line[data-kind="hunk"]{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-line[data-kind="meta"]{color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-line[data-kind="note"]{color:var(--dsw-alias-label-tertiary,#8c959f);font-style:italic}
+.dsc-statusBar{flex:none;padding:5px 12px;font-size:11px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsc-statusBar[data-tone="info"]{color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-statusBar[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-menu{position:absolute;top:100%;left:0;z-index:40;min-width:220px;margin-top:4px;padding:6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-overlay,#fff);box-shadow:0 6px 24px rgba(0,0,0,.14);color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-menu.compact{right:0;left:auto;min-width:180px}
+.dsc-menuHead{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,#57606a);padding:2px 6px 6px}
+.dsc-menuList{max-height:240px;overflow-y:auto;display:flex;flex-direction:column}
+.dsc-menuForm{display:flex;gap:6px;padding:6px 4px 2px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin-top:4px}
+.dsc-input{flex:1;min-width:0;height:26px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;outline:none}
+.dsc-input:focus{border-color:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-menuRow{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:none;background:transparent;border-radius:var(--dsw-radius-sm,4px);color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.dsc-menuRow:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dsc-menuRow:disabled{opacity:.45;cursor:default}
+.dsc-menuRow[data-danger="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-menuRow[data-separator="true"]{margin-top:4px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));padding-top:6px;border-radius:0}
+.dsc-menuRow[data-current="true"]{font-weight:600}
+.dsc-menuLabel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-menuCheck{color:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-menuEmpty{padding:6px 8px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+.dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
+`
+
+    // ── plugin ──────────────────────────────────────────────────────────────
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-source-control: dictionaries')
+
+        const label = () => {
+          try {
+            return ctx.locale.bind(NS)('panel.title')
+          } catch {
+            return '源代码管理'
+          }
+        }
+
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+          { name: 'sidebar.panellist', id: PANEL_ID, order: 20, label, locale: NS },
+          SourceControlIcon,
+        ))
+
+        ctx.slots.inject('main', () => ctx.slots.register(
+          { name: 'main', key: PANEL_ID, locale: NS },
+          SourceControlPanel,
+        ))
+      },
+    }
+  },
+})

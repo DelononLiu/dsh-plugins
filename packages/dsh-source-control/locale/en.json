@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Source control",
+    "description": "A VS Code-style Git panel: review working-tree changes, stage and commit, switch branches, read diffs, and sync with the remote.",
+    "detail": "docs/DETAIL.md"
+  }
+}
