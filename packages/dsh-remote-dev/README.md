@@ -6,7 +6,8 @@ are two protocols of one model, a **Remote Development** page in Settings, and a
 
 Core derived from `dsh-ssh-bridge` (SSH transport, one-shot command layer,
 base64-carried paths); this package is the planned replacement for the SSH and
-WSL bridges, growing from browsing into the execution surface.
+WSL bridges. Version 0.2.0 adds the first execution surface — persistent remote
+shells exposed as `rd_*` tools — and SSH config import.
 
 ## What ships
 
@@ -20,17 +21,40 @@ WSL bridges, growing from browsing into the execution surface.
   | `POST /devices/op` | `save` · `delete` · `test` |
   | `GET /list?device&path` | one remote directory (dirs/files/links, size, mtime) |
   | `GET /read?device&path&maxBytes` | one remote file as bounded base64 |
-  | `GET /probe?device` | user/host/home/uname/shell |
+  | `GET /probe?device` | user/host/home/uname/shell + effective ssh target |
+  | `GET /ssh-config` | importable aliases from `~/.ssh/config` (host facts only) |
 - **Client half** (`client.js`):
   - `settings.section` **Remote Development** (order 55): device list with
     protocol badge, add/edit/delete, per-device connection test, and
     **Browse files** (opens the right Sidebar tab on that device and closes
     Settings); a sidebar nav icon via `settings.section.icon`.
+  - **Import from `~/.ssh/config`**: pick aliases and add devices in one step;
+    a connection test shows the effective `user@host:port` (resolved with
+    `ssh -G`) next to the remote host report.
   - right-Sidebar tab type `remote-dev`: device picker, breadcrumb + up
     navigation, lazy directory listing. **Hover a file** to read a bounded
     preview (64 KiB, 60 lines, binary detection) in a floating card; click pins
     it; Escape, scroll or the close button dismisses it. Also contributed to the
     Sidebar guide.
+
+## Execution tools (`rd_*`)
+
+Every tool takes a `device` (id or unique name from `rd_devices`). They are
+registered in the host profile, so after a restart the model can use them in any
+session:
+
+| Tool | Purpose |
+| --- | --- |
+| `rd_devices` | list configured devices (id, name, protocol, target, default folder, enabled) |
+| `rd_bash` | run a command in a **persistent** bash shell per (conversation, device): `cd`, exports and functions survive between calls; returns `[exit code: N]` |
+| `rd_read` | read a remote text file with optional `offset`/`limit` |
+| `rd_write` | atomic write with optional `expectedSha256` stale-write fence |
+| `rd_edit` | string replacement (unique unless `replaceAll`) under a sha256 fence |
+| `rd_list` | one directory listing (dirs first, sizes included) |
+
+File tools use one-shot scripts so they never disturb the persistent shell's
+working directory. Payloads travel base64 over stdin; paths are validated
+absolute POSIX paths.
 
 ## Device profiles
 
@@ -54,7 +78,8 @@ never change the command.
 ## Develop
 
 ```sh
-node --test test/*.test.mjs     # 28 tests: devices, argv, scripts, routes
+node --test test/*.test.mjs     # 64 tests: devices, argv, frame protocol, shell
+                                # pool, fs ops, tools, routes, ssh config
 ```
 
 Install into a profile (pure ESM JS, no build step):

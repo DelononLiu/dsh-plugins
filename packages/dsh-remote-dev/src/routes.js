@@ -28,6 +28,7 @@ import {
   remoteParent,
 } from './scripts.js'
 import { normalizeDevice } from './devices.js'
+import { readSshConfigHosts } from './ssh-config.js'
 
 /** All routes live under one prefix the Host webserver can own. */
 export const ROUTE_PATH = '/api/dsh-remote-dev'
@@ -200,6 +201,17 @@ async function handle(req, res, deps) {
     return
   }
 
+  if (path === ROUTE_PATH + '/ssh-config') {
+    if (req.method !== 'GET') return methodNotAllowed(res)
+    const listed = await readSshConfigHosts(
+      typeof deps.config.sshConfigFile === 'string' && deps.config.sshConfigFile !== ''
+        ? { file: deps.config.sshConfigFile }
+        : {},
+    )
+    writeJson(res, 200, { ok: true, ...listed })
+    return
+  }
+
   if (path === ROUTE_PATH + '/probe') {
     if (req.method !== 'GET') return methodNotAllowed(res)
     const device = await requireDevice(deps.store, res, url.searchParams.get('device'))
@@ -267,7 +279,46 @@ async function probeDevice(deps, device) {
   if (info === null) {
     return { ok: false, error: describeFailure(result, 'probe') }
   }
-  return { ok: true, info, durationMs: Date.now() - startedAt }
+  const effective = await resolveEffective(deps, device)
+  return { ok: true, info, effective, durationMs: Date.now() - startedAt }
+}
+
+/**
+ * Resolve the connection facts the local SSH client will actually use.
+ *
+ * `ssh -G` is offline: it prints the merged config without connecting, so the
+ * panel can show the effective user/host/port/key next to a successful probe.
+ *
+ * @param {{runner: object}} deps
+ * @param {object} device
+ * @returns {Promise<object|undefined>}
+ */
+async function resolveEffective(deps, device) {
+  if (device?.protocol === 'wsl') {
+    return {
+      kind: 'wsl',
+      distro: device.wsl?.distro === '' ? '' : device.wsl?.distro,
+      user: device.wsl?.user === '' ? '' : device.wsl?.user,
+    }
+  }
+  if (device?.protocol !== 'ssh') return undefined
+  if (typeof deps.runner.runArgv !== 'function') return undefined
+  const result = await deps.runner.runArgv(['ssh', '-G', device.ssh.host], { timeoutMs: 10_000 })
+  if (result.ok !== true) return undefined
+  const fields = {}
+  for (const line of String(result.stdout).split(/\r?\n/u)) {
+    const match = /^([a-z]+)\s+(.*)$/u.exec(line.trim())
+    if (match === null) continue
+    if (fields[match[1]] === undefined && match[2] !== '') fields[match[1]] = match[2]
+  }
+  return {
+    kind: 'ssh',
+    hostname: fields.hostname ?? '',
+    user: fields.user ?? '',
+    port: fields.port ?? '',
+    identityFile: fields.identityfile ?? '',
+    proxyJump: fields.proxyjump ?? '',
+  }
 }
 
 /**

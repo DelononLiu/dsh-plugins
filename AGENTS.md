@@ -41,7 +41,7 @@ pnpm kernel:check # 内核新版本检测（报告；`--check` = 闸门：有新
 UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-quick-nav（顶部区域，保留但不加载）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
 管理组件                    dsh-console（档案/生命周期/部署编排/inbox + **内置通信面**：发现/心跳·事件总线·鉴权·控制指令，升级回滚为遗留项）
 系统                        dsh-user（身份）· 认证网关（社区 clarknu/dsh-gateway，2026-09-26 起不内置实例——独立部署为 backlog）· LLM 记忆（社区 dsh-memento，选定未接入）
-适配层（执行面）           dsh-wsl-bridge（WSL）· dsh-ssh-bridge（SSH）——适配 fs/subprocess/shell/tools/prompt/terminal/picker 等内核 seam；**已导入、未启用**（engines 要求内核 ≥0.2.1-rc.2，当前基线仍 0.1.7-rc.2）；dsh-remote-dev（远程开发）——WSL/SSH 统一设备模型 + 设置页「远程开发」+ 右栏远程文件浏览（悬停预览）；**当前只有配置与文件浏览**，执行面补齐后作为两个桥的替代（内核 ≥0.2.2-rc.5）
+适配层（执行面）           dsh-wsl-bridge（WSL）· dsh-ssh-bridge（SSH）——适配 fs/subprocess/shell/tools/prompt/terminal/picker 等内核 seam；**已导入、未启用**（engines 要求内核 ≥0.2.1-rc.2，当前基线仍 0.1.7-rc.2）；dsh-remote-dev（远程开发）——WSL/SSH 统一设备模型 + 设置页「远程开发」+ 右栏远程文件浏览（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ ~/.ssh/config 导入与生效连接诊断；**常驻 shell 与文件工具已就绪**，fs/subprocess seam 与挂载/会话模式待补，完成后替代两个桥（内核 ≥0.2.2-rc.5）
 内核                        官方 deepseek-harness（0.1.7-rc.2，2026-09-26 对齐）
 ```
 

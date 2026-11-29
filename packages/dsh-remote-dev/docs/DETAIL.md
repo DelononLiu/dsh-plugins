@@ -12,6 +12,19 @@
 - **删除**：二次确认。
 - **浏览文件**：在该设备的右侧边栏标签页中打开文件浏览器（已打开同一标签页时切换设备），随后关闭设置。
 
+### SSH 连接能力
+
+- **从 ~/.ssh/config 导入**：设置页一键列出 `Host` 别名（多别名、通配/否定模式、`Include` 字面路径、`Host *` 默认值、首值获胜）；勾选后批量建 SSH 设备（设备只存别名，连接事实继续由 ssh config / 密钥 / agent 提供，避免双份漂移）。
+- **连接诊断**：测试连接返回远端探测（`user@host · uname`）与**生效连接**（用 `ssh -G <alias>` 离线解析出的 `user@hostname:port`、identityFile、ProxyJump），便于确认「配置里写的」和「实际连的」是否一致。
+- 主机指纹走 OpenSSH 的 `StrictHostKeyChecking=accept-new`；不支持密码交互（`BatchMode=yes`），需要密码的场景请先用密钥/agent 配置好。
+
+### 执行面：rd_* 工具
+
+- `rd_bash`：每个「会话 × 设备」一个**常驻 bash**（`ssh … bash -l -s` / `wsl.exe … bash -l -s`），命令按帧串行执行，`cd`/`export` 跨调用保留；超时杀 shell，下一次调用自动重启并在结果里提示。
+- `rd_read` / `rd_write` / `rd_edit` / `rd_list`：一次性脚本执行（不干扰常驻 shell 的 cwd）；写入用临时文件 + rename 原子替换，`expectedSha256` 做陈旧写保护；内容以 base64 走 stdin。
+- `rd_devices`：列出设备 id/名称/协议/目标/默认目录/启用状态，作为其它工具的 device 参数来源。
+- stdout/stderr 分道返回，末尾附 `[exit code: N]`；帧协议用随机 nonce 防伪造结束标记，命令的语法错误不会把 shell 写死。
+
 ### 右侧边栏：远程文件
 
 - 设备选择器、刷新、面包屑与上一级。
@@ -33,5 +46,7 @@
 - 悬停预览是文本预览：不做语法高亮、不支持图片/PDF 渲染；二进制只提示不展示。
 - 文件浏览器不监听远端文件系统变化，刷新靠手动/重新进入目录。
 - WSL 协议只能在 Windows 主机上运行（`wsl.exe`）；Linux/macOS 上该协议会明确报“command not found”，SSH 协议跨平台可用。
-- SSH 需要系统 `ssh` 与可用的 `~/.ssh/config`/密钥；不处理密码交互（BatchMode）。
+- SSH 需要系统 `ssh` 与可用的 `~/.ssh/config`/密钥；不处理密码交互（BatchMode），没有 askpass/密码输入；主机密钥是新指纹时按 `accept-new` 自动接受（不交互确认）。
+- `rd_*` 工具当前**不做后台任务**（没有 `runInBackground`），长命令请用 `timeoutMs` 并在远端自行 `nohup`；也没有危险命令护栏/沙箱，权限即远端账户权限。
+- 每个（会话×设备）一个常驻 shell；进程退出后下一次调用自动重开（此前 `cd`/export 丢失并在结果里提示）。
 - 设备档案按实例（DSH_HOME）共享，不跟随会话；文件中不存密钥，因此跨机器共享该文件不会带出凭证。

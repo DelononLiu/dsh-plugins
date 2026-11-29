@@ -79,6 +79,16 @@ export function sshArgv(endpoint) {
 }
 
 /**
+ * The persistent shell: the remote login bash reading framed scripts from stdin.
+ *
+ * @param {SshEndpoint} endpoint - connection facts.
+ * @returns {string[]}
+ */
+export function buildShellArgv(endpoint) {
+  return [...sshArgv(endpoint), 'bash -l -s']
+}
+
+/**
  * One one-shot command: `ssh <target> "exec bash -lc '<script>'"`.
  *
  * The script is quoted as one remote word, so the remote shell receives exactly

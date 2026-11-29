@@ -6,17 +6,19 @@
  * reaches it through `wsl.exe` and the device's distribution (and optional
  * remote user). Nothing is installed on the remote host.
  *
- * The module owns no persistent connection: listing a folder, reading a file
- * and probing a device are short commands. A future execution surface can layer
- * a persistent shell on top without changing this executor.
+ * Commands may carry stdin (`input`), which is how file writes ship their
+ * base64 payload without putting it on the command line.
  *
  * @module dsh-remote-dev/exec
  */
-import { execFile as execFileCallback } from 'node:child_process'
-import { buildOneShotArgv as buildSshOneShotArgv } from './ssh.js'
+import { spawn as spawnProcess } from 'node:child_process'
+import { buildOneShotArgv as buildSshOneShotArgv, buildShellArgv as buildSshShellArgv } from './ssh.js'
 
-/** Bytes of stdout one command may buffer (listings and base64 previews are small). */
+/** Bytes of stdout/stderr one command may buffer. */
 export const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024
+
+/** Grace before a timed-out child is force-killed. */
+const KILL_GRACE_MS = 2_000
 
 /**
  * The argv of one one-shot WSL command.
@@ -57,81 +59,139 @@ export function buildDeviceArgv(device, command) {
 }
 
 /**
+ * The argv of one persistent shell for one device.
+ *
+ * @param {object} device - normalized device profile.
+ * @returns {string[]}
+ */
+export function buildDeviceShellArgv(device) {
+  if (device?.protocol === 'ssh') return buildSshShellArgv(device.ssh)
+  if (device?.protocol === 'wsl') {
+    return [
+      'wsl.exe',
+      ...(device.wsl?.distro === '' || device.wsl?.distro === undefined ? [] : ['-d', device.wsl.distro]),
+      ...(device.wsl?.user === '' || device.wsl?.user === undefined ? [] : ['-u', device.wsl.user]),
+      '-e',
+      'bash',
+      '-l',
+      '-s',
+    ]
+  }
+  throw new Error('unsupported protocol: ' + String(device?.protocol))
+}
+
+/**
  * Create the executor.
  *
  * @param {{
- *   execFileImpl?: Function,
+ *   spawnImpl?: Function,
  *   env?: NodeJS.ProcessEnv,
  *   platform?: string,
+ *   maxBuffer?: number,
  * }} [options]
- * @returns {{
- *   runArgv: (argv: string[], options: {timeoutMs: number}) => Promise<object>,
- *   runDevice: (device: object, command: string, options: {timeoutMs: number}) => Promise<object>,
- *   availability: () => Promise<{ssh: boolean, wsl: boolean, platform: string}>,
- * }}
  */
 export function createRunner(options = {}) {
-  const execFileImpl = options.execFileImpl ?? execFileCallback
+  const spawnImpl = options.spawnImpl ?? spawnProcess
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
+  const maxBuffer = options.maxBuffer ?? DEFAULT_MAX_BUFFER
   let sshProbe
   let wslProbe
 
-  const runArgv = (argv, { timeoutMs }) => new Promise((resolve) => {
+  const runArgv = (argv, { timeoutMs, input } = {}) => new Promise((resolve) => {
     if (!Array.isArray(argv) || argv.length === 0 || typeof argv[0] !== 'string') {
       resolve({ ok: false, code: -1, stdout: '', stderr: 'empty command', timedOut: false, missing: false })
       return
     }
     let settled = false
-    const finish = (result) => {
+    let timedOut = false
+    let missing = false
+    let stdout = ''
+    let stderr = ''
+    let child
+    let timer = null
+    let killTimer = null
+
+    const finish = (code, extra = {}) => {
       if (settled) return
       settled = true
-      resolve(result)
+      if (timer !== null) clearTimeout(timer)
+      if (killTimer !== null) clearTimeout(killTimer)
+      resolve({
+        ok: code === 0 && !timedOut && !missing,
+        code: missing ? -1 : code,
+        stdout,
+        stderr,
+        timedOut,
+        missing,
+        ...extra,
+      })
     }
+
     try {
-      execFileImpl(argv[0], argv.slice(1), {
-        timeout: Math.max(1_000, Number(timeoutMs) || 20_000),
-        maxBuffer: DEFAULT_MAX_BUFFER,
+      child = spawnImpl(argv[0], argv.slice(1), {
+        stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
         env,
-        encoding: 'utf8',
-      }, (error, stdout, stderr) => {
-        const out = typeof stdout === 'string' ? stdout : String(stdout ?? '')
-        const err = typeof stderr === 'string' ? stderr : String(stderr ?? '')
-        if (error === null || error === undefined) {
-          finish({ ok: true, code: 0, stdout: out, stderr: err, timedOut: false, missing: false })
-          return
-        }
-        const code = typeof error.code === 'number' ? error.code : -1
-        const missing = error.code === 'ENOENT'
-        const timedOut = error.killed === true || error.signal === 'SIGTERM'
-        const detail = missing
-          ? 'command not found: ' + argv[0]
-          : (error.message ?? 'command failed')
-        finish({
-          ok: false,
-          code,
-          stdout: out,
-          stderr: err === '' ? detail : err,
-          timedOut,
-          missing,
-          message: detail,
-        })
       })
     } catch (error) {
-      finish({
-        ok: false,
-        code: -1,
-        stdout: '',
-        stderr: error instanceof Error ? error.message : String(error),
-        timedOut: false,
-        missing: false,
-        message: error instanceof Error ? error.message : String(error),
-      })
+      missing = error?.code === 'ENOENT'
+      finish(-1, { stderr: missing ? 'command not found: ' + argv[0] : messageOf(error) })
+      return
+    }
+    if (child === undefined || child === null) {
+      finish(-1, { stderr: 'the process seam returned no handle for ' + argv[0] })
+      return
+    }
+
+    const limit = Math.max(1_000, Number(timeoutMs) || 20_000)
+    timer = setTimeout(() => {
+      timedOut = true
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        // already gone
+      }
+      killTimer = setTimeout(() => {
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          // already gone
+        }
+      }, KILL_GRACE_MS)
+    }, limit)
+
+    child.stdout?.on('data', (chunk) => {
+      stdout += String(chunk)
+      if (stdout.length > maxBuffer) stdout = stdout.slice(stdout.length - maxBuffer)
+    })
+    child.stderr?.on('data', (chunk) => {
+      stderr += String(chunk)
+      if (stderr.length > maxBuffer) stderr = stderr.slice(stderr.length - maxBuffer)
+    })
+    child.on('error', (error) => {
+      missing = error?.code === 'ENOENT'
+      finish(-1, { stderr: missing ? 'command not found: ' + argv[0] : messageOf(error) })
+    })
+    child.on('close', (code, signal) => {
+      finish(typeof code === 'number' ? code : -1, timedOut
+        ? { stderr: stderr === '' ? 'command timed out' : stderr }
+        : signal === null || signal === undefined
+          ? {}
+          : { signal })
+    })
+    try {
+      child.stdin?.on('error', () => {})
+      child.stdin?.end(input === undefined ? '' : String(input))
+    } catch {
+      // A closed stdin is a command failure the close handler reports.
     }
   })
 
-  const runDevice = (device, command, { timeoutMs }) => runArgv(buildDeviceArgv(device, command), { timeoutMs })
+  const runDevice = (device, command, request = {}) => runArgv(
+    buildDeviceArgv(device, command),
+    { timeoutMs: request.timeoutMs, input: request.input },
+  )
 
   const availability = async () => {
     if (sshProbe === undefined) {
@@ -149,4 +209,12 @@ export function createRunner(options = {}) {
   }
 
   return { runArgv, runDevice, availability }
+}
+
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error)
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -76,6 +76,17 @@ async function makeFixture() {
     async availability() {
       return { ssh: true, wsl: true, platform: 'win32' }
     },
+    async runArgv(argv) {
+      if (argv[0] === 'ssh' && argv[1] === '-G') {
+        return {
+          ok: true,
+          code: 0,
+          stdout: 'hostname box.example.com\nuser long2015\nport 22\nidentityfile ~/.ssh/id_rsa\n',
+          stderr: '',
+        }
+      }
+      return { ok: false, code: -1, stdout: '', stderr: 'unavailable' }
+    },
     async runDevice(device, script, options) {
       runner.calls.push({ device, script, options })
       if (script.includes('__RD_UNAME__')) {
@@ -140,6 +151,9 @@ test('POST save persists, delete removes, and test probes a draft', async () => 
     assert.equal(tested.body.ok, true)
     assert.equal(tested.body.info.user, 'me')
     assert.equal(tested.body.info.host, 'box')
+    assert.equal(tested.body.effective.hostname, 'box.example.com')
+    assert.equal(tested.body.effective.user, 'long2015')
+    assert.equal(tested.body.effective.port, '22')
 
     const deleted = await call(fixture.route, {
       method: 'POST',
@@ -165,6 +179,29 @@ test('POST save reports validation errors as 400', async () => {
     assert.equal(result.status, 400)
     assert.equal(result.body.ok, false)
     assert.match(result.body.error, /device.name/)
+  } finally {
+    await rm(fixture.dir, { recursive: true, force: true })
+  }
+})
+
+test('GET /ssh-config lists importable hosts from the configured file', async () => {
+  const fixture = await makeFixture()
+  try {
+    const configDir = await mkdtemp(join(tmpdir(), 'rd-sshcfg-'))
+    const configFile = join(configDir, 'config')
+    await writeFile(configFile, 'Host box\n  HostName box.example.com\n  User me\n')
+    const route = createRoute({
+      store: fixture.store,
+      runner: fixture.runner,
+      config: { ...fixture.config, sshConfigFile: configFile },
+    })
+    const result = await call(route, { url: ROUTE_PATH + '/ssh-config' })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.ok, true)
+    assert.equal(result.body.exists, true)
+    assert.deepEqual(result.body.hosts.map((host) => host.alias), ['box'])
+    assert.equal(result.body.hosts[0].hostname, 'box.example.com')
+    await rm(configDir, { recursive: true, force: true })
   } finally {
     await rm(fixture.dir, { recursive: true, force: true })
   }

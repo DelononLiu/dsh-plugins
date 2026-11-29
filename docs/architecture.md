@@ -254,7 +254,7 @@ profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名
 | dsh-wsl-bridge | 适配层·执行面 | WSL 执行面：常驻 Linux bash、Linux 路径的文件/搜索工具、WSL 会话模式（选发行版目录作 workspace）；经 `wsl.exe` 复用系统 WSL，不在发行版内安装任何东西 | 📦 已导入（`0.5.0-fork.4`，fork 自 TGWgulugu/dsh-wsl-bridge）；**未启用**；要求内核 ≥0.2.1-rc.2 |
 | dsh-ssh-bridge | 适配层·执行面 | SSH 执行面：常驻远程 bash、远程文件工具（read/write/edit/path/env）、挂载点（把远端目录镜像成本地真实路径，`ssh_mount` 注册为 workspace）、SSH 会话自动切换执行面；用系统 OpenSSH + `~/.ssh/config`，远端零安装 | 📦 已导入（`0.1.0`）；**未启用**；要求内核 ≥0.2.1-rc.2 |
 
-| dsh-remote-dev | 适配层·远程开发 | **WSL/SSH 统一设备模型**（协议是设备的一个字段）：设备档案（`$DSH_HOME/remote-dev/devices.json`，不含密钥）+ 设置页「远程开发」（增删改/启用、连接测试、浏览入口）+ 右栏远程文件浏览器（目录/面包屑/悬停读文件预览 64 KiB·60 行、二进制识别）+ 回环路由 `/api/dsh-remote-dev`；SSH 传输与一次性命令层源自 ssh 桥（base64 携带路径） | 🧪 新增（`0.1.0`，28 测试）；**当前只有配置与文件浏览**；执行面（常驻 shell / fs·subprocess seam / 挂载 / 会话模式）待补，补齐后替代两个桥（要求内核 ≥0.2.2-rc.5）；设计见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-plugin.md) |
+| dsh-remote-dev | 适配层·远程开发 | **WSL/SSH 统一设备模型**（协议是设备的一个字段）：设备档案（`$DSH_HOME/remote-dev/devices.json`，不含密钥）+ 设置页「远程开发」（增删改/启用、连接测试、~/.ssh/config 导入、生效连接 `ssh -G` 诊断、浏览入口）+ 右栏远程文件浏览器（悬停预览）+ `rd_*` 执行工具（`rd_bash` 常驻 shell / `rd_read`/`rd_write`/`rd_edit`/`rd_list`/`rd_devices`）+ 回环路由 `/api/dsh-remote-dev`；SSH 传输与帧协议源自 ssh 桥 | 🧪 **0.2.0**（64 测试，真机 OpenSSH 验证）；常驻 shell 与文件工具已就绪，fs/subprocess seam、挂载、会话执行模式待补，完成后替代两个桥（要求内核 ≥0.2.2-rc.5）；设计见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-plugin.md) |
 
 > 2026-10-31 从仓库外**原样导入**（纯 ESM JS，无构建步骤、无 tsconfig），不进任何 profile；启用前置条件是内核基线先迁到 ≥0.2.1-rc.2。决策、排除物与代价见 [note](../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
 

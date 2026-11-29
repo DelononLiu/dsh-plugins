@@ -42,6 +42,16 @@ Status: implemented
 - 悬停预览：行 `mouseenter` 220ms 防抖 → `/read`（64 KiB）→ 通过 `react-dom` portal 渲染 `position:fixed` 的浮动卡片（先右侧、放不下翻左侧、限制视口高度），因此不被侧栏滚动容器裁切。点击固定预览，Esc/滚动/关闭取消。二进制（含 NUL 或控制字符占比 >15%）只提示不展示。
 - 身份：不保存任何密码/密钥；档案里只有主机名/私钥**路径**/发行版名。
 
+### 4. 0.2.0：SSH 执行面 + ssh config 导入（SSH 优先）
+
+用户明确「重点搞 ssh」（更通用），因此执行面与连接能力先落 SSH，WSL 复用同一套接口：
+
+- **常驻 shell**（`src/shell.js`）：每个「会话 × 设备」一个 `ssh … bash -l -s`（或 `wsl.exe … bash -l -s`），命令按帧串行；帧协议从 ssh 桥的 `protocol.js` 派生（随机 nonce 防伪造结束标记、`. /dev/stdin` 源读让语法错误不写死 shell），状态变量/标记前缀换成本包命名空间。stdout/stderr 分道，超时杀 shell、下次调用重启并标注 `shellRestarted`。
+- **`rd_*` 工具**（`src/tools.js`）：`rd_devices`、`rd_bash`、`rd_read`、`rd_write`、`rd_edit`、`rd_list`。设备参数接受 id 或唯一名称；文件工具走一次性脚本（`src/fsops.js`，base64 走 stdin、临时文件 + rename、sha256 陈旧写保护），不干扰常驻 shell 的 cwd。
+- **前缀抉择**：选 `rd_`（与设备 id `rd-…` 一致，短、每次工具调用可见；`remote_dev_` 太长，`rdev_` 与既有命名不搭）。
+- **ssh config 导入**（`src/ssh-config.js`）：解析 `Host` 块/多别名/`Host *` 默认值/首值获胜/字面 `Include`，通配与否定模式不入列表；导入只存别名（连接事实继续由 ssh config 提供，避免双份漂移）。
+- **诊断**：探测结果附带 `ssh -G <alias>` 的生效连接（hostname/user/port/identityFile/proxyJump），离线解析、不连网。
+
 ## Alternatives
 
 - **继续两套桥 + 各加一个文件浏览器**：设备模型会分裂成两份，正是本次要消除的；且“后续替代”会变成两次迁移。
@@ -55,8 +65,9 @@ Status: implemented
 
 ## Consequences
 
-- 新增包 `packages/dsh-remote-dev`（Host + Client 同包，纯 ESM JS、无构建），`node --test` 28 项：设备存储/校验、SSH/WSL argv、脚本生成与解析（在本地 bash 上实跑）、路由（存取/列表/读取/探测/错误/回环/方法）。
-- 执行面（常驻 shell、fs/subprocess seam、挂载、会话模式）**尚未实现**；本包当前只提供配置与浏览。后续替代两个桥时，可以在这套设备模型上依次增加：持久 shell 池 → fs/seam 适配 → 挂载/会话自动应用；删除旧桥时把本包加入对应 profile。
+- 新增包 `packages/dsh-remote-dev`（Host + Client 同包，纯 ESM JS、无构建）。0.2.0 起 `node --test` 64 项：设备存储/校验、SSH/WSL argv、帧协议（在真实 bash 上跑帧、分块、防伪标记、语法错误恢复）、常驻 shell 池（cwd 保持/独立 agent/超时重启/stderr）、fs 操作（写读/陈旧写/截断/编辑）、`rd_*` 工具、路由（存取/列表/读取/探测/错误/回环/方法/ssh-config/生效连接）、ssh config 解析。
+- 执行面**部分实现**：常驻 shell + 文件工具已就绪；`fs`/`subprocess` seam 替换、挂载、会话执行模式尚未做。工具命名 `rd_*` 是设备范围的显式工具，暂不接管标准 `bash`/`read`/… 名称；后续做会话模式时在 preset 作用域内换标准名（与 ssh 桥 `ssh-world` 同路线），完成后再删旧桥。
+- 真机验证：Windows OpenSSH（`wsl-openEuler` 别名）下 `rd_bash` 的 cwd 保持、stderr、退出码，`rd_read/write/edit` 的 sha 往返均通过；0.2.2-rc.5 实例真机跑通 `/probe`（含生效连接）与 `/ssh-config`。
 - 设备配置是实例级（DSH_HOME），不跟会话；不含密钥，因此文件本身可备份/迁移。
 - 协议能力差异被显式暴露：非 Windows 主机上 WSL 协议会报 `wsl.exe` 不存在；SSH 协议跨平台可用。
 - 悬停预览的字节/行数/轮询常量在客户端（`PREVIEW_BYTES`、`PREVIEW_LINES`、`PREVIEW_DELAY_MS`），服务端字节上限由行配置 `maxPreviewBytes` 兜底；改大预览需要同时调整两者。

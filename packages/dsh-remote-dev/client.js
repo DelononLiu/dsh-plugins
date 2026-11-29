@@ -43,6 +43,18 @@ window.__ModuleLoader__.load({
       'settings.title': '远程开发',
       'settings.description': '管理 WSL 与 SSH 远程设备，并在右侧边栏浏览远端目录、悬停预览文件内容。',
       'settings.add': '添加设备',
+      'settings.import': '从 ~/.ssh/config 导入',
+      'settings.importTitle': '可导入的 SSH 主机',
+      'settings.importFile': '来源',
+      'settings.importEmpty': '没有可导入的主机（或 ssh config 不存在）',
+      'settings.importSelectAll': '全选',
+      'settings.importNone': '全不选',
+      'settings.importDo': '导入选中（{count}）',
+      'settings.importDone': '已导入 {count} 台设备',
+      'settings.importExists': '已添加',
+      'settings.importFailed': '导入失败',
+      'settings.importCancel': '取消',
+      'settings.effective': '生效连接',
       'settings.empty': '还没有远程设备。添加一个 SSH 或 WSL 设备开始。',
       'settings.protocol': '协议',
       'settings.enabled': '启用',
@@ -112,6 +124,18 @@ window.__ModuleLoader__.load({
       'settings.title': 'Remote development',
       'settings.description': 'Manage WSL and SSH remote devices, browse remote folders in the right Sidebar, and preview file contents on hover.',
       'settings.add': 'Add device',
+      'settings.import': 'Import from ~/.ssh/config',
+      'settings.importTitle': 'SSH hosts to import',
+      'settings.importFile': 'Source',
+      'settings.importEmpty': 'No hosts to import (or the ssh config does not exist)',
+      'settings.importSelectAll': 'Select all',
+      'settings.importNone': 'Select none',
+      'settings.importDo': 'Import selected ({count})',
+      'settings.importDone': 'Imported {count} devices',
+      'settings.importExists': 'already added',
+      'settings.importFailed': 'Import failed',
+      'settings.importCancel': 'Cancel',
+      'settings.effective': 'Effective connection',
       'settings.empty': 'No remote devices yet. Add an SSH or WSL device to begin.',
       'settings.protocol': 'Protocol',
       'settings.enabled': 'Enabled',
@@ -267,6 +291,7 @@ window.__ModuleLoader__.load({
     })
 
     const listDevices = () => requestJson(API + '/devices')
+    const fetchSshConfig = () => requestJson(API + '/ssh-config')
     const saveDevice = (device) => postOp({ action: 'save', device })
     const deleteDevice = (id) => postOp({ action: 'delete', id })
     const testDevice = (device) => postOp({ action: 'test', device })
@@ -456,6 +481,16 @@ window.__ModuleLoader__.load({
 /* Settings section */
 .rd-section{display:flex;flex-direction:column;gap:4px;padding-top:8px}
 .rd-sectionHead{display:flex;align-items:flex-start;gap:16px;padding:8px 0 16px}
+.rd-headActions{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.rd-import{margin:0 0 16px;padding:14px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.02));display:flex;flex-direction:column;gap:10px}
+.rd-importHead{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}
+.rd-importList{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.rd-importRow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;cursor:pointer}
+.rd-importRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.rd-importRow[data-added="true"]{cursor:default;opacity:.6}
+.rd-importRow input{margin:0;flex:none}
+.rd-importAlias{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rd-importTarget{flex:1;min-width:0;color:var(--dsw-alias-label-tertiary,#8c959f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rd-sectionText{flex:1;min-width:0}
 .rd-title{font-size:15px;font-weight:600;line-height:22px}
 .rd-desc{margin-top:4px;color:var(--dsw-alias-label-secondary,#57606a);font-size:12px;line-height:18px}
@@ -543,6 +578,8 @@ window.__ModuleLoader__.load({
       const [draftTest, setDraftTest] = useState(null)
       const [rowTests, setRowTests] = useState({})
       const [notice, setNotice] = useState('')
+      const [importState, setImportState] = useState(null)
+      const [importBusy, setImportBusy] = useState(false)
 
       const refresh = useCallback(async () => {
         const data = await listDevices()
@@ -567,6 +604,74 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setNotice(''), 3000)
         return () => clearTimeout(timer)
       }, [notice])
+
+      const openImport = async () => {
+        const data = await fetchSshConfig()
+        if (data.ok === false) {
+          setNotice(data.error ?? t('settings.importFailed'))
+          return
+        }
+        const existing = new Set(
+          state.devices.filter((device) => device.protocol === 'ssh').map((device) => device.ssh.host),
+        )
+        setImportState({
+          file: typeof data.file === 'string' ? data.file : '',
+          exists: data.exists !== false,
+          hosts: Array.isArray(data.hosts) ? data.hosts : [],
+          selected: new Set(),
+          existing,
+        })
+      }
+
+      const toggleImport = (alias) => {
+        setImportState((current) => {
+          if (current === null) return current
+          const selected = new Set(current.selected)
+          if (selected.has(alias)) selected.delete(alias)
+          else selected.add(alias)
+          return { ...current, selected }
+        })
+      }
+
+      const selectAllImports = (select) => {
+        setImportState((current) => {
+          if (current === null) return current
+          const selected = new Set()
+          if (select) {
+            for (const host of current.hosts) {
+              if (!current.existing.has(host.alias)) selected.add(host.alias)
+            }
+          }
+          return { ...current, selected }
+        })
+      }
+
+      const runImport = async () => {
+        if (importState === null || importBusy) return
+        const aliases = [...importState.selected]
+        if (aliases.length === 0) return
+        setImportBusy(true)
+        let count = 0
+        let failure = ''
+        for (const alias of aliases) {
+          const data = await saveDevice({
+            name: alias,
+            protocol: 'ssh',
+            enabled: true,
+            defaultPath: '',
+            ssh: { host: alias, port: '', identity: '', proxyJump: '' },
+            wsl: { distro: '', user: '' },
+          })
+          if (data.ok === true) count += 1
+          else failure = data.error ?? t('settings.importFailed')
+        }
+        setImportBusy(false)
+        setImportState(null)
+        await refresh()
+        setNotice(count > 0
+          ? t('settings.importDone', { count })
+          : (failure !== '' ? failure : t('settings.importFailed')))
+      }
 
       const startNew = () => {
         setDraft(blankDraft(state.capabilities))
@@ -929,13 +1034,29 @@ window.__ModuleLoader__.load({
             h('div', { className: 'rd-desc' }, t('settings.description')),
             statusLine === '' ? null : h('div', { className: 'rd-cap' }, statusLine),
           ),
-          h('button', {
-            type: 'button',
-            className: 'rd-btn primary',
-            onClick: startNew,
-          }, h(Glyph, { name: 'plus', size: 13 }), t('settings.add')),
+          h(
+            'div',
+            { className: 'rd-headActions' },
+            h('button', {
+              type: 'button',
+              className: 'rd-btn',
+              onClick: openImport,
+            }, h(Glyph, { name: 'server', size: 13 }), t('settings.import')),
+            h('button', {
+              type: 'button',
+              className: 'rd-btn primary',
+              onClick: startNew,
+            }, h(Glyph, { name: 'plus', size: 13 }), t('settings.add')),
+          ),
         ),
         notice === '' ? null : h('div', { className: 'rd-notice' }, notice),
+        importState === null ? null : renderImportPanel(importState, t, {
+          toggle: toggleImport,
+          selectAll: selectAllImports,
+          import: runImport,
+          cancel: () => setImportState(null),
+          busy: importBusy,
+        }),
         body,
         form,
       )
@@ -946,10 +1067,99 @@ window.__ModuleLoader__.load({
      */
     function describeProbe(data, t) {
       const info = data?.info
-      if (info === undefined || info === null) return t('settings.testOk')
+      const effective = describeEffective(data?.effective)
+      if (info === undefined || info === null) {
+        return t('settings.testOk') + (effective === '' ? '' : ' · ' + effective)
+      }
       const who = [info.user, info.host].filter((part) => typeof part === 'string' && part !== '').join('@')
       const parts = [who, info.uname].filter((part) => typeof part === 'string' && part !== '')
+      if (effective !== '') parts.push(effective)
       return t('settings.testOk') + (parts.length === 0 ? '' : ' · ' + parts.join(' · '))
+    }
+
+    /** Effective user@host:port (or WSL distro) resolved from the local SSH client. */
+    function describeEffective(effective) {
+      if (effective === undefined || effective === null) return ''
+      if (effective.kind === 'wsl') {
+        return 'WSL ' + (effective.distro === '' ? 'default' : effective.distro)
+          + (effective.user === '' ? '' : ' as ' + effective.user)
+      }
+      const who = [effective.user, effective.hostname].filter((part) => typeof part === 'string' && part !== '').join('@')
+      if (who === '') return ''
+      return who + (typeof effective.port === 'string' && effective.port !== '' ? ':' + effective.port : '')
+    }
+
+    /**
+     * The ~/.ssh/config import picker: one row per discovered alias.
+     */
+    function renderImportPanel(state, t, actions) {
+      const rows = state.hosts.length === 0
+        ? [h('div', { className: 'rd-empty', key: 'empty' }, t('settings.importEmpty'))]
+        : state.hosts.map((host) => {
+          const added = state.existing.has(host.alias)
+          const checked = state.selected.has(host.alias)
+          const target = [host.user, host.hostname].filter((part) => part !== '').join('@')
+            + (host.port === '' ? '' : ':' + host.port)
+          return h(
+            'label',
+            { className: 'rd-importRow', key: host.alias, 'data-added': added ? 'true' : undefined },
+            h('input', {
+              type: 'checkbox',
+              checked: checked,
+              disabled: added || actions.busy,
+              onChange: () => actions.toggle(host.alias),
+            }),
+            h('span', { className: 'rd-importAlias' }, host.alias),
+            h('span', { className: 'rd-importTarget' }, target),
+            added ? h('span', { className: 'rd-dim' }, t('settings.importExists')) : null,
+          )
+        })
+      return h(
+        'div',
+        { className: 'rd-import' },
+        h(
+          'div',
+          { className: 'rd-importHead' },
+          h('div', null,
+            h('div', { className: 'rd-formHead' }, t('settings.importTitle')),
+            h('div', { className: 'rd-dim' }, t('settings.importFile') + ': ' + state.file)),
+          h(
+            'div',
+            { className: 'rd-actions' },
+            h('button', {
+              type: 'button',
+              className: 'rd-btn ghost',
+              disabled: actions.busy,
+              onClick: () => actions.selectAll(true),
+            }, t('settings.importSelectAll')),
+            h('button', {
+              type: 'button',
+              className: 'rd-btn ghost',
+              disabled: actions.busy,
+              onClick: () => actions.selectAll(false),
+            }, t('settings.importNone')),
+          ),
+        ),
+        h('div', { className: 'rd-importList' }, rows),
+        h(
+          'div',
+          { className: 'rd-formActions' },
+          h('button', {
+            type: 'button',
+            className: 'rd-btn primary',
+            disabled: actions.busy || state.selected.size === 0,
+            onClick: actions.import,
+          }, actions.busy
+            ? h(Glyph, { name: 'spinner', size: 13, className: 'rd-spin' })
+            : null, t('settings.importDo', { count: state.selected.size })),
+          h('button', {
+            type: 'button',
+            className: 'rd-btn ghost',
+            disabled: actions.busy,
+            onClick: actions.cancel,
+          }, t('settings.importCancel')),
+        ),
+      )
     }
 
     // ── remote file browser ─────────────────────────────────────────────────

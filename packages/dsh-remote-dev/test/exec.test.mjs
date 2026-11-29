@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildDeviceArgv, buildWslArgv, createRunner } from '../src/exec.js'
+import { buildDeviceArgv, buildDeviceShellArgv, buildWslArgv, createRunner } from '../src/exec.js'
 
 test('WSL argv names the distribution and user when set', () => {
   assert.deepEqual(buildWslArgv({ command: 'echo hi' }), ['wsl.exe', '-e', 'bash', '-lc', 'echo hi'])
@@ -23,49 +23,48 @@ test('SSH argv carries connection facts before the remote script', () => {
   assert.equal(argv[argv.length - 1], "exec bash -lc 'echo '\\''quoted'\\'''")
 })
 
+test('persistent shell argv is bash -l -s for both protocols', () => {
+  assert.deepEqual(
+    buildDeviceShellArgv({ protocol: 'ssh', ssh: { host: 'box' } }).slice(-1),
+    ['bash -l -s'],
+  )
+  assert.deepEqual(
+    buildDeviceShellArgv({ protocol: 'wsl', wsl: { distro: 'Ubuntu', user: 'me' } }),
+    ['wsl.exe', '-d', 'Ubuntu', '-u', 'me', '-e', 'bash', '-l', '-s'],
+  )
+})
+
 test('device argv rejects unknown protocols', () => {
   assert.throws(() => buildDeviceArgv({ protocol: 'ftp' }, 'true'), /unsupported protocol/)
+  assert.throws(() => buildDeviceShellArgv({ protocol: 'ftp' }), /unsupported protocol/)
 })
 
-test('runner reports missing binaries and command output', async () => {
-  const calls = []
-  const runner = createRunner({
-    platform: 'linux',
-    execFileImpl: (file, args, options, callback) => {
-      calls.push({ file, args })
-      if (file === 'ssh') {
-        const error = new Error('spawn ssh ENOENT')
-        error.code = 'ENOENT'
-        callback(error, '', '')
-        return
-      }
-      callback(null, 'out', '')
-    },
-  })
-  const missing = await runner.runArgv(['ssh', '-V'], { timeoutMs: 1000 })
+test('runner reports missing binaries', async () => {
+  const runner = createRunner({ platform: 'linux' })
+  const missing = await runner.runArgv(['definitely-not-a-real-binary-rd'], { timeoutMs: 1000 })
   assert.equal(missing.ok, false)
   assert.equal(missing.missing, true)
-
-  const result = await runner.runArgv(['echo', 'x'], { timeoutMs: 1000 })
-  assert.equal(result.ok, true)
-  assert.equal(result.stdout, 'out')
-  assert.deepEqual(calls[1], { file: 'echo', args: ['x'] })
-
   const capabilities = await runner.availability()
-  assert.equal(capabilities.ssh, false)
-  assert.equal(capabilities.wsl, false)
   assert.equal(capabilities.platform, 'linux')
+  assert.equal(capabilities.wsl, false)
 })
 
-test('runner marks SIGTERM kills as timed out', async () => {
-  const runner = createRunner({
-    platform: 'linux',
-    execFileImpl: (_file, _args, _options, callback) => {
-      const error = Object.assign(new Error('timeout'), { killed: true, signal: 'SIGTERM' })
-      callback(error, '', '')
-    },
-  })
-  const result = await runner.runArgv(['sleep', '10'], { timeoutMs: 1000 })
+test('runner captures stdout, stderr, exit code and stdin', async () => {
+  const runner = createRunner({ platform: 'linux' })
+  const out = await runner.runArgv(['sh', '-c', 'printf "out"; printf "err" >&2; exit 3'], { timeoutMs: 5000 })
+  assert.equal(out.ok, false)
+  assert.equal(out.code, 3)
+  assert.equal(out.stdout, 'out')
+  assert.equal(out.stderr, 'err')
+
+  const echoed = await runner.runArgv(['sh', '-c', 'cat'], { timeoutMs: 5000, input: 'payload\n' })
+  assert.equal(echoed.ok, true)
+  assert.equal(echoed.stdout, 'payload\n')
+})
+
+test('runner kills a timed-out command', async () => {
+  const runner = createRunner({ platform: 'linux' })
+  const result = await runner.runArgv(['sh', '-c', 'sleep 5'], { timeoutMs: 1000 })
   assert.equal(result.ok, false)
   assert.equal(result.timedOut, true)
 })

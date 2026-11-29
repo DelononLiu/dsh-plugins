@@ -11,13 +11,19 @@
         # Device profile file; empty means `$DSH_HOME/remote-dev/devices.json`
         # (`~/.dsh/remote-dev/devices.json` without DSH_HOME).
         dataFile: ''
+        # SSH config read for "import hosts"; empty means `~/.ssh/config`.
+        sshConfigFile: ''
         # Deadline for one one-shot command (ms).
         timeoutMs: 20000
         # Deadline for a directory listing / file read / probe (ms).
         listTimeoutMs: 15000
         readTimeoutMs: 15000
         probeTimeoutMs: 20000
+        # Deadline for one rd_* file operation (ms).
+        fileTimeoutMs: 30000
         # Bytes returned by one hover preview read.
         maxPreviewBytes: 65536
+        # Upper bound for one rd_read / rd_write / rd_edit payload (bytes).
+        maxFileBytes: 2097152
         # Entries listed for one directory before truncation.
         maxListEntries: 500
