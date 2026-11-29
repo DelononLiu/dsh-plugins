@@ -6,10 +6,9 @@
  * the remote file browser call, and the model-facing `rd_*` tools backed by a
  * persistent shell per (agent, device).
  *
- * The SSH transport and one-shot command layer are derived from
- * `dsh-ssh-bridge`; the execution surface here is the first step of that
- * bridge's planned replacement. Zero dependencies and no build step: Node
- * built-ins and local modules only.
+ * The remote execution surface originated in `dsh-ssh-bridge`. SSH runs through
+ * one pluggable transport (ssh2 by default, the system client as the escape
+ * hatch); no build step: plain ESM modules plus the `ssh2` dependency.
  *
  * @module dsh-remote-dev
  */
