@@ -18,6 +18,7 @@ import { createDeviceStore, resolveDeviceFile } from './src/devices.js'
 import { createRunner } from './src/exec.js'
 import { createShellPool } from './src/shell.js'
 import { createRoute } from './src/routes.js'
+import { patchDirectoryPicker } from './src/picker.js'
 import { buildTools } from './src/tools.js'
 import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
 import { normalizeRemote } from './src/mount.js'
@@ -110,6 +111,15 @@ export function apply(ctx, rawConfig) {
     scope.effect(
       () => installTerminalRedirect(scope.logger, scope.terminalController, scope.subprocess, { store, config }),
       'dsh-remote-dev: remote sidebar terminals',
+    )
+  })
+  // The Add-workspace dialog gains the remote device tree: every listed level is
+  // mirrored into the mount tree, so picking one registers a real workspace and
+  // the new session's cwd selects the Remote mode.
+  ctx.inject(['directoryPicker'], (scope) => {
+    scope.effect(
+      () => patchDirectoryPicker(scope.directoryPicker, { store, runner, config, logger: scope.logger }),
+      'dsh-remote-dev: directory picker devices',
     )
   })
 

@@ -25,13 +25,17 @@
 - `rd_devices`：列出设备 id/名称/协议/目标/默认目录/启用状态，作为其它工具的 device 参数来源。
 - stdout/stderr 分道返回，末尾附 `[exit code: N]`；帧协议用随机 nonce 防伪造结束标记，命令的语法错误不会把 shell 写死。
 
-### 远程 SSH 会话模式（remote-ssh preset）
+### Remote 会话模式（remote-ssh preset，显示名 Remote）
 
-- 文件浏览器里点「打开为工作区」→ 宿主在 `~/.dsh-remote-dev/<deviceId>/<远程路径>` 建镜像目录并通过 workspace registry 注册为普通工作区。
-- 在该工作区新建会话（仍为空会话时）会自动切到 **Remote SSH** 模式；也可在模式选择器手动选。一个 preset 服务所有设备——**会话 cwd 里的 deviceId 决定设备**。
+- 两种方式把远端目录打开成工作区：
+  - **添加工作区**对话框：点「远程设备（Remote devices）」行 → 选设备 → 逐级进入远端目录并确认；
+  - 右侧边栏**远程文件**浏览器：导航到目录后点「打开为工作区」。
+  两种方式都会在 `~/.dsh-remote-dev/<deviceId>/<远程路径>` 建镜像目录，作为普通工作区注册。
+- 在该工作区新建会话（仍为空会话时）会自动切到 **Remote** 模式；也可在模式选择器手动选。一个 preset 服务所有设备——**会话 cwd 里的 deviceId 决定设备**。
 - 会话里的标准 `bash/read/write/edit/grep/glob` 全部执行在远端；相对路径按会话的远端工作区解析，挂载路径会被翻译成远端 POSIX 路径。
 - 本地镜像目录**故意保持为空**：它只为让 DSH 校验 cwd 存在；真正的读写都走远端。
 - preset 与文件浏览/设置共用同一份 `devices.json`；没有挂载 cwd 且未配置 `device` 的会话会明确报错，不会在错误目录执行。
+
 
 ### 官方「工作区文件」与终端跟随会话
 
@@ -47,11 +51,11 @@
 - **点击固定**：点击文件把预览固定，移开鼠标不消失；Esc、滚动或关闭按钮取消。
 - 侧边栏「+」引导页也提供“远程文件”入口。
 
-### 旧桥会话兼容（替换 ssh / wsl 桥）
+### 旧桥工作区
 
-- 已退役的桥创建的会话在日志里记录 preset `ssh` / `wsl`；本包的 bundle patch 用同名兼容 preset（复用 `remote-ssh` 组合）让它们继续 resume。
-- 旧工作区路径 `~/.dsh-ssh/ssh-<host>/<远端路径>` 与 `\\wsl.localhost\<distro>\<路径>` 由 world 的 `legacyMountOf` 解析：按 SSH host、`user@host`、设备名/id 或 WSL 发行版匹配设备，旧对话因此仍在该设备上执行、旧远端路径作为它的工作区。
-- 兼容 preset 与桥插件互斥：启用本包时请停用 `dsh-ssh-bridge` / `dsh-wsl-bridge`，避免同名 preset 重复注册。
+- 旧桥注册过的工作区路径（`~/.dsh-ssh/ssh-<host>/...` 或 `\wsl.localhost\<distro>\...`）仍由 world 的 `legacyMountOf` 解析：按 SSH host、`user@host`、设备名/id 或 WSL 发行版匹配设备，重新打开该工作区后新会话直接跑在对应设备上。
+- 兼容 preset id（`ssh` / `wsl`）**不再注册**：旧会话不保证 resume，重新打开远端工作区即可。
+
 
 ## 数据与协议
 

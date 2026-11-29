@@ -7,7 +7,7 @@ are two protocols of one model, a **Remote Development** page in Settings, and a
 Core derived from `dsh-ssh-bridge` (SSH transport, one-shot command layer,
 base64-carried paths); this package replaces the SSH and WSL bridges. Version
 0.4.0 is the replacement-complete surface: persistent remote shells exposed as
-`rd_*` tools, SSH config import, a **Remote SSH session mode** that runs a whole
+`rd_*` tools, SSH config import, a **Remote session mode** that runs a whole
 session's standard tools on a mounted remote device, the official workspace
 Files panel and sidebar terminals following the session, plus **legacy
 compatibility** for sessions recorded by the retired bridges.
@@ -59,42 +59,38 @@ File tools use one-shot scripts so they never disturb the persistent shell's
 working directory. Payloads travel base64 over stdin; paths are validated
 absolute POSIX paths.
 
-## Remote SSH session mode
+## Remote session mode
 
-The package ships the `remote-ssh` agent preset. A session in that mode runs the
-standard `bash`, `read`, `write`, `edit`, `grep` and `glob` tools on the device
-named by its **mount cwd**:
+The package ships the `remote-ssh` agent preset, displayed as **Remote**. A
+session in that mode runs the standard `bash`, `read`, `write`, `edit`, `grep`
+and `glob` tools on the device named by its **mount cwd**:
 
-1. Open the right-Sidebar remote file browser and navigate to the remote folder.
-2. Click **Open as workspace** (folder icon): the Host mirrors the remote path
-   under `~/.dsh-remote-dev/<deviceId>/<remote path>` and registers it as a
-   normal workspace.
-3. Start a session in that workspace. While the session is still blank it
-   auto-selects **Remote SSH**; from then on its standard tools execute on the
+1. Open a remote folder as a workspace, either
+   - in the **Add workspace** dialog: click the **远程设备（Remote devices）**
+     row, pick a device, walk the remote folders and confirm; or
+   - in the right-Sidebar remote file browser: navigate and click
+     **Open as workspace**.
+   Either path mirrors the remote level under
+   `~/.dsh-remote-dev/<deviceId>/<remote path>` and registers it as a normal
+   workspace.
+2. Start a session in that workspace. While the session is still blank it
+   auto-selects **Remote**; from then on its standard tools execute on the
    device that mount names. One preset serves every device — the cwd decides.
-4. Choose **Remote SSH** manually from the mode selector too (a session whose
-   cwd is not a mount gets a clear error instead of wrong-directory commands).
+3. Choose **Remote** manually from the mode selector too (a session whose cwd
+   is not a mount gets a clear error instead of wrong-directory commands).
 
-Paths: tools accept remote POSIX paths, session mount paths, and paths relative
-to the session's remote workspace. The local mirror stays empty on purpose — the
-remote tools never read or write it; it exists so DSH can validate the cwd.
 
-## Legacy sessions from the retired bridges
+## Old bridge workspaces
 
-Sessions created by `dsh-ssh-bridge` / `dsh-wsl-bridge` recorded preset ids
-`ssh` / `wsl` and a workspace under `~/.dsh-ssh/ssh-<host>/...` or a
-`\\wsl.localhost\<distro>\...` UNC path. This package keeps them resumable:
+Workspaces registered by the retired `dsh-ssh-bridge` / `dsh-wsl-bridge` keep
+their old paths (`~/.dsh-ssh/ssh-<host>/...` or a
+`\wsl.localhost\<distro>\...` UNC path). The world still resolves such a
+cwd with `legacyMountOf`: the bridge target directory or the UNC distro is
+matched to a configured device (SSH host, `user@host`, device name/id, or WSL
+distro), so opening that old workspace and starting a new session runs on that
+device. The compatibility preset ids (`ssh`, `wsl`) are intentionally not
+registered: old sessions recorded under them are not resumed.
 
-- the bundle patch inserts compatibility presets with the same ids (`ssh`,
-  `wsl`) that reuse the `remote-ssh` composition;
-- the world resolves those old mount cwds with `legacyMountOf`: the bridge's
-  target directory or the UNC distro is matched to a configured device (by SSH
-  host, `user@host`, device name/id, or WSL distro), so the old session's tools
-  run on that device with the old remote path as its workspace.
-
-Enable only one owner of those preset ids: disable `dsh-ssh-bridge` /
-`dsh-wsl-bridge` while this compatibility layer is active, otherwise the preset
-registry sees two presets with the same id.
 
 ## Official workspace files and terminals follow the session
 
