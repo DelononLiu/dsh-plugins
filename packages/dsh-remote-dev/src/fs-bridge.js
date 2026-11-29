@@ -1,0 +1,332 @@
+/**
+ * Composite filesystem bridge for remote-device mount paths.
+ *
+ * `ctx.fs` is one host-facing `FileSystem`. For a session whose cwd is a
+ * device mount (`…/.dsh-remote-dev/<device>/<remote path>`), a plain local
+ * backend would read and write the empty mirror. This bridge keeps the one
+ * service but routes **mount paths and remote targets** to the device, and
+ * delegates every other path to the original provider unchanged.
+ *
+ * The world is encoded in `FsTarget.targetKey` (`remote-dev:<device>:<path>`),
+ * so target-shaped operations do not need the session cwd again. `resolve`
+ * uses the caller's cwd (the kernel tools pass the session workspace) to map
+ * relative and POSIX-absolute paths into the mount's device.
+ *
+ * Phase A is read-only: resolve/stat/lstat/read/list/contains/processPath/
+ * fileUrl. Writes delegate local and reject remote until the write phase lands.
+ *
+ * @module dsh-remote-dev/fs-bridge
+ */
+
+import { posix } from 'node:path'
+import { isAbsolute, normalize } from 'node:path'
+import { patchPrototypeMethod } from './patch.js'
+import { mountOptionsOf } from './world-paths.js'
+import { deviceIdOfMount, mountToRemote, normalizeRemote, remoteToMount } from './mount.js'
+import { buildListScript, buildReadScript, buildStatScript, parseListing, parseRead, parseStat } from './scripts.js'
+
+const REMOTE_TARGET = /^remote-dev:([A-Za-z0-9_-]+):(\/.*)$/u
+const REMOTE_TARGET_PREFIX = 'remote-dev:'
+
+/** A typed filesystem error matching the kernel's `FsErrorCode` vocabulary. */
+function fsError(code, message) {
+  const error = new Error(message)
+  error.name = 'FsError'
+  error.code = code
+  return error
+}
+
+/** First stderr line of a failed remote command. */
+function detail(result) {
+  const line = String(result?.stderr ?? '').split('\n').find(value => value.trim() !== '')
+  return line === undefined ? 'exit code ' + String(result?.code ?? '?') : line.trim()
+}
+
+/** Encode one remote target. */
+function remoteTarget(deviceId, remotePath, displayPath) {
+  return {
+    targetKey: REMOTE_TARGET_PREFIX + deviceId + ':' + remotePath,
+    displayPath,
+  }
+}
+
+/** Decode one remote target, or undefined for a host/local target. */
+function remoteOf(target) {
+  const key = String(target?.targetKey ?? '')
+  const match = REMOTE_TARGET.exec(key)
+  if (match === null) return undefined
+  return { deviceId: match[1], remotePath: match[2] }
+}
+
+/** A base64-quoted POSIX path for the remote scripts. */
+function remotePathWord(path) {
+  return "'" + Buffer.from(String(path), 'utf8').toString('base64') + "'"
+}
+
+/** Build a no-follow stat script matching the mounted `lstat` contract. */
+function buildLstatScript(path) {
+  return [
+    'file="$(printf %s ' + remotePathWord(path) + ' | base64 -d)"',
+    'case "$file" in /*) ;; *) exit 2 ;; esac',
+    '[ -e "$file" ] || [ -L "$file" ] || exit 3',
+    'if [ -L "$file" ]; then kind=symlink',
+    'elif [ -d "$file" ]; then kind=directory',
+    'elif [ -f "$file" ]; then kind=file',
+    'else kind=other; fi',
+    'size=$(stat -c "%s" -- "$file" 2>/dev/null); [ -n "$size" ] || size=0',
+    'mtime=$(stat -c "%Y" -- "$file" 2>/dev/null); [ -n "$mtime" ] || mtime=0',
+    'printf "__RD_LSTAT__%s\\t%s\\t%s\\n" "$kind" "$size" "$mtime"',
+  ].join('\n')
+}
+
+/** Parse {@link buildLstatScript}'s output. */
+function parseLstat(stdout) {
+  const match = /__RD_LSTAT__([a-z]+)\t(\d+)\t(\d+)/u.exec(String(stdout))
+  if (match === null) return null
+  return {
+    type: match[1] === 'directory' ? 'directory' : match[1] === 'file' ? 'file' : match[1] === 'symlink' ? 'symlink' : 'other',
+    size: Number.parseInt(match[2], 10),
+    mtime: Number.parseInt(match[3], 10),
+  }
+}
+
+/** Resolve a request path into the remote world, or undefined for local. */
+function remoteForPath(requested, cwd, options) {
+  if (typeof requested !== 'string' || requested === '') return undefined
+  // A host absolute path under a mount root names its device. This check must
+  // come before the POSIX-absolute branch: on a POSIX host a mount path also
+  // starts with '/'.
+  if (isAbsolute(requested)) {
+    const deviceId = deviceIdOfMount(requested, options)
+    if (deviceId !== undefined) {
+      const remotePath = mountToRemote(deviceId, requested, options)
+      if (remotePath !== undefined) {
+        return { deviceId, remotePath, displayPath: normalize(requested) }
+      }
+    }
+  }
+
+  const cwdId = typeof cwd === 'string' && cwd !== '' ? deviceIdOfMount(cwd, options) : undefined
+
+  // A POSIX absolute path in a mounted session is a remote path (the mount is
+  // a host path, so `C:\…` and `/home/…` are distinguishable by shape).
+  const posixAbsolute = requested.startsWith('/') && !/^[A-Za-z]:[\\/]/u.test(requested)
+  if (cwdId !== undefined && posixAbsolute) {
+    const remotePath = normalizeRemote(requested)
+    return { deviceId: cwdId, remotePath, displayPath: remoteToMount(cwdId, remotePath, options) }
+  }
+
+  // A relative path in a mounted session resolves against the remote workspace.
+  if (cwdId !== undefined && !isAbsolute(requested)) {
+    const base = mountToRemote(cwdId, cwd, options) ?? '/'
+    const remotePath = normalizeRemote(posix.join(base, requested.replace(/\\/gu, '/')))
+    return { deviceId: cwdId, remotePath, displayPath: remoteToMount(cwdId, remotePath, options) }
+  }
+  return undefined
+}
+
+/** Resolve one remote device and fail closed when it is gone or disabled. */
+async function deviceFor(deps, deviceId) {
+  const device = await deps.store.get(deviceId)
+  if (device === undefined) {
+    throw fsError('FS_NOT_FOUND', 'device "' + deviceId + '" is no longer configured')
+  }
+  if (device.enabled !== true) {
+    throw fsError('FS_PERMISSION_DENIED', 'device "' + device.name + '" is disabled in Settings')
+  }
+  return device
+}
+
+/** Run one remote script and return stdout, or a status-shaped failure. */
+async function runScript(deps, device, script, timeoutMs) {
+  return deps.runner.runDevice(device, script, { timeoutMs })
+}
+
+/** Read one remote text file. */
+async function readRemoteText(deps, device, remotePath, maxBytes) {
+  const result = await runScript(deps, device, buildReadScript(remotePath, maxBytes), deps.config.readTimeoutMs)
+  if (result.ok !== true) {
+    if (result.code === 3) throw fsError('FS_NOT_FOUND', 'cannot read "' + remotePath + '": not found')
+    throw fsError('FS_IO_ERROR', 'cannot read "' + remotePath + '": ' + detail(result))
+  }
+  const parsed = parseRead(result.stdout)
+  if (parsed === null) throw fsError('FS_IO_ERROR', 'cannot read "' + remotePath + '": unrecognized output')
+  if (parsed.size > maxBytes) {
+    throw fsError('FS_TOO_LARGE', 'cannot read "' + remotePath + '": file is larger than ' + String(maxBytes) + ' bytes')
+  }
+  const bytes = Buffer.from(parsed.base64, 'base64')
+  if (bytes.includes(0)) throw fsError('FS_NOT_TEXT', 'cannot read "' + remotePath + '": binary file')
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), bytes: parsed.size }
+  } catch {
+    throw fsError('FS_NOT_TEXT', 'cannot read "' + remotePath + '": invalid UTF-8 text')
+  }
+}
+
+/** Read one remote byte file without text decoding. */
+async function readRemoteBytes(deps, device, remotePath, maxBytes) {
+  const result = await runScript(deps, device, buildReadScript(remotePath, maxBytes), deps.config.readTimeoutMs)
+  if (result.ok !== true) {
+    if (result.code === 3) throw fsError('FS_NOT_FOUND', 'cannot read "' + remotePath + '": not found')
+    throw fsError('FS_IO_ERROR', 'cannot read "' + remotePath + '": ' + detail(result))
+  }
+  const parsed = parseRead(result.stdout)
+  if (parsed === null) throw fsError('FS_IO_ERROR', 'cannot read "' + remotePath + '": unrecognized output')
+  if (parsed.size > maxBytes) {
+    throw fsError('FS_TOO_LARGE', 'cannot read "' + remotePath + '": file is larger than ' + String(maxBytes) + ' bytes')
+  }
+  return new Uint8Array(Buffer.from(parsed.base64, 'base64'))
+}
+
+/** Map the kernel's `FsInfo` from one parsed stat result. */
+function statInfo(info) {
+  return {
+    version: String(info.size) + ':' + String(info.mtime),
+    type: info.directory ? 'directory' : 'file',
+    ...(info.directory ? {} : { size: info.size }),
+  }
+}
+
+/**
+ * Install the remote fs bridge on a live `ctx.fs` service.
+ *
+ * @param {object|undefined} logger
+ * @param {object|undefined} service - `ctx.fs`
+ * @param {{store: object, runner: object, config: object}} deps
+ * @returns {() => void} restoration
+ */
+export function installFsBridge(logger, service, deps) {
+  if (service === undefined || service === null) return () => {}
+  const options = mountOptionsOf(deps.config)
+  const restores = [
+    patchPrototypeMethod(service, 'resolve', original => async function resolve(path, opts) {
+      const remote = remoteForPath(path, opts?.cwd, options)
+      if (remote === undefined) return original.call(this, path, opts)
+      await deviceFor(deps, remote.deviceId)
+      return remoteTarget(remote.deviceId, remote.remotePath, remote.displayPath)
+    }),
+
+    patchPrototypeMethod(service, 'stat', original => async function stat(target, signal) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const result = await runScript(deps, device, buildStatScript(remote.remotePath), deps.config.fileTimeoutMs)
+      if (result.ok !== true) {
+        if (result.code === 3) return undefined
+        throw fsError('FS_IO_ERROR', 'cannot stat "' + remote.remotePath + '": ' + detail(result))
+      }
+      const info = parseStat(result.stdout)
+      if (info === null) throw fsError('FS_IO_ERROR', 'cannot stat "' + remote.remotePath + '": unrecognized output')
+      return statInfo(info)
+    }),
+
+    patchPrototypeMethod(service, 'lstat', original => async function lstat(path, opts, signal) {
+      const remote = remoteForPath(path, opts?.cwd, options)
+      if (remote === undefined) return original.call(this, path, opts, signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const result = await runScript(deps, device, buildLstatScript(remote.remotePath), deps.config.fileTimeoutMs)
+      if (result.ok !== true) {
+        if (result.code === 3) return undefined
+        throw fsError('FS_IO_ERROR', 'cannot lstat "' + remote.remotePath + '": ' + detail(result))
+      }
+      const info = parseLstat(result.stdout)
+      if (info === null) throw fsError('FS_IO_ERROR', 'cannot lstat "' + remote.remotePath + '": unrecognized output')
+      return {
+        version: String(info.size) + ':' + String(info.mtime),
+        type: info.type,
+        ...(info.type === 'file' ? { size: info.size } : {}),
+      }
+    }),
+
+    patchPrototypeMethod(service, 'readText', original => async function readText(target, signal) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const read = await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)
+      return read.text
+    }),
+
+    patchPrototypeMethod(service, 'readBytes', original => async function readBytes(target, signal, maxBytes) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, signal, maxBytes)
+      const device = await deviceFor(deps, remote.deviceId)
+      const cap = Math.max(1, Math.trunc(Number(maxBytes) || deps.config.maxFileBytes))
+      return readRemoteBytes(deps, device, remote.remotePath, cap)
+    }),
+
+    patchPrototypeMethod(service, 'streamText', original => async function streamText(target, signal) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const read = await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)
+      return (async function* stream() { yield read.text })()
+    }),
+
+    patchPrototypeMethod(service, 'listDir', original => async function listDir(target, signal) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const result = await runScript(deps, device, buildListScript(remote.remotePath, deps.config.maxListEntries), deps.config.listTimeoutMs)
+      if (result.ok !== true) {
+        if (result.code === 3) throw fsError('FS_NOT_FOUND', 'cannot list "' + remote.remotePath + '": not found')
+        throw fsError('FS_IO_ERROR', 'cannot list "' + remote.remotePath + '": ' + detail(result))
+      }
+      const listing = parseListing(result.stdout)
+      if (listing === null) throw fsError('FS_IO_ERROR', 'cannot list "' + remote.remotePath + '": unrecognized output')
+      return listing.entries.map(entry => ({
+        name: entry.name,
+        type: entry.kind === 'dir' ? 'directory' : entry.kind === 'file' ? 'file' : 'other',
+        target: remoteTarget(device.id, entry.path, remoteToMount(device.id, entry.path, options)),
+        version: String(entry.size) + ':' + String(entry.mtime),
+        ...(entry.kind === 'file' ? { size: entry.size } : {}),
+      }))
+    }),
+
+    patchPrototypeMethod(service, 'contains', original => function contains(parent, child) {
+      const parentRemote = remoteOf(parent)
+      const childRemote = remoteOf(child)
+      if (parentRemote === undefined && childRemote === undefined) return original.call(this, parent, child)
+      if (parentRemote === undefined || childRemote === undefined) return false
+      if (parentRemote.deviceId !== childRemote.deviceId) return false
+      const relative = posix.relative(parentRemote.remotePath, childRemote.remotePath)
+      return relative === '' || (relative !== '..' && !relative.startsWith('../') && !posix.isAbsolute(relative))
+    }),
+
+    patchPrototypeMethod(service, 'processPath', original => function processPath(target) {
+      const remote = remoteOf(target)
+      return remote === undefined ? original.call(this, target) : remote.remotePath
+    }),
+
+    patchPrototypeMethod(service, 'fileUrl', original => function fileUrl(target) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target)
+      const encoded = remote.remotePath.split('/').map(segment => encodeURIComponent(segment)).join('/')
+      return 'file://' + encoded
+    }),
+
+    patchPrototypeMethod(service, 'processPathFromHostPath', original => function processPathFromHostPath(hostPath) {
+      if (typeof hostPath === 'string' && isAbsolute(hostPath)) {
+        const deviceId = deviceIdOfMount(hostPath, options)
+        if (deviceId !== undefined) return mountToRemote(deviceId, hostPath, options)
+      }
+      return original.call(this, hostPath)
+    }),
+
+    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, ...rest) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, ...rest)
+      throw fsError('FS_IO_ERROR', 'remote writes are not implemented in this phase: ' + remote.remotePath)
+    }),
+
+    patchPrototypeMethod(service, 'editText', original => async function editText(target, ...rest) {
+      const remote = remoteOf(target)
+      if (remote === undefined) return original.call(this, target, ...rest)
+      throw fsError('FS_IO_ERROR', 'remote edits are not implemented in this phase: ' + remote.remotePath)
+    }),
+  ]
+
+  logger?.info?.('dsh-remote-dev: filesystem of remote mounts is served from the device')
+  return () => {
+    for (const restore of restores.reverse()) restore()
+  }
+}

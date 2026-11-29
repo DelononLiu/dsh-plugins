@@ -21,6 +21,7 @@ import { mountBrowsePicker, patchDirectoryPicker } from './src/picker.js'
 import { buildTools } from './src/tools.js'
 import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
 import { normalizeRemote } from './src/mount.js'
+import { installFsBridge } from './src/fs-bridge.js'
 import { installWorkspaceFilesBridge } from './src/workspace-files.js'
 import { installTerminalRedirect } from './src/terminal.js'
 import { createTransportResolver } from './src/transport/index.js'
@@ -107,6 +108,17 @@ export function apply(ctx, rawConfig) {
       }, 'dsh-remote-dev: ' + tool.name)
     }
     ctx.logger?.info?.('dsh-remote-dev: mounted tools=' + tools.map((tool) => tool.name).join(','))
+  })
+
+  // The filesystem service is the session's project IO: mount paths and remote
+  // targets are served from the device, everything else delegates to the host
+  // provider. This is what lets host-side commands (for example /task) run in
+  // the session's remote world without knowing remote-dev exists.
+  ctx.inject(['fs'], (scope) => {
+    scope.effect(
+      () => installFsBridge(scope.logger, scope.fs, { store, runner, config }),
+      'dsh-remote-dev: remote filesystem',
+    )
   })
 
   // The official workspace-files panel and sidebar terminals follow the session
