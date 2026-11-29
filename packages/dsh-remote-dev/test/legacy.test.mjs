@@ -100,7 +100,7 @@ test('resolveWorldContext adopts a legacy mount cwd as the remote workspace', as
     list: async () => [sshDevice()],
     get: async () => undefined,
   }
-  const context = await resolveWorldContext(store, { device: '', mountHome: WINDOWS_HOME }, {
+  const context = await resolveWorldContext(store, { mountHome: WINDOWS_HOME }, {
     agent: { session: { header: { cwd: SSH_CWD } } },
   })
   assert.equal(context.device.id, 'rd-wsl-openeuler')
@@ -111,7 +111,7 @@ test('resolveWorldContext adopts a legacy mount cwd as the remote workspace', as
 test('resolveWorldContext explains a legacy mount with no matching device', async () => {
   const store = { list: async () => [], get: async () => undefined }
   await assert.rejects(
-    resolveWorldContext(store, { device: '', mountHome: WINDOWS_HOME }, { agent: { session: { header: { cwd: SSH_CWD } } } }),
+    resolveWorldContext(store, { mountHome: WINDOWS_HOME }, { agent: { session: { header: { cwd: SSH_CWD } } } }),
     /retired ssh bridge/,
   )
 })
@@ -119,7 +119,7 @@ test('resolveWorldContext explains a legacy mount with no matching device', asyn
 test('resolveWorldContext rejects a disabled device behind a legacy mount', async () => {
   const store = { list: async () => [sshDevice({ enabled: false })], get: async () => undefined }
   await assert.rejects(
-    resolveWorldContext(store, { device: '', mountHome: WINDOWS_HOME }, { agent: { session: { header: { cwd: SSH_CWD } } } }),
+    resolveWorldContext(store, { mountHome: WINDOWS_HOME }, { agent: { session: { header: { cwd: SSH_CWD } } } }),
     /disabled in Settings/,
   )
 })

@@ -36,10 +36,11 @@ test('a mount cwd resolves the device and its remote workspace', async () => {
   }
 })
 
-test('config.device is the fallback when the cwd is not a mount', async () => {
-  const context = await resolveWorldContext(store, { device: 'box', defaultWorkdir: 'session' }, execWithCwd('/tmp/local'))
-  assert.equal(context.device.id, 'rd-box')
-  assert.equal(context.remoteWorkspace, '/srv')
+test('a local cwd is not a remote world', async () => {
+  await assert.rejects(
+    resolveWorldContext(store, { defaultWorkdir: 'session' }, execWithCwd('/tmp/local')),
+    /cannot use Remote mode|not a remote-dev workspace/,
+  )
 })
 
 test('a missing or disabled device is reported', async () => {
@@ -53,8 +54,9 @@ test('a missing or disabled device is reported', async () => {
     )
     const disabledDevice = { ...DEVICE, enabled: false }
     const disabled = { get: async () => disabledDevice, list: async () => [disabledDevice] }
+    const disabledCwd = remoteToMount('rd-box', '/srv', options)
     await assert.rejects(
-      resolveWorldContext(disabled, { device: 'box' }, execWithCwd('/tmp')),
+      resolveWorldContext(disabled, { mountHome: home }, execWithCwd(disabledCwd)),
       /disabled/,
     )
   } finally {
@@ -62,10 +64,10 @@ test('a missing or disabled device is reported', async () => {
   }
 })
 
-test('a session outside any mount and without config.device is rejected', async () => {
+test('a session outside any mount is rejected', async () => {
   await assert.rejects(
     resolveWorldContext(store, { mountHome: '/tmp' }, execWithCwd('/tmp/not-a-mount')),
-    /not running in a remote-dev workspace/,
+    /cannot use Remote mode|not a remote-dev workspace/,
   )
 })
 

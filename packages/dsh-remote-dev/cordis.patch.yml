@@ -60,7 +60,6 @@
           - id: remote-dev-world
             name: 'dsh-remote-dev/world'
             config:
-              device: ''
               mountHome: ''
               mountRootName: '.dsh-remote-dev'
               defaultWorkdir: session

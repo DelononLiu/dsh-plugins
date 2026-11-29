@@ -12,7 +12,7 @@
 /** @typedef {{
  *   dataFile: string, timeoutMs: number, listTimeoutMs: number,
  *   readTimeoutMs: number, probeTimeoutMs: number, fileTimeoutMs: number,
- *   mountHome: string, mountRootName: string, device: string, defaultWorkdir: string,
+ *   mountHome: string, mountRootName: string, defaultWorkdir: string,
  *   maxPreviewBytes: number, maxFileBytes: number, maxListEntries: number,
  * }} RemoteDevConfig
  */
@@ -27,8 +27,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   mountHome: '',
   /** Mount tree directory name (the session world's first segment after home). */
   mountRootName: '.dsh-remote-dev',
-  /** Preset world fallback device (id or name); empty resolves it from the session cwd. */
-  device: '',
   /** `session` maps the session cwd through its mount; any absolute POSIX path overrides it. */
   defaultWorkdir: 'session',
   /** Deadline for one one-shot command (ms). */
@@ -66,7 +64,7 @@ export function resolveConfig(input) {
   if (/[\r\n]/u.test(config.dataFile)) throw new Error('config.dataFile must not contain line breaks')
   if (typeof config.sshConfigFile !== 'string') throw new Error('config.sshConfigFile must be a string')
   if (/[\r\n]/u.test(config.sshConfigFile)) throw new Error('config.sshConfigFile must not contain line breaks')
-  for (const key of ['mountHome', 'mountRootName', 'device', 'defaultWorkdir']) {
+  for (const key of ['mountHome', 'mountRootName', 'defaultWorkdir']) {
     if (typeof config[key] !== 'string') throw new Error('config.' + key + ' must be a string')
     if (/[\r\n]/u.test(config[key])) throw new Error('config.' + key + ' must not contain line breaks')
   }
