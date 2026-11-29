@@ -102,3 +102,17 @@ export function buildOneShotArgv(options) {
   const script = String(options.command ?? '')
   return [...sshArgv(options.endpoint), 'exec bash -lc ' + quote(script)]
 }
+
+/**
+ * The interactive terminal: a login bash with a PTY in the requested directory.
+ *
+ * @param {{endpoint: SshEndpoint, workdir?: string}} options
+ * @returns {string[]}
+ */
+export function buildTerminalArgv(options) {
+  const workdir = typeof options?.workdir === 'string' ? options.workdir : ''
+  const remote = workdir === ''
+    ? 'exec bash -l'
+    : 'cd -- ' + quote(workdir) + ' || exit 1; exec bash -l'
+  return ['ssh', '-t', ...sshArgv(options.endpoint).slice(1), remote]
+}

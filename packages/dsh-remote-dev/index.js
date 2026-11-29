@@ -21,6 +21,8 @@ import { createRoute } from './src/routes.js'
 import { buildTools } from './src/tools.js'
 import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
 import { normalizeRemote } from './src/mount.js'
+import { installWorkspaceFilesBridge } from './src/workspace-files.js'
+import { installTerminalRedirect } from './src/terminal.js'
 
 /** Cordis plugin name (the loader row id is `remote-dev`). */
 export const name = 'dsh-remote-dev'
@@ -93,6 +95,22 @@ export function apply(ctx, rawConfig) {
       }, 'dsh-remote-dev: ' + tool.name)
     }
     ctx.logger?.info?.('dsh-remote-dev: mounted tools=' + tools.map((tool) => tool.name).join(','))
+  })
+
+  // The official workspace-files panel and sidebar terminals follow the session
+  // into the device: both services are patched on their live objects, and the
+  // patches only act on paths under a device mount root.
+  ctx.inject(['workspaceFiles'], (scope) => {
+    scope.effect(
+      () => installWorkspaceFilesBridge(scope.logger, scope.workspaceFiles, { store, runner, config }),
+      'dsh-remote-dev: remote workspace files',
+    )
+  })
+  ctx.inject(['terminalController', 'subprocess'], (scope) => {
+    scope.effect(
+      () => installTerminalRedirect(scope.logger, scope.terminalController, scope.subprocess, { store, config }),
+      'dsh-remote-dev: remote sidebar terminals',
+    )
   })
 
   ctx.logger?.info?.('dsh-remote-dev: mounted devices=' + file)

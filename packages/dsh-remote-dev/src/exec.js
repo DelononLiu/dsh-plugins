@@ -12,7 +12,11 @@
  * @module dsh-remote-dev/exec
  */
 import { spawn as spawnProcess } from 'node:child_process'
-import { buildOneShotArgv as buildSshOneShotArgv, buildShellArgv as buildSshShellArgv } from './ssh.js'
+import {
+  buildOneShotArgv as buildSshOneShotArgv,
+  buildShellArgv as buildSshShellArgv,
+  buildTerminalArgv as buildSshTerminalArgv,
+} from './ssh.js'
 
 /** Bytes of stdout/stderr one command may buffer. */
 export const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024
@@ -75,6 +79,29 @@ export function buildDeviceShellArgv(device) {
       'bash',
       '-l',
       '-s',
+    ]
+  }
+  throw new Error('unsupported protocol: ' + String(device?.protocol))
+}
+
+/**
+ * The argv of one interactive terminal for one device.
+ *
+ * @param {object} device - normalized device profile.
+ * @param {string} [workdir] - remote directory to start in.
+ * @returns {string[]}
+ */
+export function buildDeviceTerminalArgv(device, workdir) {
+  if (device?.protocol === 'ssh') return buildSshTerminalArgv({ endpoint: device.ssh, workdir })
+  if (device?.protocol === 'wsl') {
+    return [
+      'wsl.exe',
+      ...(device.wsl?.distro === '' || device.wsl?.distro === undefined ? [] : ['-d', device.wsl.distro]),
+      ...(device.wsl?.user === '' || device.wsl?.user === undefined ? [] : ['-u', device.wsl.user]),
+      ...(typeof workdir === 'string' && workdir !== '' ? ['--cd', workdir] : []),
+      '-e',
+      'bash',
+      '-l',
     ]
   }
   throw new Error('unsupported protocol: ' + String(device?.protocol))

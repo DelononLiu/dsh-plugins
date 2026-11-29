@@ -158,6 +158,41 @@ export function buildReadScript(path, maxBytes) {
 }
 
 /**
+ * Build the stat script: size, mtime and whether the target is a directory.
+ *
+ * @param {string} path - absolute remote path.
+ * @returns {string}
+ */
+export function buildStatScript(path) {
+  return [
+    'file="$(printf %s ' + bs64(path) + ' | base64 -d)"',
+    'case "$file" in /*) ;; *) exit 2 ;; esac',
+    '[ -e "$file" ] || [ -L "$file" ] || exit 3',
+    'if [ -d "$file" ]; then printf "__RD_DIR__1\\n"; fi',
+    "size=$(stat -Lc '%s' -- \"$file\" 2>/dev/null); [ -n \"$size\" ] || size=0",
+    "mtime=$(stat -Lc '%Y' -- \"$file\" 2>/dev/null); [ -n \"$mtime\" ] || mtime=0",
+    "printf '__RD_STAT__%s\\t%s\\n' \"$size\" \"$mtime\"",
+  ].join('\n')
+}
+
+/**
+ * Parse {@link buildStatScript}'s output.
+ *
+ * @param {string} stdout
+ * @returns {{size: number, mtime: number, directory: boolean}|null}
+ */
+export function parseStat(stdout) {
+  const text = String(stdout)
+  const match = /__RD_STAT__(\d+)\t(\d+)/u.exec(text)
+  if (match === null) return null
+  return {
+    size: Number.parseInt(match[1], 10),
+    mtime: Number.parseInt(match[2], 10),
+    directory: text.includes('__RD_DIR__1'),
+  }
+}
+
+/**
  * Build the connection probe script.
  *
  * @returns {string}

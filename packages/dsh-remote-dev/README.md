@@ -77,6 +77,21 @@ Paths: tools accept remote POSIX paths, session mount paths, and paths relative
 to the session's remote workspace. The local mirror stays empty on purpose — the
 remote tools never read or write it; it exists so DSH can validate the cwd.
 
+## Official workspace files and terminals follow the session
+
+For a session whose workspace is a remote-dev mount, the **official** right
+Sidebar **Files** panel lists the remote tree (the host `workspaceFiles` service
+is patched to route mount paths to the device), so there is no separate file
+browser to open for daily use: the normal workspace Files tab, its previews and
+the resource system just show the remote files. And a **sidebar terminal** opened
+in that workspace starts an SSH (or WSL) login shell in the remote directory —
+you are in the remote world, not in the empty local mirror.
+
+The mount is still a local directory; the differences that remain are: change
+watching still observes the local mirror (refresh the panel after external
+changes), and the Files panel search/byte reads are served by the remote device
+with the limits described in [docs/DETAIL.md](docs/DETAIL.md).
+
 ## Device profiles
 
 ```jsonc
@@ -99,9 +114,10 @@ never change the command.
 ## Develop
 
 ```sh
-node --test test/*.test.mjs     # 82 tests: devices, argv, frame protocol, shell
+node --test test/*.test.mjs     # 90 tests: devices, argv, frame protocol, shell
                                 # pool, fs ops, tools, routes, ssh config,
-                                # mount mapping, world paths, world tools
+                                # mount mapping, world paths, world tools,
+                                # workspace-files bridge, terminal redirect
 ```
 
 Install into a profile (pure ESM JS, no build step):

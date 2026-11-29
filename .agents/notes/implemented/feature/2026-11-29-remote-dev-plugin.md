@@ -62,6 +62,14 @@ Status: implemented
 - **自动切换**（client）：空会话的 cwd 落在挂载根下时自动 `agentPresets.select(sessionId,'remote-ssh')`（每会话一次，尊重手动选择）；挂载根名从 `/devices` 的 `mountRootName` 学习。
 - **不替换全局 seam**：会话内工具替换即可让一个会话跑在远端；`ctx.fs`/`ctx.subprocess` 仍是宿主实现（ssh 桥同样只在 preset 作用域替换）。
 
+### 6. 0.4.0：官方工作区文件与终端跟随会话
+
+用户明确「复用右栏工作区文件最合适、远程工作区的终端也应是远程的」。两处都是宿主服务包装，不改客户端：
+
+- **workspaceFiles**（`src/workspace-files.js`）：包装活动 `ctx.workspaceFiles` 原型的 `list/stat/read/readBytes/search`；路径落在设备挂载根下→由远端设备应答，其余路径回退原实现。`list` 返回相对工作区根的路径与 `file|directory|other` 类型；`read` 返回 1-based 行页与 `absolutePath`=本地挂载路径（resource 身份稳定）；`readBytes` 支持 range；`search` 用远端 `find` 做名称/相对路径子串匹配。包装函数参数名与原 Remote 方法一致（gateway 从方法签名推导 wire 参数）。
+- **终端**（`src/terminal.js`）：包装 `subprocess.spawnTerminal` 原型；`cwd` 在挂载根下→改写 argv 为 `ssh -t … "cd -- 远端 && exec bash -l"` 或 `wsl.exe … --cd 远端 -e bash -l`；已是 ssh/wsl 启动器的不重复改写。非挂载 cwd 不受影响。
+- **不做的**：不改 core 的变更监听/搜索实现，因而远端变更靠手动刷新、搜索只按名称；不替换全局 fs/subprocess。
+
 ## Alternatives
 
 - **继续两套桥 + 各加一个文件浏览器**：设备模型会分裂成两份，正是本次要消除的；且“后续替代”会变成两次迁移。
@@ -76,8 +84,8 @@ Status: implemented
 ## Consequences
 
 - 新增包 `packages/dsh-remote-dev`（Host + Client 同包，纯 ESM JS、无构建）。0.2.0 起 `node --test` 64 项：设备存储/校验、SSH/WSL argv、帧协议（在真实 bash 上跑帧、分块、防伪标记、语法错误恢复）、常驻 shell 池（cwd 保持/独立 agent/超时重启/stderr）、fs 操作（写读/陈旧写/截断/编辑）、`rd_*` 工具、路由（存取/列表/读取/探测/错误/回环/方法/ssh-config/生效连接）、ssh config 解析。
-- 执行面 0.3.0 起**基本齐备**：常驻 shell、`rd_*` 显式工具、挂载、Remote SSH 会话模式（标准工具名在 preset 作用域）。仍缺：目录选择器与官方 workspace 流程的深度集成、后台任务、危险命令护栏、删除旧桥。
-- 真机验证：Windows OpenSSH（`wsl-openEuler` 别名）下 `rd_bash` 的 cwd 保持、stderr、退出码，`rd_read/write/edit` 的 sha 往返均通过；0.2.2-rc.5 实例真机跑通 `/probe`（含生效连接）与 `/ssh-config`；`dsh --dump-config` 验证 `remote-ssh` preset 与 `remote-dev/world` 行组合成功。
+- 执行面 0.3.0 起基本齐备，0.4.0 补齐官方 Files 面板与终端：常驻 shell、`rd_*` 显式工具、挂载、Remote SSH 会话模式（标准工具名在 preset 作用域）、官方工作区文件面板与终端跟随远端。仍缺：变更监听/内容搜索、目录选择器与官方 workspace 流程的深度集成、后台任务、危险命令护栏、删除旧桥。
+- 真机验证：Windows OpenSSH（`wsl-openEuler` 别名）下 `rd_bash` 的 cwd 保持、stderr、退出码，`rd_read/write/edit` 的 sha 往返均通过；0.2.2-rc.5 实例真机跑通 `/probe`（含生效连接）与 `/ssh-config`；`dsh --dump-config` 验证 `remote-ssh` preset 与 `remote-dev/world` 行组合成功；workspaceFiles 包装与终端 argv 由临时服务/本地 bash 单测覆盖。
 - 设备配置是实例级（DSH_HOME），不跟会话；不含密钥，因此文件本身可备份/迁移。
 - 协议能力差异被显式暴露：非 Windows 主机上 WSL 协议会报 `wsl.exe` 不存在；SSH 协议跨平台可用。
 - 悬停预览的字节/行数/轮询常量在客户端（`PREVIEW_BYTES`、`PREVIEW_LINES`、`PREVIEW_DELAY_MS`），服务端字节上限由行配置 `maxPreviewBytes` 兜底；改大预览需要同时调整两者。
