@@ -26,19 +26,18 @@ commits are made from the terminal or by an agent.
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
-- The top row always names the **session workspace directory** (upper case) and
-  never changes when another worktree is selected; branch/ahead-behind are not
-  shown there (no branch glyph — a directory is not a branch). While viewing a
-  linked worktree it doubles as the "back to the session worktree" hit.
-  Switching or creating branches is not offered (with worktrees around it is
-  ambiguous which working tree the switch would hit — use the terminal or an
-  agent); `checkout` / `createBranch` stay available on the Host for later.
-- Worktrees use VS Code's worktree codicon and `/status` also runs
-  `git worktree list --porcelain`. The session worktree stays out of the tree;
-  every other worktree is listed (folder first, branch after it) and clicking
-  one highlights that row and reloads CHANGES/COMMITS/diffs, routing operations
-  to that working tree via the host-resolvable `cwd`. Only a single-worktree
-  repository renders nothing extra. No create/delete/open actions yet.
+- The panel's header **is the worktree list**: the first row is the primary
+  worktree (the session workspace directory, upper case) and every other
+  worktree follows (folder name first, branch after it). No separate title /
+  branch row and no branch-switching or branch-creation entries (with worktrees
+  around it is ambiguous which working tree a switch would hit — use the
+  terminal or an agent); `checkout` / `createBranch` stay available on the Host
+  for later.
+- Every worktree row is clickable: clicking one highlights that row and reloads
+  CHANGES/COMMITS/diffs, routing operations to it via the host-resolvable `cwd`;
+  clicking the session's own row goes back. A single-worktree repository shows
+  just that one row. Rows use VS Code's worktree codicon; rows that failed
+  (prunable) are greyed out. No create/delete/open actions yet.
 
 ## Remote workspaces
 

@@ -1227,18 +1227,6 @@ window.__ModuleLoader__.load({
           : (status.head !== null && status.head !== undefined ? 'HEAD ' + status.head : t('branch.noHead')))
         : ''
 
-      // The top row names the working tree by its directory (upper case, like
-      // VS Code's repository header). Branch, ahead and behind live in the
-      // tooltip: the row is a directory header, not a branch label.
-      // The header always names the session's own workspace directory; selecting
-      // another worktree only highlights its row below, it never rewrites this
-      // line (no extra row appearing on top).
-      const workspaceLabel = (() => {
-        const directory = baseName(cwd)
-        return directory === '' ? branchLabel : directory.toUpperCase()
-      })()
-      const workspaceHint = cwd
-
       // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
       // in-panel title row exists for the root-scoped `main` panel only.
       const titleRow = props.showTitle === true
@@ -1250,30 +1238,28 @@ window.__ModuleLoader__.load({
         )
         : null
 
-      // Linked worktrees sit indented under the branch row (VS Code lists the
-      // same hierarchy in its Source Control Repositories view). When the panel
-      // reads the primary worktree, that row is the branch row itself and only
-      // the linked ones are indented below it; when the session runs inside a
-      // linked worktree, the primary gets its own root row so the hierarchy
-      // still reads "main → worktrees" instead of nesting main under a feature.
+      // Every worktree is a row: the primary one doubles as the workspace header,
+      // and any row is clickable — the session's own row clears the selection,
+      // another one switches CHANGES/COMMITS/operations to that working tree.
       const worktreeList = status?.isRepo === true && Array.isArray(status.worktrees) ? status.worktrees : []
-      // Session view: the worktree on screen is represented by the top row, so
-      // it is not repeated in the tree (the "two main rows" report). When the
-      // panel is looking at a linked worktree, every entry is listed — including
-      // that one, highlighted — so the selection is visible and the primary row
-      // stays clickable to go back.
-      const isSessionWorktree = (entry) => sameWorktreePath(
-        typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path,
-        cwd,
-      )
-      const visibleWorktrees = worktreeList.filter((entry) => !isSessionWorktree(entry))
-        .filter((entry) => !(worktreeView === null && entry.current === true))
+      // An older Host (or an odd git) may not report worktrees yet: fall back to
+      // a single row describing the repository, so the header never disappears.
+      const worktreeRowsSource = worktreeList.length > 0 || status?.isRepo !== true
+        ? worktreeList
+        : [{
+          path: repo,
+          cwd: repo,
+          branch: status.branch ?? null,
+          head: status.head ?? '',
+          primary: true,
+          current: true,
+          prunable: false,
+        }]
+      const visibleWorktrees = worktreeRowsSource
 
       const openWorktree = (entry) => {
-        if (entry.prunable === true) return
+        if (entry.current === true || entry.prunable === true) return
         const target = typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path
-        // Clicking the working tree the session already runs in clears the
-        // selection instead of marking it as a separate target.
         if (sameWorktreePath(target, cwdRef.current)) {
           setWorktreeView(null)
           return
@@ -1284,12 +1270,13 @@ window.__ModuleLoader__.load({
       const renderWorktreeRow = (entry) => {
         const isRoot = entry.primary === true
         const active = entry.current === true
+        const target = typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path
+        const isSessionRow = sameWorktreePath(target, cwd)
         const folder = baseName(entry.path)
         const branch = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
-        // VS Code's Repositories view names a working tree by its folder and
-        // shows the branch afterwards; the root (primary) folder is upper-cased
-        // as the repo header. The tab row above is the primary label, this row
-        // is the "go back / switch" entry.
+        const hint = active
+          ? t('worktrees.viewing')
+          : isSessionRow ? t('worktrees.back') : t('worktrees.open')
         return h(
           'button',
           {
@@ -1301,9 +1288,7 @@ window.__ModuleLoader__.load({
             'aria-current': active ? 'true' : undefined,
             'data-prunable': entry.prunable === true ? 'true' : undefined,
             disabled: entry.prunable === true,
-            title: active
-              ? t('worktrees.viewing') + '\n' + folder + '\n' + branch + '\n' + entry.path
-              : t('worktrees.open') + '\n' + folder + '\n' + branch + '\n' + entry.path,
+            title: hint + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
           h(Glyph, { name: 'worktree', size: 13 }),
@@ -1319,25 +1304,6 @@ window.__ModuleLoader__.load({
           { className: 'dsc-worktrees', 'aria-label': t('worktrees.label') },
           visibleWorktrees.map((entry) => renderWorktreeRow(entry)),
         )
-
-      const syncRow = status?.isRepo === true
-        ? h(
-          'div',
-          { className: 'dsc-repoRow' },
-          h('button', {
-            type: 'button',
-            className: 'dsc-branchDisplay',
-            title: worktreeView === null ? workspaceHint : workspaceHint + '\n' + t('worktrees.back'),
-            'data-clickable': worktreeView === null ? undefined : 'true',
-            onClick: () => {
-              // The header names the working tree on screen; while viewing a
-              // linked one it doubles as the "back to the session worktree" hit.
-              if (worktreeView !== null) setWorktreeView(null)
-            },
-          },
-          h('span', { className: 'dsc-wsName' }, workspaceLabel)),
-        )
-        : null
 
       // ── body ──────────────────────────────────────────────────────────────
       let body
@@ -1546,9 +1512,9 @@ window.__ModuleLoader__.load({
         'div',
         { className: panelClass, 'data-dsc-panel': PANEL_ID },
         styleTag,
-        titleRow === null && syncRow === null && worktreeRows === null
+        titleRow === null && worktreeRows === null
           ? null
-          : h('div', { className: 'dsc-header' }, titleRow, syncRow, worktreeRows),
+          : h('div', { className: 'dsc-header' }, titleRow, worktreeRows),
         h('div', { className: 'dsc-main' }, body),
         footer,
       )
@@ -1584,12 +1550,6 @@ window.__ModuleLoader__.load({
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
 .dsc-wtName{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-wtBranch{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
-.dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
-.dsc-branchDisplay{display:inline-flex;align-items:baseline;gap:6px;max-width:240px;padding:3px 6px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0;text-align:left;cursor:default}
-.dsc-branchDisplay[data-clickable="true"]{cursor:pointer}
-.dsc-branchDisplay[data-clickable="true"]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-.dsc-branchDisplay:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-.dsc-wsName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.02em}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-btn.primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff;font-weight:500}
