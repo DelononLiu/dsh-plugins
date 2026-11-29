@@ -87,6 +87,9 @@ window.__ModuleLoader__.load({
       'confirm.discardAll': '放弃所有更改？未跟踪的文件会被删除，此操作不可撤销。',
       'notice.none': '完成',
       'untracked': '未跟踪',
+      'vcs.svn': 'SVN',
+      'empty.svn.title': 'SVN 工作副本',
+      'empty.svn.body': '这是 SVN 工作副本；源代码管理面板目前只支持 Git，暂不在此管理 SVN。',
       'loading': '加载中…',
     }
 
@@ -142,6 +145,9 @@ window.__ModuleLoader__.load({
       'confirm.discardAll': 'Discard all changes? Untracked files are deleted. This cannot be undone.',
       'notice.none': 'Done',
       'untracked': 'Untracked',
+      'vcs.svn': 'SVN',
+      'empty.svn.title': 'SVN working copy',
+      'empty.svn.body': 'This is an SVN working copy. The Source Control panel manages Git only and does not operate on SVN here.',
       'loading': 'Loading…',
     }
 
@@ -325,10 +331,14 @@ window.__ModuleLoader__.load({
         ? useSessions((state) => selectSessionCwd(state, sessionId))
         : ''
       const [branch, setBranch] = useState('')
+      const [repo, setRepo] = useState(false)
+      const [vcs, setVcs] = useState('')
 
       useEffect(() => {
         if (cwd === '') {
           setBranch('')
+          setRepo(false)
+          setVcs('')
           return undefined
         }
         let disposed = false
@@ -336,9 +346,10 @@ window.__ModuleLoader__.load({
           const data = await fetchBranch(cwd)
           if (disposed) return
           const status = data.ok === true ? data.status : null
-          setBranch(status !== null && status !== undefined && status.isRepo === true && typeof status.branch === 'string'
-            ? status.branch
-            : '')
+          const isRepo = status !== null && status !== undefined && status.isRepo === true
+          setRepo(isRepo)
+          setVcs(isRepo ? String(status.vcs ?? 'git') : '')
+          setBranch(isRepo && typeof status.branch === 'string' ? status.branch : '')
         }
         load()
         const timer = setInterval(() => {
@@ -354,7 +365,11 @@ window.__ModuleLoader__.load({
         }
       }, [cwd])
 
-      if (cwd === '') return null
+      // A workspace that is neither a Git nor an SVN working copy has nothing
+      // for this panel: no button at all.
+      if (cwd === '' || !repo) return null
+
+      const label = branch !== '' ? branch : (vcs === 'svn' ? t('vcs.svn') : '')
 
       const open = () => {
         try {
@@ -380,7 +395,7 @@ window.__ModuleLoader__.load({
             onClick: open,
           },
           h(Glyph, { name: 'branch', size: 14 }),
-          branch === '' ? null : h('span', { className: 'dsc-inputBtnLabel' }, branch),
+          label === '' ? null : h('span', { className: 'dsc-inputBtnLabel' }, label),
         ),
       )
     }
@@ -959,6 +974,14 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dsc-emptyIcon' }, h(Glyph, { name: 'alert', size: 30 })),
           h('div', { className: 'dsc-emptyTitle' }, t('empty.gitMissing.title')),
           h('div', { className: 'dsc-emptyText' }, t('empty.gitMissing.body')),
+        )
+      } else if (status.isRepo !== true && status.vcs === 'svn') {
+        body = h(
+          'div',
+          { className: 'dsc-emptyState' },
+          h('span', { className: 'dsc-emptyIcon' }, h(Glyph, { name: 'branch', size: 30 })),
+          h('div', { className: 'dsc-emptyTitle' }, t('empty.svn.title')),
+          h('div', { className: 'dsc-emptyText' }, t('empty.svn.body')),
         )
       } else if (status.isRepo !== true) {
         body = h(

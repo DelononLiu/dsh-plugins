@@ -191,6 +191,31 @@ export function isDirectory(path) {
  * @param {string} path
  * @returns {boolean}
  */
+/**
+ * Detect a non-Git working copy the panel should acknowledge (currently SVN).
+ *
+ * SVN 1.7+ keeps a `.svn` directory in every working-copy directory, so the
+ * session cwd is enough. Remote-dev mounts are checked over the device
+ * connection.
+ *
+ * @param {string} cwd
+ * @param {number} timeoutMs
+ * @returns {Promise<'svn'|null>}
+ */
+export async function detectVcs(cwd, timeoutMs) {
+  const mount = remoteDevMountOf(cwd)
+  if (mount !== undefined && mount.device !== undefined) {
+    const result = await runRemoteCommand(mount.device, 'test', ['-d', joinRemote(mount.remotePath, '.svn')], { timeoutMs })
+    return result.code === 0 && result.failed !== true ? 'svn' : null
+  }
+  try {
+    if (statSync(joinPath(cwd, '.svn')).isDirectory()) return 'svn'
+  } catch {
+    // not an SVN working copy
+  }
+  return null
+}
+
 export function isWorkspacePath(path) {
   return isDirectory(path) || remoteDevMountOf(path) !== undefined
 }
@@ -224,7 +249,8 @@ export async function readStatus(cwd, timeoutMs) {
   const inside = await runGit(cwd, ['rev-parse', '--show-toplevel'], { timeoutMs })
   if (inside.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(inside.stderr) }
   if (inside.code !== 0) {
-    return { ok: true, status: { isRepo: false, git: true, cwd } }
+    const vcs = await detectVcs(cwd, timeoutMs)
+    return { ok: true, status: { isRepo: false, git: true, cwd, vcs } }
   }
   const insideRoot = inside.stdout.trim()
   const mount = remoteDevMountOf(cwd)
@@ -248,6 +274,7 @@ export async function readStatus(cwd, timeoutMs) {
     status: {
       git: true,
       isRepo: true,
+      vcs: 'git',
       cwd,
       root,
       branch: branch.code === 0 ? branch.stdout.trim() : null,
@@ -277,7 +304,10 @@ export async function readStatus(cwd, timeoutMs) {
 export async function readBranch(cwd, timeoutMs) {
   const inside = await runGit(cwd, ['rev-parse', '--show-toplevel'], { timeoutMs })
   if (inside.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(inside.stderr) }
-  if (inside.code !== 0) return { ok: true, status: { git: true, isRepo: false, cwd, branch: null } }
+  if (inside.code !== 0) {
+    const vcs = await detectVcs(cwd, timeoutMs)
+    return { ok: true, status: { git: true, isRepo: false, cwd, branch: null, vcs } }
+  }
   const root = inside.stdout.trim()
   const branch = await runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { timeoutMs })
   return {
@@ -285,6 +315,7 @@ export async function readBranch(cwd, timeoutMs) {
     status: {
       git: true,
       isRepo: true,
+      vcs: 'git',
       cwd,
       root,
       branch: branch.code === 0 ? branch.stdout.trim() : null,

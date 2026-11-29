@@ -16,8 +16,9 @@ tab opened from a branch button in the composer's input row, and as a left-sideb
     entry;
   - a `conversation.input.left` branch button in the input row, right of the permission control. It shows the
     current branch (cheap `/branch` read, polled slowly) and opens the right
-    Sidebar tab on click. A workspace that is not a Git repository (or a remote
-    mount whose branch is not resolvable yet) renders the icon alone.
+    Sidebar tab on click. The button is hidden entirely when the workspace is
+    neither a Git repository nor an SVN working copy; an SVN working copy shows
+    `SVN` (the panel itself manages Git only).
 
 ## Remote workspaces
 
