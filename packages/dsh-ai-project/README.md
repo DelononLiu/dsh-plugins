@@ -1,0 +1,116 @@
+# dsh-ai-project
+
+A human workflow command face for AI-native projects: define a Task as a file,
+dispatch it, then judge it. State lives **only** in the Task file's `turn`
+field; `/task` never calls a model, never runs a command, and its output is
+rendered by the composer instead of entering the model history.
+
+The command is `/task`:
+
+| Command | Behavior |
+| --- | --- |
+| `/task` | counts + up to three actionable Tasks |
+| `/task next` | the one Task the human should look at now |
+| `/task init [name]` | create `AGENTS.md`, `tasks/`, `src/`, `tests/` (never overwrites) |
+| `/task new <title>` | create a Task shell with `turn: human` |
+| `/task show <id>` | contract summary, status, execution-record count |
+| `/task claim <id>` | `human → agent`, only with a non-empty acceptance contract |
+| `/task accept <id>` | `human → closed` |
+| `/task reject <id> <reason>` | append a dated review section, `human → agent` |
+
+IDs accept the full id, a prefix, any dash-segment prefix, or a pasted
+`tasks/<id>.md` path. Ambiguity is always an error listing candidates.
+
+## Install
+
+Desktop only (the desktop profile is managed by the Electron app):
+
+1. **Plugins → Add plugin → 选择本地目录**, selecting this package directory.
+2. Open a **local** workspace session and type `/` — `task` appears with its
+   description. Linked installs reflect source edits after rebuilding/reloading
+   the app as needed.
+
+`engines.dsh` targets `>=0.2.2-rc.5`. There is no Client half: v0 does not
+register any UI, page, or sidebar entry.
+
+## Scope and known limits (v0)
+
+- **Local workspaces only.** In a `dsh-remote-dev` mount (or a legacy
+  `.dsh-ssh` mirror) the host writes into the empty local mirror, not the
+  remote project. `/task` detects this and returns an error instead of creating
+  invisible files. Set the plugin's `root` to a host-reachable path (e.g. a
+  WSL `\\wsl.localhost\<distro>\…` path) only if that path is the real project.
+- **No execution.** v0 never runs `verify` or any other command; gates,
+  oracles, ledgers, and a board/UI are v1+.
+- **Output is Chinese.** The command surface is fixed Chinese text in v0;
+  `locale/{en,zh}.json` only localizes the plugin-manager card.
+- **No second state.** `turn` is authoritative. The draft / ready / judging
+  labels are derived read-only from the acceptance contract and execution log.
+  An Agent must append an execution record when handing a Task back, otherwise
+  the plugin cannot distinguish it from a never-dispatched Task.
+- **Best-effort stale-write guard.** A Task is re-`stat`ed before replacement;
+  a changed mtime aborts the write. There is no lock file.
+
+## Data contract
+
+```
+repo-root/
+├── AGENTS.md        # boundaries written by /task init
+├── tasks/<id>.md    # one Task per file; flat
+├── src/             # the Agent's evidence
+└── tests/           # the Agent's self-tests
+```
+
+```markdown
+---
+id: task-20261129-add-login
+title: 增加账号密码登录接口
+turn: human            # human | agent | closed — the only authoritative state
+priority: P2           # optional, only affects ordering
+created_at: 2026-11-29
+related: [req-045]     # optional, free-form
+---
+
+## 目标
+...
+
+## 验收契约
+1. POST /api/login 接受 username / password（判定：api-test: login_ok）
+
+## 约束
+- ...
+
+## 产出物
+- src/handler/login.go
+
+## 执行记录
+<!-- Agent appends here; then flips turn back to human -->
+```
+
+`/task init` creates exactly those four entries and never overwrites an
+existing `AGENTS.md`; it does not scaffold `oracles/`, `ledger/`, or `docs/`.
+
+## Configuration
+
+The bundle row (`cordis.patch.yml`) exposes:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `root` | `''` | Empty = the session workspace (`agent.session.header.cwd`). Absolute path pins every session to one project. Relative paths resolve against the session workspace. |
+| `tasksDir` | `tasks` | Task directory relative to the project root; must stay inside it. |
+| `nextLimit` | `3` | Candidates rendered by `/task` (clamped to 1–10). |
+
+The plugin does not fall back to `process.cwd()`: when neither a session
+workspace nor `root` exists, `/task` returns an error instead of writing into
+the desktop app's install directory.
+
+## Development
+
+```sh
+node --test packages/dsh-ai-project/test/*.test.mjs
+```
+
+Tests are pure `node:test` and use temporary project directories; the command
+handler is exercised through a fake Cordis context. The design review that
+amended the original spec lives in
+[`docs/research/2026-11-29-dsh-ai-project-design-review.md`](../../docs/research/2026-11-29-dsh-ai-project-design-review.md).

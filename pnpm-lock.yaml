@@ -18,6 +18,8 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  packages/dsh-ai-project: {}
+
   packages/dsh-focus-session:
     dependencies:
       '@deepseek-ai/schemastery':

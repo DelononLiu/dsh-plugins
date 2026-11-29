@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AI project task queue",
+    "description": "/task command face: define the acceptance contract in a file, dispatch it, then judge it. State is only tasks/*.md's turn field; no model is involved.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AI 项目任务队列",
+    "description": "/task 命令面：先用文件定义验收契约，再派发、判定；状态只看 tasks/*.md 的 turn，全程不经过模型。",
+    "detail": "docs/DETAIL.md"
+  }
+}
