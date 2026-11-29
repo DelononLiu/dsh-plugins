@@ -61,7 +61,7 @@ function relativeDisplay(root, target) {
 /** Resolve one path against the project root and verify containment. */
 async function containedTarget(fs, root, path) {
   const target = await fs.resolve(path, { cwd: root.displayPath })
-  if (!fs.contains(root, target)) {
+  if (target.targetKey === root.targetKey || !fs.contains(root, target)) {
     throw new ProjectError('escape', `路径逃逸项目根：${target.displayPath}`)
   }
   return target

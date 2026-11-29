@@ -118,7 +118,10 @@ async function findTask(root, config, arg, project, fmt) {
   if (matches.length === 1) return { task: matches[0], tasksDir: scan.tasksDir }
 
   const recent = [...scan.tasks]
-    .sort((left, right) => (left.id < right.id ? 1 : left.id > right.id ? -1 : 0))
+    .sort((left, right) => {
+      if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1
+      return left.id < right.id ? 1 : left.id > right.id ? -1 : 0
+    })
     .slice(0, 3)
     .map(task => task.id)
   throw new ProjectError(

@@ -290,6 +290,10 @@ test('path escapes through tasksDir are refused', async t => {
   const absolute = await run(dir, '', { config: { tasksDir: '/tmp' } })
   assert.equal(absolute.kind, 'error')
   assert.match(absolute.text, /逃逸项目根/u)
+
+  const rootItself = await run(dir, '', { config: { tasksDir: '.' } })
+  assert.equal(rootItself.kind, 'error')
+  assert.match(rootItself.text, /逃逸项目根/u)
 })
 
 test('symlinked Task files that escape the root are skipped', async t => {

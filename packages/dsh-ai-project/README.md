@@ -40,6 +40,8 @@ register any UI, page, or sidebar entry.
   provider; a `dsh-remote-dev` mount is routed to the device by remote-dev's
   composite fs bridge. The plugin contains no path/marker detection; if the
   composed `ctx.fs` cannot reach the project, it reports the filesystem error.
+  Remote mounts therefore require `dsh-remote-dev` **0.5.0+**; an older/absent
+  bridge leaves the mount as a local mirror.
 - **No execution.** v0 never runs `verify` or any other command; gates,
   oracles, ledgers, and a board/UI are v1+.
 - **Output is Chinese.** The command surface is fixed Chinese text in v0;

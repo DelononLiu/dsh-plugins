@@ -78,6 +78,9 @@
 - SSH 需要系统 `ssh` 与可用的 `~/.ssh/config`/密钥；不处理密码交互（BatchMode），没有 askpass/密码输入；主机密钥是新指纹时按 `accept-new` 自动接受（不交互确认）。
 - `rd_*` 工具与远程会话的 `bash` 当前**不做后台任务**（没有 `runInBackground`），长命令请用 `timeoutMs` 并在远端自行 `nohup`；也没有危险命令护栏/沙箱，权限即远端账户权限。
 - 挂载目录不会随远端删除而清理；本地镜像残留可由用户手动删除。
+- composite fs 的 remote `listDir` 受 `maxListEntries`（默认 500）截断且没有 `truncated` 信号；超过该数量时调用方会看到不完整目录。
+- remote `writeText` 的 `createIfAbsent` 是 stat-then-write（极小竞态窗口）；`replaceIfVersion` 另有 version + 内容 sha256 防线。
+- bridge 抛出的错误带 `FsError` 形状的 `name`/`code`，但不是内核 `FsError` 的实例；依赖 `instanceof FsError` 的消费者不会分类。当前 `dsh-ai-project` 按 code 处理。
 - 官方 Files 面板的**变更监听**仍是本地镜像（空目录），远端外部改动不会自动推送；需要手动刷新面板。面板搜索只做文件名/相对路径子串匹配（不读 .gitignore、不搜索内容）。文件文本预览按 1-based 行页返回，但当前实现每次读取整个文件（受 `maxFileBytes` 限制）后再切页。
 - 修改 `mountRootName` 配置会改变挂载路径；已建工作区需重新挂载。
 - 每个（会话×设备）一个常驻 shell；进程退出后下一次调用自动重开（此前 `cd`/export 丢失并在结果里提示）。

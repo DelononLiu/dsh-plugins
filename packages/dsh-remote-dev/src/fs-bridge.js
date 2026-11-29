@@ -200,6 +200,25 @@ function throwIfAborted(signal) {
   if (signal?.aborted === true) throw fsError('FS_ABORTED', 'remote filesystem operation aborted')
 }
 
+/** Whether `child` is inside the host-visible `root` path. */
+function pathInside(child, root) {
+  if (typeof child !== 'string' || typeof root !== 'string' || root === '') return false
+  const normalizedRoot = root.replace(/[\\/]+$/u, '')
+  if (normalizedRoot === '') return child.startsWith('/')
+  return child === normalizedRoot || child.startsWith(normalizedRoot + '/') || child.startsWith(normalizedRoot + '\\')
+}
+
+/** Enforce the kernel's per-call sandbox policy for a remote mutation. */
+function assertWriteAllowed(target, sandboxPolicy) {
+  if (sandboxPolicy === undefined || sandboxPolicy === null) return
+  if (sandboxPolicy.mode === 'read-only') {
+    throw fsError('FS_SANDBOX_DENIED', 'remote writes are denied in read-only mode: ' + target.displayPath)
+  }
+  if (sandboxPolicy.mode === 'workspace-write' && !pathInside(target.displayPath, sandboxPolicy.workspaceRoot)) {
+    throw fsError('FS_SANDBOX_DENIED', 'remote write is outside the workspace: ' + target.displayPath)
+  }
+}
+
 /** The runner adapter `fsops.writeText` expects. */
 function runFor(deps, device) {
   return (script, options) => deps.runner.runDevice(device, script, {
@@ -345,9 +364,10 @@ export function installFsBridge(logger, service, deps) {
       return original.call(this, hostPath)
     }),
 
-    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, content, expected, signal) {
+    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, content, expected, signal, sandboxPolicy) {
       const remote = remoteOf(target)
-      if (remote === undefined) return original.call(this, target, content, expected, signal)
+      if (remote === undefined) return original.call(this, target, content, expected, signal, sandboxPolicy)
+      assertWriteAllowed(target, sandboxPolicy)
       throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const current = await statRemote(deps, device, remote.remotePath)
@@ -366,9 +386,11 @@ export function installFsBridge(logger, service, deps) {
       if (current !== undefined) {
         try {
           before = (await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)).text
-        } catch {
-          // A binary/oversized prior file is not a contextual diff basis; the
-          // write itself is still allowed and remains atomic.
+        } catch (error) {
+          // A binary/oversized prior file is not a contextual diff basis; any
+          // other failure (abort, device gone, permission) must abort the write.
+          const code = typeof error?.code === 'string' ? error.code : ''
+          if (code !== 'FS_NOT_TEXT' && code !== 'FS_TOO_LARGE') throw error
         }
       }
       const text = String(content)
@@ -388,7 +410,12 @@ export function installFsBridge(logger, service, deps) {
         throw fsError('FS_STALE_VERSION', 'cannot write "' + remote.remotePath + '": content changed')
       }
       throwIfAborted(signal)
-      const after = await statRemote(deps, device, remote.remotePath)
+      let after
+      try {
+        after = await statRemote(deps, device, remote.remotePath)
+      } catch (error) {
+        throw fsError('FS_IO_ERROR', 'write completed but its version could not be read: ' + String(error?.message ?? error))
+      }
       if (after === undefined) throw fsError('FS_IO_ERROR', 'write completed but "' + remote.remotePath + '" is absent')
       return {
         operation: current === undefined ? 'create' : 'update',
@@ -398,9 +425,10 @@ export function installFsBridge(logger, service, deps) {
       }
     }),
 
-    patchPrototypeMethod(service, 'editText', original => async function editText(target, edit, expected, signal) {
+    patchPrototypeMethod(service, 'editText', original => async function editText(target, edit, expected, signal, sandboxPolicy) {
       const remote = remoteOf(target)
-      if (remote === undefined) return original.call(this, target, edit, expected, signal)
+      if (remote === undefined) return original.call(this, target, edit, expected, signal, sandboxPolicy)
+      assertWriteAllowed(target, sandboxPolicy)
       throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const current = await statRemote(deps, device, remote.remotePath)
