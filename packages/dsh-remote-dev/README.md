@@ -67,7 +67,8 @@ and `glob` tools on the device named by its **mount cwd**:
 
 1. Open a remote folder as a workspace, either
    - in the **Add workspace** dialog: the home listing lists each configured
-     device by name (no wrapper row); open one and walk the remote folders; or
+     device by name (no wrapper row); a device row opens the remote **HOME**
+     directory, then you walk the remote folders; or
    - in the right-Sidebar remote file browser: navigate and click
      **Open as workspace**.
    Either path mirrors the remote level under

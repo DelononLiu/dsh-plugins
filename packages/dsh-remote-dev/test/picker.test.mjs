@@ -56,12 +56,13 @@ function setup(t) {
     get: async (id) => DEVICES.find((device) => device.id === id),
   }
   const calls = []
-  const tree = { '/': ['app', 'docs'], '/app': ['src'], '/app/src': ['index.js'] }
+  const tree = { '/home/me': ['app', 'docs'], '/home/me/app': ['src'] }
   const runner = {
     async runDevice(device, script) {
       calls.push({ device: device.id, script })
       const match = /printf %s '([A-Za-z0-9+/=]+)' \| base64 -d/u.exec(script)
-      const path = match === null ? '/' : Buffer.from(match[1], 'base64').toString('utf8')
+      if (match === null) return { ok: true, code: 0, stdout: '/home/me\n', stderr: '' }
+      const path = Buffer.from(match[1], 'base64').toString('utf8')
       return { ok: true, code: 0, stdout: listingStdout(path, tree[path] ?? []), stderr: '' }
     },
   }
@@ -80,7 +81,7 @@ test('home listing lists the devices directly, without a wrapper row', async (t)
   const { home, service } = setup(t)
   const listing = await service.capability().list(undefined)
   assert.deepEqual(listing.entries.slice(0, 2).map((entry) => entry.name), ['Alpha', 'Beta'])
-  assert.equal(listing.entries[0].path, join(home, '.dsh-remote-dev', 'rd-one', 'app'))
+  assert.equal(listing.entries[0].path, join(home, '.dsh-remote-dev', 'rd-one', 'home', 'me'))
   assert.equal(listing.entries[2].name, 'documents')
   assert.ok(!listing.entries.some((entry) => entry.name === DEVICES_ENTRY_NAME))
 })
@@ -93,42 +94,44 @@ test('the device tree root lists enabled devices only', async (t) => {
   for (const entry of listing.entries) assert.ok(existsSync(entry.path))
 })
 
-test('a device row opens its default folder and lists it as mirrored dirs', async (t) => {
+test('a device row opens the remote HOME and lists it as mirrored dirs', async (t) => {
   const { home, service, calls } = setup(t)
-  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app')
+  const homeMirror = join(home, '.dsh-remote-dev', 'rd-one', 'home', 'me')
+  const appMirror = join(homeMirror, 'app')
   const treeRoot = join(home, '.dsh-remote-dev')
   const tree = await service.capability().list(undefined)
   const alpha = tree.entries.find((entry) => entry.name === 'Alpha')
-  assert.equal(alpha.path, appMirror)
+  assert.equal(alpha.path, homeMirror)
   // The raw tree root still lists the devices for direct navigation.
   const raw = await service.capability().list(treeRoot)
   assert.deepEqual(raw.entries.map((entry) => entry.name), ['Alpha', 'Beta'])
-  assert.ok(existsSync(appMirror))
   const listing = await service.capability().list(alpha.path)
-  assert.deepEqual(listing.entries.map((entry) => entry.name), ['src'])
-  assert.equal(listing.entries[0].path, join(appMirror, 'src'))
+  assert.ok(existsSync(appMirror))
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['app', 'docs'])
+  assert.equal(listing.entries[0].path, appMirror)
+  assert.deepEqual(listing.crumbs.map((crumb) => crumb.name), ['Alpha'])
   assert.equal(calls[0].device, 'rd-one')
 })
 
-test('a nested level lists that remote folder and carries crumbs', async (t) => {
+test('a nested level lists that remote folder and carries home-relative crumbs', async (t) => {
   const { home, service } = setup(t)
-  const srcMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app', 'src')
-  const listing = await service.capability().list(srcMirror)
-  assert.deepEqual(listing.entries.map((entry) => entry.name), ['index.js'])
-  assert.equal(listing.crumbs.at(-1).name, 'src')
-  assert.equal(listing.crumbs.at(-1).path, srcMirror)
+  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'home', 'me', 'app')
+  const listing = await service.capability().list(appMirror)
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['src'])
   assert.equal(listing.crumbs[0].name, 'Alpha')
+  assert.equal(listing.crumbs.at(-1).name, 'app')
+  assert.equal(listing.crumbs.at(-1).path, appMirror)
 })
 
 test('createDirectory creates the folder remotely and mirrors it', async (t) => {
   const { home, service, calls } = setup(t)
-  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app')
+  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'home', 'me', 'app')
   const created = await service.capability().createDirectory(appMirror, 'newdir')
   assert.equal(created, join(appMirror, 'newdir'))
   assert.ok(existsSync(created))
   const mkdirCall = calls.at(-1)
   assert.match(mkdirCall.script, /mkdir -p --/u)
-  assert.ok(Buffer.from(/printf %s '([A-Za-z0-9+/=]+)'/u.exec(mkdirCall.script)[1], 'base64').toString('utf8').endsWith('/app/newdir'))
+  assert.ok(Buffer.from(/printf %s '([A-Za-z0-9+/=]+)'/u.exec(mkdirCall.script)[1], 'base64').toString('utf8').endsWith('/home/me/app/newdir'))
 })
 
 test('a disabled device is rejected with a settings hint', async (t) => {

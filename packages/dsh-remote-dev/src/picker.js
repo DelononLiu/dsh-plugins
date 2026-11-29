@@ -8,9 +8,9 @@
  * Picking it registers the mount path as a normal workspace, and the new
  * session auto-selects the Remote mode from its cwd.
  *
- * The dialog's home listing gains one row (``远程设备（Remote devices）``) that
- * opens the mount tree; below that root the tree lists devices, and every
- * device level is served from the device itself.
+ * The dialog's home listing lists the configured devices directly; each device
+ * row opens the remote HOME directory (not the device's default folder), and
+ * every level below it is served from the device itself.
  *
  * @module dsh-remote-dev/picker
  */
@@ -72,45 +72,80 @@ export function buildMkdirScript(path) {
     + 'mkdir -p -- "$dir"'
 }
 
+/** Remote HOME per device, keyed by the connection fields. */
+const deviceHomeCache = new Map()
+
+/**
+ * The remote HOME of one device, cached for the process (falls back to `/`).
+ *
+ * @param {object} device
+ * @param {object} runner
+ * @param {object} config
+ * @returns {Promise<string>}
+ */
+export async function deviceHome(device, runner, config) {
+  const key = [device.id, device.protocol, device.ssh?.host ?? '', device.wsl?.distro ?? '', device.wsl?.user ?? ''].join('|')
+  const cached = deviceHomeCache.get(key)
+  if (cached !== undefined) return cached
+  let home = '/'
+  try {
+    const result = await runner.runDevice(device, 'printenv HOME', { timeoutMs: config.listTimeoutMs })
+    const text = String(result?.stdout ?? '').trim()
+    if (result?.ok === true && result?.code === 0 && text.startsWith('/') && !/[\r\n]/u.test(text)) {
+      home = text.replace(/\/+$/u, '') || '/'
+    }
+  } catch {
+    // keep the root fallback
+  }
+  deviceHomeCache.set(key, home)
+  return home
+}
+
 /**
  * Breadcrumb chain of one device level; every crumb is a real mount path.
+ *
+ * Names are shown relative to the device HOME, so opening a device starts at
+ * `[device]` instead of `[device, home, user]`.
  *
  * @param {object} device
  * @param {string} remotePath
  * @param {{home?: string, rootName?: string}} options
+ * @param {string} [home] remote HOME of the device.
  * @returns {{name: string, path: string, hidden: boolean}[]}
  */
-export function crumbsForDevice(device, remotePath, options) {
+export function crumbsForDevice(device, remotePath, options, home = '/') {
   const root = deviceMountRoot(device.id, options)
-  // The device is the first crumb: a synthetic "Remote" wrapper would show up in
-  // the dialog's left column for every level, which reads as a fake root.
   const crumbs = [{ name: device.name, path: root, hidden: false }]
-  let current = root
+  const normal = home !== '/' && remotePath !== '/' && (remotePath === home || remotePath.startsWith(home + '/'))
+    ? remotePath.slice(home.length).replace(/^\/+/, '')
+    : null
   const segments = remotePath === '/' ? [] : remotePath.slice(1).split('/')
-  for (const segment of segments) {
-    current = join(current, encodeSegment(segment))
-    crumbs.push({ name: segment, path: current, hidden: false })
+  const shown = normal === null ? segments : (normal === '' ? [] : normal.split('/'))
+  const skip = segments.length - shown.length
+  let current = root
+  let index = 0
+  for (let position = 0; position < segments.length; position += 1) {
+    current = join(current, encodeSegment(segments[position]))
+    if (position >= skip) crumbs.push({ name: shown[index], path: current, hidden: false })
+    if (position >= skip) index += 1
   }
   return crumbs
 }
 
 /**
- * List the devices on the mount tree root.
+ * The device rows: each opens the device's remote HOME directory.
  *
  * @param {object} store device store.
- * @param {{home?: string, rootName?: string}} options
+ * @param {{options: object, runner: object, config: object}} deps
  * @returns {Promise<object[]>} directory rows.
  */
-export async function deviceRows(store, options) {
+export async function deviceRows(store, { options, runner, config }) {
   const devices = await store.list()
   const rows = []
   for (const device of devices) {
     if (device.enabled !== true) continue
-    // Open at the device's default folder when it has one: dumping the remote
-    // root (bin/dev/etc) into the dialog is noise, and the default folder is
-    // the one the operator configured for this device.
-    const start = typeof device.defaultPath === 'string' && device.defaultPath !== '' ? device.defaultPath : '/'
-    rows.push({ name: device.name, path: ensureMountDir(device.id, start, options), hidden: false })
+    const home = await deviceHome(device, runner, config)
+    rows.push({ name: device.name, path: ensureMountDir(device.id, home, options), hidden: false })
   }
   return rows
 }
@@ -163,10 +198,11 @@ export async function remoteListing(device, remotePath, { runner, config, option
     const local = ensureMountDir(device.id, entry.path, options)
     entries.push({ name: entry.name, path: local, hidden: entry.name.startsWith('.') })
   }
+  const home = await deviceHome(device, runner, config)
   return {
     path: ensureMountDir(device.id, remotePath, options),
     home: '',
-    crumbs: crumbsForDevice(device, remotePath, options),
+    crumbs: crumbsForDevice(device, remotePath, options, home),
     entries,
     truncated: parsed.truncated === true,
   }
@@ -195,18 +231,18 @@ export function patchDirectoryPicker(service, { store, runner, config, logger })
         if (typeof path === 'string' && underTree(treeRoot, normalizeLocal(path))) {
           const local = normalizeLocal(path)
           if (local.toLowerCase() === treeRoot.toLowerCase()) {
-            return treeListing(await deviceRows(store, options), options)
+            return treeListing(await deviceRows(store, deps), options)
           }
           const deviceId = deviceIdOfMount(path, options)
           const device = deviceId === undefined ? undefined : await store.get(deviceId)
-          if (device === undefined) return treeListing(await deviceRows(store, options), options)
+          if (device === undefined) return treeListing(await deviceRows(store, deps), options)
           if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
           const remotePath = mountToRemote(device.id, path, options) ?? '/'
           return remoteListing(device, remotePath, deps)
         }
         const listing = await capability.list(path, signal)
         if ((path === undefined || path === '') && Array.isArray(listing?.entries)) {
-          const rows = await deviceRows(store, options)
+          const rows = await deviceRows(store, deps)
           if (rows.length === 0) return listing
           const names = new Set(rows.map((row) => row.name))
           if (listing.entries.some((entry) => names.has(entry?.name))) return listing
