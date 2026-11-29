@@ -261,6 +261,7 @@ export function installFsBridge(logger, service, deps) {
     patchPrototypeMethod(service, 'stat', original => async function stat(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const result = await runScript(deps, device, buildStatScript(remote.remotePath), deps.config.fileTimeoutMs)
       if (result.ok !== true) {
@@ -275,6 +276,7 @@ export function installFsBridge(logger, service, deps) {
     patchPrototypeMethod(service, 'lstat', original => async function lstat(path, opts, signal) {
       const remote = remoteForPath(path, opts?.cwd, options)
       if (remote === undefined) return original.call(this, path, opts, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const result = await runScript(deps, device, buildLstatScript(remote.remotePath), deps.config.fileTimeoutMs)
       if (result.ok !== true) {
@@ -293,30 +295,38 @@ export function installFsBridge(logger, service, deps) {
     patchPrototypeMethod(service, 'readText', original => async function readText(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const read = await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)
+      throwIfAborted(signal)
       return read.text
     }),
 
     patchPrototypeMethod(service, 'readBytes', original => async function readBytes(target, signal, maxBytes) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal, maxBytes)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const cap = Math.max(1, Math.trunc(Number(maxBytes) || deps.config.maxFileBytes))
-      return readRemoteBytes(deps, device, remote.remotePath, cap)
+      const bytes = await readRemoteBytes(deps, device, remote.remotePath, cap)
+      throwIfAborted(signal)
+      return bytes
     }),
 
     patchPrototypeMethod(service, 'streamText', original => async function streamText(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const read = await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)
+      throwIfAborted(signal)
       return (async function* stream() { yield read.text })()
     }),
 
     patchPrototypeMethod(service, 'listDir', original => async function listDir(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const result = await runScript(deps, device, buildListScript(remote.remotePath, deps.config.maxListEntries), deps.config.listTimeoutMs)
       if (result.ok !== true) {
