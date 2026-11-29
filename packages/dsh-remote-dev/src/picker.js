@@ -237,3 +237,42 @@ export function patchDirectoryPicker(service, { store, runner, config, logger })
     }
   })
 }
+
+/** Package providing the in-app browse backend (Host half). */
+export const BROWSE_BACKEND = '@deepseek-ai/dsh-host-directory-picker-browse'
+
+/** Package providing the in-app browser dialog (Client half). */
+export const BROWSE_SURFACE = '@deepseek-ai/dsh-client-ui-directory-picker-browse'
+
+/**
+ * Mount the in-app browse directory picker (backend + dialog) as loader
+ * entries. A local Windows desktop otherwise resolves the adaptive chooser to
+ * the OS dialog, which cannot show a remote tree.
+ *
+ * @param {object} loader the Loader service (`ctx.loader`).
+ * @param {object|undefined} logger context logger.
+ * @returns {Promise<() => Promise<void>>} unmount.
+ */
+export async function mountBrowsePicker(loader, logger) {
+  if (loader === undefined || typeof loader.create !== 'function') {
+    throw new Error('loader service is unavailable')
+  }
+  const ids = []
+  const unmount = async () => {
+    for (const id of [...ids].reverse()) {
+      if (loader.store?.[id] === undefined) continue
+      try {
+        await loader.remove(id)
+      } catch (error) {
+        logger?.warn?.('dsh-remote-dev: picker entry not removed: ' + String(error?.message ?? error))
+      }
+    }
+  }
+  try {
+    for (const name of [BROWSE_BACKEND, BROWSE_SURFACE]) ids.push(await loader.create({ name }))
+  } catch (cause) {
+    await unmount()
+    throw cause
+  }
+  return unmount
+}

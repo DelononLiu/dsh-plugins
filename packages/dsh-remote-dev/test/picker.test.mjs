@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEVICES_ENTRY_NAME, patchDirectoryPicker } from '../src/picker.js'
+import { DEVICES_ENTRY_NAME, mountBrowsePicker, patchDirectoryPicker } from '../src/picker.js'
 
 const b64 = (value) => Buffer.from(String(value), 'utf8').toString('base64')
 
@@ -137,4 +137,48 @@ test('restoring leaves the original capability in place', async (t) => {
   assert.equal(listing.entries[0].name, 'documents')
   assert.equal(listing.entries.length, 1)
   assert.ok(!listing.entries.some((entry) => entry.name === DEVICES_ENTRY_NAME))
+})
+
+test('mountBrowsePicker composes the in-app backend and dialog entries', async () => {
+  const created = []
+  const removed = []
+  const store = {}
+  const loader = {
+    store,
+    async create({ name }) {
+      created.push(name)
+      const id = 'entry:' + name
+      store[id] = true
+      return id
+    },
+    async remove(id) {
+      removed.push(id)
+    },
+  }
+  const unmount = await mountBrowsePicker(loader)
+  assert.deepEqual(created, [
+    '@deepseek-ai/dsh-host-directory-picker-browse',
+    '@deepseek-ai/dsh-client-ui-directory-picker-browse',
+  ])
+  await unmount()
+  assert.deepEqual(removed, ['entry:@deepseek-ai/dsh-client-ui-directory-picker-browse', 'entry:@deepseek-ai/dsh-host-directory-picker-browse'])
+})
+
+test('mountBrowsePicker cleans up when the dialog entry fails', async () => {
+  const removed = []
+  const store = {}
+  const loader = {
+    store,
+    async create({ name }) {
+      if (name.includes('client-ui')) throw new Error('missing dialog')
+      const id = 'entry:' + name
+      store[id] = true
+      return id
+    },
+    async remove(id) {
+      removed.push(id)
+    },
+  }
+  await assert.rejects(mountBrowsePicker(loader), /missing dialog/u)
+  assert.deepEqual(removed, ['entry:@deepseek-ai/dsh-host-directory-picker-browse'])
 })

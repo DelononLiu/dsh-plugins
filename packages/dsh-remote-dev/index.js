@@ -18,7 +18,7 @@ import { createDeviceStore, resolveDeviceFile } from './src/devices.js'
 import { createRunner } from './src/exec.js'
 import { createShellPool } from './src/shell.js'
 import { createRoute } from './src/routes.js'
-import { patchDirectoryPicker } from './src/picker.js'
+import { mountBrowsePicker, patchDirectoryPicker } from './src/picker.js'
 import { buildTools } from './src/tools.js'
 import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
 import { normalizeRemote } from './src/mount.js'
@@ -113,17 +113,49 @@ export function apply(ctx, rawConfig) {
       'dsh-remote-dev: remote sidebar terminals',
     )
   })
-  // The Add-workspace dialog gains the remote device tree: every listed level is
-  // mirrored into the mount tree, so picking one registers a real workspace and
-  // the new session's cwd selects the Remote mode.
-  ctx.inject(['directoryPicker'], (scope) => {
-    scope.effect(
-      () => patchDirectoryPicker(scope.directoryPicker, { store, runner, config, logger: scope.logger }),
-      'dsh-remote-dev: directory picker devices',
-    )
+  // The Add-workspace dialog must be the in-app browser: a Windows desktop
+  // otherwise resolves the adaptive chooser to the OS dialog, which cannot show
+  // remote trees. Compose the browse interaction when no picker is mounted, then
+  // decorate its capability with the device tree, so every listed level is a
+  // real mirror directory and picking one registers a normal workspace.
+  ctx.inject(['loader'], (scope) => {
+    scope.effect(async () => {
+      const decorate = () => {
+        scope.inject(['directoryPicker'], (withPicker) => {
+          withPicker.effect(
+            () => patchDirectoryPicker(withPicker.directoryPicker, { store, runner, config, logger: withPicker.logger }),
+            'dsh-remote-dev: device rows in the directory picker',
+          )
+        })
+      }
+      if (readService(scope, 'directoryPicker') !== undefined) {
+        scope.logger?.warn?.('dsh-remote-dev: another directory picker is mounted; the remote device rows need the in-app browser')
+        decorate()
+        return undefined
+      }
+      const unmount = await mountBrowsePicker(scope.loader, scope.logger)
+      decorate()
+      return unmount
+    }, 'dsh-remote-dev: remote directory picker')
   })
 
   ctx.logger?.info?.('dsh-remote-dev: mounted devices=' + file)
+}
+
+
+/**
+ * Read an optional service without failing when it is absent.
+ *
+ * @param {object} ctx
+ * @param {string} name
+ * @returns {object|undefined}
+ */
+function readService(ctx, name) {
+  try {
+    return typeof ctx.get === 'function' ? ctx.get(name) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**
