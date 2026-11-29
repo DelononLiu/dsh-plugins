@@ -25,6 +25,14 @@
 - `rd_devices`：列出设备 id/名称/协议/目标/默认目录/启用状态，作为其它工具的 device 参数来源。
 - stdout/stderr 分道返回，末尾附 `[exit code: N]`；帧协议用随机 nonce 防伪造结束标记，命令的语法错误不会把 shell 写死。
 
+### 远程 SSH 会话模式（remote-ssh preset）
+
+- 文件浏览器里点「打开为工作区」→ 宿主在 `~/.dsh-remote-dev/<deviceId>/<远程路径>` 建镜像目录并通过 workspace registry 注册为普通工作区。
+- 在该工作区新建会话（仍为空会话时）会自动切到 **Remote SSH** 模式；也可在模式选择器手动选。一个 preset 服务所有设备——**会话 cwd 里的 deviceId 决定设备**。
+- 会话里的标准 `bash/read/write/edit/grep/glob` 全部执行在远端；相对路径按会话的远端工作区解析，挂载路径会被翻译成远端 POSIX 路径。
+- 本地镜像目录**故意保持为空**：它只为让 DSH 校验 cwd 存在；真正的读写都走远端。
+- preset 与文件浏览/设置共用同一份 `devices.json`；没有挂载 cwd 且未配置 `device` 的会话会明确报错，不会在错误目录执行。
+
 ### 右侧边栏：远程文件
 
 - 设备选择器、刷新、面包屑与上一级。
@@ -47,6 +55,9 @@
 - 文件浏览器不监听远端文件系统变化，刷新靠手动/重新进入目录。
 - WSL 协议只能在 Windows 主机上运行（`wsl.exe`）；Linux/macOS 上该协议会明确报“command not found”，SSH 协议跨平台可用。
 - SSH 需要系统 `ssh` 与可用的 `~/.ssh/config`/密钥；不处理密码交互（BatchMode），没有 askpass/密码输入；主机密钥是新指纹时按 `accept-new` 自动接受（不交互确认）。
-- `rd_*` 工具当前**不做后台任务**（没有 `runInBackground`），长命令请用 `timeoutMs` 并在远端自行 `nohup`；也没有危险命令护栏/沙箱，权限即远端账户权限。
+- `rd_*` 工具与远程会话的 `bash` 当前**不做后台任务**（没有 `runInBackground`），长命令请用 `timeoutMs` 并在远端自行 `nohup`；也没有危险命令护栏/沙箱，权限即远端账户权限。
+- 会话模式只替换工具名，不替换全局 `fs`/`subprocess` seam：DSH 自身的文件树/源代码管理仍看本地镜像目录（空），远端文件请用远程文件浏览器或世界工具。
+- 挂载目录不会随远端删除而清理；本地镜像残留可由用户手动删除。
+- 修改 `mountRootName` 配置会改变挂载路径；已建工作区需重新挂载。
 - 每个（会话×设备）一个常驻 shell；进程退出后下一次调用自动重开（此前 `cd`/export 丢失并在结果里提示）。
 - 设备档案按实例（DSH_HOME）共享，不跟随会话；文件中不存密钥，因此跨机器共享该文件不会带出凭证。

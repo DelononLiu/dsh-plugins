@@ -38,15 +38,15 @@ const MAX_BODY_BYTES = 1024 * 1024
 /**
  * Build the webserver route.
  *
- * @param {{store: object, runner: object, config: object}} deps
+ * @param {{store: object, runner: object, config: object, mountWorkspace?: Function}} deps
  * @returns {{kind: string, path: string, handler: Function}}
  */
-export function createRoute({ store, runner, config }) {
+export function createRoute({ store, runner, config, mountWorkspace }) {
   return {
     kind: 'prefix',
     path: ROUTE_PATH,
     handler(req, res) {
-      handle(req, res, { store, runner, config }).catch((error) => {
+      handle(req, res, { store, runner, config, mountWorkspace }).catch((error) => {
         if (!res.headersSent) writeJson(res, 500, { ok: false, error: messageOf(error) })
       })
     },
@@ -70,7 +70,7 @@ async function handle(req, res, deps) {
     if (req.method !== 'GET') return methodNotAllowed(res)
     const devices = await deps.store.list()
     const capabilities = await deps.runner.availability()
-    writeJson(res, 200, { ok: true, devices, capabilities })
+    writeJson(res, 200, { ok: true, devices, capabilities, mountRootName: deps.config.mountRootName })
     return
   }
 
@@ -121,6 +121,40 @@ async function handle(req, res, deps) {
       return
     }
     writeJson(res, 400, { ok: false, error: "action must be 'save', 'delete' or 'test'" })
+    return
+  }
+
+  if (path === ROUTE_PATH + '/mount') {
+    if (req.method !== 'POST') return methodNotAllowed(res)
+    let body
+    try {
+      body = await readJsonBody(req)
+    } catch (error) {
+      writeJson(res, 400, { ok: false, error: messageOf(error) })
+      return
+    }
+    const device = await requireDevice(deps.store, res, body?.device)
+    if (device === undefined) return
+    if (device.enabled !== true) {
+      writeJson(res, 200, { ok: false, error: 'device is disabled' })
+      return
+    }
+    const requested = body?.path === undefined || body.path === '' ? '' : normalizeRemotePath(body.path)
+    if (requested === null) {
+      writeJson(res, 400, { ok: false, error: 'path must be an absolute POSIX path' })
+      return
+    }
+    if (typeof deps.mountWorkspace !== 'function') {
+      writeJson(res, 200, { ok: false, error: 'the workspace registry is unavailable; mount from a Desktop session' })
+      return
+    }
+    const remotePath = requested === '' ? (device.defaultPath === '' ? '/' : device.defaultPath) : requested
+    try {
+      const mounted = await deps.mountWorkspace(device, remotePath)
+      writeJson(res, 200, { ok: true, deviceId: device.id, remotePath, ...mounted })
+    } catch (error) {
+      writeJson(res, 200, { ok: false, error: messageOf(error) })
+    }
     return
   }
 

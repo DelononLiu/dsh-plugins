@@ -19,6 +19,8 @@ import { createRunner } from './src/exec.js'
 import { createShellPool } from './src/shell.js'
 import { createRoute } from './src/routes.js'
 import { buildTools } from './src/tools.js'
+import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
+import { normalizeRemote } from './src/mount.js'
 
 /** Cordis plugin name (the loader row id is `remote-dev`). */
 export const name = 'dsh-remote-dev'
@@ -51,8 +53,32 @@ export function apply(ctx, rawConfig) {
     if (typeof agent?.id === 'string') pool.disposeAgent(agent.id)
   })
 
+  // Mounting a remote directory is what turns a remote tree into a session
+  // workspace: the mirror directory must exist locally, and the workspace
+  // registry (when present) gives it a normal sidebar entry.
+  const mountWorkspace = async (device, remotePath) => {
+    const mountPath = prepareWorkspaceMount(device, remotePath, mountOptionsOf(config))
+    let workspaceId
+    let registered = false
+    let note
+    try {
+      const registry = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
+      if (registry !== undefined && registry !== null && typeof registry.create === 'function') {
+        const created = await registry.create(mountPath)
+        const workspace = created?.workspace ?? created?.value?.workspace ?? created
+        if (typeof workspace?.workspaceId === 'string') workspaceId = workspace.workspaceId
+        registered = true
+      } else {
+        note = 'the workspace registry is unavailable; add "' + mountPath + '" as a workspace manually'
+      }
+    } catch (error) {
+      note = messageOf(error)
+    }
+    return { mountPath, workspaceId, registered, note, remotePath: normalizeRemote(remotePath) }
+  }
+
   ctx.effect(
-    () => ctx.webServer.register(createRoute({ store, runner, config })),
+    () => ctx.webServer.register(createRoute({ store, runner, config, mountWorkspace })),
     'dsh-remote-dev: device and file routes',
   )
 

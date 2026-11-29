@@ -49,7 +49,7 @@ export const renderEnvelope = (_args, value) => [{ type: 'text', text: String(va
  * @param {number} fallback
  * @returns {number}
  */
-function clampTimeout(requested, fallback) {
+export function clampTimeout(requested, fallback) {
   if (requested === undefined || requested === null) return fallback
   if (!Number.isFinite(Number(requested))) return fallback
   return Math.min(Math.max(Math.trunc(Number(requested)), 1_000), 24 * 60 * 60 * 1000)
@@ -94,7 +94,7 @@ function describeTarget(device) {
  * @param {number} timeoutMs
  * @returns {string}
  */
-function formatRun(result, timeoutMs) {
+export function formatRun(result, timeoutMs) {
   const parts = []
   if (typeof result.stdout === 'string' && result.stdout !== '') parts.push(result.stdout.replace(/\n$/u, ''))
   if (typeof result.stderr === 'string' && result.stderr !== '') parts.push('[stderr]\n' + result.stderr.replace(/\n$/u, ''))

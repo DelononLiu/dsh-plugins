@@ -12,6 +12,7 @@
 /** @typedef {{
  *   dataFile: string, timeoutMs: number, listTimeoutMs: number,
  *   readTimeoutMs: number, probeTimeoutMs: number, fileTimeoutMs: number,
+ *   mountHome: string, mountRootName: string, device: string, defaultWorkdir: string,
  *   maxPreviewBytes: number, maxFileBytes: number, maxListEntries: number,
  * }} RemoteDevConfig
  */
@@ -22,6 +23,14 @@ export const DEFAULT_CONFIG = Object.freeze({
   dataFile: '',
   /** SSH config read for host import; empty means `~/.ssh/config`. */
   sshConfigFile: '',
+  /** Operator home the mount tree lives under; empty means `os.homedir()`. */
+  mountHome: '',
+  /** Mount tree directory name (the session world's first segment after home). */
+  mountRootName: '.dsh-remote-dev',
+  /** Preset world fallback device (id or name); empty resolves it from the session cwd. */
+  device: '',
+  /** `session` maps the session cwd through its mount; any absolute POSIX path overrides it. */
+  defaultWorkdir: 'session',
   /** Deadline for one one-shot command (ms). */
   timeoutMs: 20_000,
   /** Deadline for a directory listing (ms). */
@@ -57,6 +66,16 @@ export function resolveConfig(input) {
   if (/[\r\n]/u.test(config.dataFile)) throw new Error('config.dataFile must not contain line breaks')
   if (typeof config.sshConfigFile !== 'string') throw new Error('config.sshConfigFile must be a string')
   if (/[\r\n]/u.test(config.sshConfigFile)) throw new Error('config.sshConfigFile must not contain line breaks')
+  for (const key of ['mountHome', 'mountRootName', 'device', 'defaultWorkdir']) {
+    if (typeof config[key] !== 'string') throw new Error('config.' + key + ' must be a string')
+    if (/[\r\n]/u.test(config[key])) throw new Error('config.' + key + ' must not contain line breaks')
+  }
+  if (config.mountRootName === '' || /[\\/]/u.test(config.mountRootName)) {
+    throw new Error('config.mountRootName must be one directory name')
+  }
+  if (config.defaultWorkdir !== '' && config.defaultWorkdir !== 'session' && !config.defaultWorkdir.startsWith('/')) {
+    throw new Error("config.defaultWorkdir must be 'session' or an absolute POSIX path")
+  }
   for (const key of ['timeoutMs', 'listTimeoutMs', 'readTimeoutMs', 'probeTimeoutMs', 'fileTimeoutMs']) {
     const value = config[key]
     if (!Number.isSafeInteger(value) || value < 1_000 || value > 10 * 60 * 1000) {

@@ -184,6 +184,60 @@ test('POST save reports validation errors as 400', async () => {
   }
 })
 
+test('POST /mount prepares a workspace through the injected mount service', async () => {
+  const fixture = await makeFixture()
+  try {
+    const mounted = []
+    const route = createRoute({
+      store: fixture.store,
+      runner: fixture.runner,
+      config: fixture.config,
+      mountWorkspace: async (device, remotePath) => {
+        mounted.push({ device, remotePath })
+        return { mountPath: '/mount/rd-box/home/me', workspaceId: 'ws-1', registered: true }
+      },
+    })
+    const result = await call(route, {
+      method: 'POST',
+      url: ROUTE_PATH + '/mount',
+      body: { device: fixture.device.id, path: '/home/me' },
+    })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.ok, true)
+    assert.equal(result.body.mountPath, '/mount/rd-box/home/me')
+    assert.equal(result.body.workspaceId, 'ws-1')
+    assert.equal(result.body.registered, true)
+    assert.equal(result.body.remotePath, '/home/me')
+    assert.equal(mounted.length, 1)
+    assert.equal(mounted[0].device.id, fixture.device.id)
+
+    const relative = await call(route, {
+      method: 'POST',
+      url: ROUTE_PATH + '/mount',
+      body: { device: fixture.device.id, path: 'relative/path' },
+    })
+    assert.equal(relative.status, 400)
+  } finally {
+    await rm(fixture.dir, { recursive: true, force: true })
+  }
+})
+
+test('POST /mount without a registry refuses with a readable error', async () => {
+  const fixture = await makeFixture()
+  try {
+    const result = await call(fixture.route, {
+      method: 'POST',
+      url: ROUTE_PATH + '/mount',
+      body: { device: fixture.device.id, path: '/home/me' },
+    })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.ok, false)
+    assert.match(result.body.error, /workspace registry/)
+  } finally {
+    await rm(fixture.dir, { recursive: true, force: true })
+  }
+})
+
 test('GET /ssh-config lists importable hosts from the configured file', async () => {
   const fixture = await makeFixture()
   try {

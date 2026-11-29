@@ -36,6 +36,9 @@ window.__ModuleLoader__.load({
     const PREVIEW_DELAY_MS = 220
     const PREVIEW_LINES = 60
     const SETTINGS_SECTION_ID = 'remote-dev'
+    const WORLD_PRESET = 'remote-ssh'
+    /** Mount tree name learned from the Host (`/devices`); default matches the patch. */
+    let mountRootName = '.dsh-remote-dev'
 
     // ── dictionaries ────────────────────────────────────────────────────────
     const zh = {
@@ -115,6 +118,10 @@ window.__ModuleLoader__.load({
       'files.root': '根目录',
       'files.home': '主目录',
       'files.deviceMissing': '设备不存在或已删除',
+      'files.mount': '打开为工作区',
+      'files.mounting': '正在挂载…',
+      'files.mountDone': '已添加工作区：{path}',
+      'files.mountFailed': '挂载失败',
       'misc.done': '完成',
       'misc.failed': '操作失败',
     }
@@ -196,6 +203,10 @@ window.__ModuleLoader__.load({
       'files.root': 'Root',
       'files.home': 'Home',
       'files.deviceMissing': 'The device is missing or was deleted',
+      'files.mount': 'Open as workspace',
+      'files.mounting': 'Mounting…',
+      'files.mountDone': 'Workspace added: {path}',
+      'files.mountFailed': 'Mount failed',
       'misc.done': 'Done',
       'misc.failed': 'Operation failed',
     }
@@ -298,6 +309,11 @@ window.__ModuleLoader__.load({
     const listRemotePath = (deviceId, path) => requestJson(
       API + '/list?' + new URLSearchParams({ device: deviceId, path: path ?? '' }).toString(),
     )
+    const mountRemoteWorkspace = (deviceId, path) => requestJson(API + '/mount', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ device: deviceId, path }),
+    })
     const readRemoteFile = (deviceId, path, maxBytes) => requestJson(
       API + '/read?' + new URLSearchParams({
         device: deviceId,
@@ -539,6 +555,9 @@ window.__ModuleLoader__.load({
 .rd-fileMeta{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);font-variant-numeric:tabular-nums}
 .rd-placeholder{padding:24px 16px;color:var(--dsw-alias-label-secondary,#57606a);font-size:12px;text-align:center}
 .rd-placeholder .rd-btn{margin-top:10px}
+.rd-mountNotice{flex:none;padding:5px 10px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-mountNotice[data-tone="ok"]{color:var(--dsw-alias-state-success-primary,#1a7f37)}
+.rd-mountNotice[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
 .rd-foot{flex:none;padding:5px 10px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rd-preview{position:fixed;z-index:1200;display:flex;flex-direction:column;min-width:260px;max-width:460px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-overlay,#fff);color:var(--dsw-alias-label-primary,#1f2328);box-shadow:var(--dsw-elevation-panel,0 8px 28px rgba(0,0,0,.18));overflow:hidden}
 .rd-previewHead{flex:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));font-size:12px}
@@ -587,6 +606,7 @@ window.__ModuleLoader__.load({
           setState({ status: 'error', devices: [], capabilities: null, error: data.error ?? t('settings.loadError') })
           return
         }
+        if (typeof data.mountRootName === 'string' && data.mountRootName !== '') mountRootName = data.mountRootName
         setState({
           status: 'ready',
           devices: Array.isArray(data.devices) ? data.devices : [],
@@ -1179,6 +1199,7 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState('loading')
       const [error, setError] = useState('')
       const [preview, setPreview] = useState(null)
+      const [mountState, setMountState] = useState(null)
 
       const loadSeq = useRef(0)
       const previewSeq = useRef(0)
@@ -1214,6 +1235,7 @@ window.__ModuleLoader__.load({
             setError(data.error ?? t('settings.loadError'))
             return
           }
+          if (typeof data.mountRootName === 'string' && data.mountRootName !== '') mountRootName = data.mountRootName
           const list = Array.isArray(data.devices) ? data.devices : []
           setDevices(list)
           if (list.length === 0) {
@@ -1253,6 +1275,22 @@ window.__ModuleLoader__.load({
       }, [preview])
 
       const device = devices.find((row) => row.id === deviceId)
+
+      const openWorkspace = async () => {
+        if (device === undefined || mountState?.busy === true) return
+        setMountState({ busy: true })
+        try {
+          const data = await mountRemoteWorkspace(device.id, path)
+          if (data.ok === false) {
+            setMountState({ busy: false, tone: 'error', text: data.error ?? t('files.mountFailed') })
+            return
+          }
+          const suffix = data.registered === true ? '' : ' · ' + (data.note ?? '')
+          setMountState({ busy: false, tone: 'ok', text: t('files.mountDone', { path: data.mountPath }) + suffix })
+        } catch (failure) {
+          setMountState({ busy: false, tone: 'error', text: messageOf(failure) })
+        }
+      }
 
       const openDevice = (nextId) => {
         const next = devices.find((row) => row.id === nextId)
@@ -1387,6 +1425,14 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button',
           className: 'rd-iconBtn',
+          title: t('files.mount'),
+          'aria-label': t('files.mount'),
+          disabled: device === undefined || status === 'loading' || mountState?.busy === true,
+          onClick: openWorkspace,
+        }, h(Glyph, { name: 'folder', size: 15 })),
+        h('button', {
+          type: 'button',
+          className: 'rd-iconBtn',
           title: t('files.refresh'),
           'aria-label': t('files.refresh'),
           disabled: device === undefined || status === 'loading',
@@ -1427,6 +1473,11 @@ window.__ModuleLoader__.load({
       const footerText = listing === null
         ? t('files.hint')
         : [listing.user === '' ? '' : listing.user, listing.path].filter((part) => part !== '').join('  ')
+      const mountNotice = mountState === null ? null : h(
+        'div',
+        { className: 'rd-mountNotice', 'data-tone': mountState.tone ?? 'info' },
+        mountState.busy === true ? t('files.mounting') : mountState.text,
+      )
       const footer = h(
         'div',
         { className: 'rd-foot' },
@@ -1446,6 +1497,7 @@ window.__ModuleLoader__.load({
         h('style', null, CSS),
         head,
         pathBar,
+        mountNotice,
         h(
           'div',
           {
@@ -1533,6 +1585,41 @@ window.__ModuleLoader__.load({
       return card
     }
 
+    /**
+     * Build the mount matcher from the Host's mount root name.
+     */
+    function escapeRegExp(value) {
+      return String(value).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    }
+
+    /** The preset id recorded on one session, if any. */
+    function presetOf(summary, projections) {
+      const values = summary?.projectionValues ?? projections?.values
+      const preset = values?.agentPreset
+      return typeof preset === 'string' ? preset : ''
+    }
+
+    /** The session filling the center column. */
+    function mainViewSessionId(byId) {
+      if (byId === undefined || byId === null) return undefined
+      for (const row of Object.values(byId)) {
+        if (row !== undefined && (row.retainedBy?.mainView ?? 0) > 0) {
+          return typeof row.id === 'string' ? row.id : undefined
+        }
+      }
+      return undefined
+    }
+
+    /** Read an optional client service without failing when it is absent. */
+    function readService(ctx, name) {
+      try {
+        if (ctx?.[name] !== undefined) return ctx[name]
+        return typeof ctx.get === 'function' ? ctx.get(name) : undefined
+      } catch {
+        return undefined
+      }
+    }
+
     // ── plugin ──────────────────────────────────────────────────────────────
     return {
       inject: ['slots', 'locale'],
@@ -1579,6 +1666,54 @@ window.__ModuleLoader__.load({
           { name: 'settings.section.icon', id: SETTINGS_SECTION_ID, locale: NS },
           (props) => h('span', { className: 'rd-fileGlyph' }, h(Glyph, { name: 'device', size: props.size ?? 16 })),
         ))
+
+        // A session whose workspace is a remote-dev mount opens in the Remote
+        // SSH composition automatically (one attempt per session, so a manual
+        // mode choice is never fought).
+        const isMountCwd = (value) => typeof value === 'string'
+          && new RegExp('[\\\\/]' + escapeRegExp(mountRootName) + '[\\\\/]', 'iu').test(value)
+        const applyPreset = (sessions) => {
+          if (sessions?.list === undefined) return
+          const remote = readService(ctx, 'remote')
+          const api = remote?.agentPresets
+          if (typeof api?.select !== 'function') {
+            ctx.logger?.info?.('dsh-remote-dev: agent-presets remote is unavailable; remote world not applied')
+            return
+          }
+          const attempted = new Set()
+          let disposed = false
+          const sync = () => {
+            if (disposed) return
+            const list = sessions.list.getSnapshot()
+            if (list?.phase !== 'ready') return
+            const sessionId = mainViewSessionId(list.byId)
+            if (sessionId === undefined) return
+            const summary = list.byId?.[sessionId]
+            if (summary?.blank !== true) return
+            if (!isMountCwd(summary.cwd)) return
+            if (presetOf(summary, list.projectionsBySession?.[sessionId]) === WORLD_PRESET) return
+            if (attempted.has(sessionId)) return
+            attempted.add(sessionId)
+            Promise.resolve(api.select(sessionId, WORLD_PRESET)).then((result) => {
+              if (result?.ok === false) {
+                ctx.logger?.info?.('dsh-remote-dev: remote world refused for ' + sessionId)
+              }
+            }, (failure) => {
+              ctx.logger?.warn?.('dsh-remote-dev: remote world selection failed: ' + messageOf(failure))
+            })
+          }
+          ctx.effect(() => {
+            const stop = sessions.list.subscribe(sync)
+            return () => {
+              disposed = true
+              stop()
+            }
+          })
+          sync()
+        }
+        if (typeof ctx.inject === 'function') {
+          ctx.inject(['sessions'], (scope) => applyPreset(scope.sessions))
+        }
 
         ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
           sidebarRightApi = scope.sidebarRight
