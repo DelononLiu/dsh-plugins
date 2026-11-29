@@ -1,0 +1,23 @@
+# Bundle layer for dsh-remote-dev.
+#
+# One Host row: device profiles, the SSH/WSL one-shot executor, and the
+# loopback file routes behind the Settings page and the remote file browser.
+# The Settings section and the file browser are the Client half
+# (`package.json` `dsh.client`), so no preset row is needed.
+- insert:
+    - id: remote-dev
+      name: 'dsh-remote-dev'
+      config:
+        # Device profile file; empty means `$DSH_HOME/remote-dev/devices.json`
+        # (`~/.dsh/remote-dev/devices.json` without DSH_HOME).
+        dataFile: ''
+        # Deadline for one one-shot command (ms).
+        timeoutMs: 20000
+        # Deadline for a directory listing / file read / probe (ms).
+        listTimeoutMs: 15000
+        readTimeoutMs: 15000
+        probeTimeoutMs: 20000
+        # Bytes returned by one hover preview read.
+        maxPreviewBytes: 65536
+        # Entries listed for one directory before truncation.
+        maxListEntries: 500
