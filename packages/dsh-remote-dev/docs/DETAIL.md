@@ -62,6 +62,7 @@
 - 设备档案保存在 `$DSH_HOME/remote-dev/devices.json`（无 `DSH_HOME` 时 `~/.dsh/remote-dev/devices.json`）；可用插件行配置 `dataFile` 改路径。写盘为临时文件 + rename，保存串行化，避免并发覆盖。
 - **不保存任何密钥**：SSH 的凭据来自 `~/.ssh/config` 的 identity 文件与 OpenSSH agent，WSL 走发行版用户。
 - 远程路径只接受绝对 POSIX 路径、≤4096 字符、无 NUL/换行；路径以 base64 嵌入脚本，文件名无法改变命令。所有路由**仅回环**。
+- **`ctx.fs` 按 mount 路由**：`resolve/stat/lstat/readText/readBytes/streamText/listDir/contains/processPath/fileUrl` 对 mount 路径与 `remote-dev:<device>:<path>` target 走设备；`writeText/editText` 走远端临时文件 + rename，写 intent/version 由内核 target version 约束，edit 另加 sha256 防线；其它路径逐字节委托本地 provider。因此宿主侧命令（如 `dsh-ai-project` 的 `/task`）看到的是远端项目，而不是空镜像。
 - 协议层：SSH 由设备 `transport` 决定——
   - `auto`（默认）：预检决定，`ssh -G` 展开出 hostname/user/port/identityfile/proxyjump/proxycommand 后，有 ProxyJump / ProxyCommand / 只有加密私钥且无 agent 时落回系统 `ssh`，否则走 ssh2；决定在连接前做出，不做事后重试，每设备记录一次原因。
   - `ssh2`：进程内 ssh2 客户端，一设备一条连接（keepalive + 断线重连），`exec` / 常驻 shell / 远端 PTY 都是该连接上的 channel；主机密钥按 `known_hosts` 校验（支持 hashed 条目），`accept-new` 才记录新主机，不匹配一律失败。
@@ -70,7 +71,7 @@
 
 ## 限制
 
-- 不替换全局 `fs`/`subprocess` seam：DSH 自身的源代码管理、本地文件搜索仍看本地挂载镜像（空目录），远端操作请用会话内工具或远程文件浏览器。
+- `ctx.fs` 已按 mount 路由；`subprocess` 仍未替换：本地 LSP、依赖宿主二进制的搜索/构建仍看宿主世界，远端操作请用会话内工具或远程文件浏览器。
 - 悬停预览是文本预览：不做语法高亮、不支持图片/PDF 渲染；二进制只提示不展示。
 - 文件浏览器不监听远端文件系统变化，刷新靠手动/重新进入目录。
 - WSL 协议只能在 Windows 主机上运行（`wsl.exe`）；Linux/macOS 上该协议会明确报“command not found”，SSH 协议跨平台可用。
