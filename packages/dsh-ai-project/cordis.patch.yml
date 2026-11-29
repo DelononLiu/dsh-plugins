@@ -16,6 +16,6 @@
         tasksDir: tasks
         # Candidates shown by `/task` (1–10).
         nextLimit: 3
-        # start writes the Task contract as a plugin-sourced user message and
-        # starts a model turn; false keeps start file-only.
-        dispatch: true
+        # session = create/start a Task-owned session in the current workspace
+        # (no UI switch); current = inject into this session; off = turn only.
+        dispatchMode: session

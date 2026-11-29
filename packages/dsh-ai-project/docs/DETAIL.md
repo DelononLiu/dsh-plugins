@@ -1,6 +1,6 @@
 # AI 项目任务队列（dsh-ai-project）
 
-把 AI 原生代码工程的**人侧工作流**做成一个命令面：`/task`。任务队列是项目里的文件，状态只看 `turn` 字段；命令结果只读写文件、不执行外部命令，输入框直接渲染、不进入模型历史。例外是 `start`：`dispatch: true` 时它会把 Task 契约作为插件消息派发给 agent 并起一轮。
+把 AI 原生代码工程的**人侧工作流**做成一个命令面：`/task`。任务队列是项目里的文件，状态只看 `turn` 字段；命令结果只读写文件、不执行外部命令，输入框直接渲染、不进入模型历史。例外是 `start`：`dispatchMode: session`（默认）时它会在当前 workspace 创建/启动一个 Task 专属会话，不切 UI；`current` 注入当前会话；`off` 只改 turn。
 
 ## 功能
 
@@ -11,7 +11,7 @@
 - **初始化**：`/task init [项目名]` 建最小骨架——`AGENTS.md`、`tasks/`、`src/`、`tests/`；缺什么补什么，已存在的绝不覆盖，并汇报哪些已存在。不创建 `oracles/`、`ledger/`、`docs/` 之类额外空目录。
 - **建壳**：`/task new <标题>` 生成 `task-YYYYMMDD-<slug>.md`（中文标题退化为 `task-YYYYMMDD-HHmm`，重名追加 `-2`），`turn: human`，契约各节留空待填。
 - **查看**：`/task show <id>` 显示标题、turn、优先级、验收条数、产出条数、执行记录条数，以及前 5 条验收。全文不超过 8 行。
-- **派发**：`/task start <id>` 只接受 `human → agent`，且要求验收契约非空、执行记录为 0（已有记录的 Task 视为待判定，不会被再次派发）。`dispatch: true`（默认）时，写完后把 id/标题/文件路径/验收契约拼成一条 plugin-sourced user message，用 `agent.followup` 起一轮，Agent 直接看到任务；派发失败不回滚 turn，命令返回成功并附 `⚠ 模型派发失败…`。
+- **派发**：`/task start <id>` 只接受 `human → agent`，且要求验收契约非空、执行记录为 0（已有记录的 Task 视为待判定，不会被再次派发）。`dispatchMode: session`（默认）时，在当前 workspace 创建/复用 Task 专属 session（继承当前 `agentPreset`，remote 会话仍是 remote-ssh），把 id/标题/文件路径/验收契约作为 plugin-sourced user message 用 `agent.followup` 送进去并起一轮；`session` 记回 Task frontmatter。**不自动切 UI**，需要时从侧栏打开会话。`current` 注入当前会话，`off` 只改 turn。派发失败不回滚 turn，命令返回成功并附 `⚠ 模型派发失败…`。
 - **判定**：`/task accept <id>` 只接受 `human → closed`；`/task reject <id> <原因>` 追加一段带时间的 `## 评审意见（…）`，并把 `turn` 改回 `agent`。
 - **id 匹配**：完整 id、整串前缀、任一段前缀、`-<段>` 后缀、粘贴的 `tasks/<id>.md` 路径均可；多命中一律报错并列出候选，绝不猜。
 
@@ -57,6 +57,7 @@ title: 增加账号密码登录接口
 turn: human
 priority: P2
 created_at: 2026-11-29
+session: session-...   # 可选：Task 专属会话（start 在 session 模式写入）
 related: [req-045]
 ---
 
@@ -93,7 +94,7 @@ bundle 行（`cordis.patch.yml`）：
 | `root` | `''` | 空 = 跟随会话工作目录（`agent.session.header.cwd`）。绝对路径把该 profile 固定到一个项目；相对路径相对会话工作目录解析。 |
 | `tasksDir` | `tasks` | Task 目录，必须在项目根内。 |
 | `nextLimit` | `3` | `/task` 展示的候选数（1–10）。 |
-| `dispatch` | `true` | `start` 是否把任务作为模型可见消息派发；`false` 只改 turn。 |
+| `dispatchMode` | `session` | `session`：在当前 workspace 创建/复用 Task 专属会话并启动（不切 UI，session 写回 Task）；`current`：注入当前会话；`off`：只改 turn。 |
 
 ## 边界与限制
 
@@ -101,7 +102,8 @@ bundle 行（`cordis.patch.yml`）：
 - **文件跟随会话的 `ctx.fs`。** 插件不再用 `node:fs` 直写宿主，也不识别 `.dsh-remote-dev` / `.dsh-ssh`：本地工作区由 local provider 服务，remote-dev 挂载由 remote-dev 的 composite fs bridge 路由到设备。这样 `/task` 在本地与远程会话行为一致；若组合里没有可用的 `ctx.fs`（或远程 fs bridge 未就绪），会明确报文件系统错误，而不是写空镜像。
 - 会话没有工作目录且未配置 `root` 时直接报错；**不会**回退 `process.cwd()`（桌面端那是应用目录）。
 - 不做 gate / oracle / ledger / 看板 / Client UI / 多 Agent 调度；v0 不执行任何外部命令。
-- 模型可见动作只有两类：`start` 的派发（`dispatch: true`，会花 token、起一轮）与模型主动调用的 `task_list`/`task_show` 工具（按需花 token）。命令结果文本本身仍不进模型。
+- 模型可见动作只有两类：`start` 的派发（`session`/`current`，会花 token、起一轮）与模型主动调用的 `task_list`/`task_show` 工具（按需花 token）。命令结果文本本身仍不进模型。
+- `session` 模式创建的是**当前 workspace 的普通会话**；如果当前会话没有关联 workspace，start 会失败并给出警告，不会创建一个侧栏看不到的孤儿会话。
 - 命令输出固定中文（v0）；插件管理器的标题/描述走 `locale/{en,zh}.json`。
 - 写操作是“stat 复核 + 临时文件 + rename”，可发现明显的外部改动，但不是锁；并发写仍可能互相覆盖。
 - 所有输出硬上限 8 行；`show` 在行数预算内展示验收条目并用 `… 还有 N 条` 收口。

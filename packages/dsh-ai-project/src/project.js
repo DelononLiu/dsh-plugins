@@ -445,6 +445,11 @@ export function setTurn(text, turn) {
   return setField(text, 'turn', turn)
 }
 
+/** Record the Task's one session relation without touching `turn`. */
+export function setSession(text, sessionId) {
+  return setField(text, 'session', sessionId)
+}
+
 /** Append a dated review section with the reason as one bullet. */
 export function appendReview(text, heading, reason) {
   const body = `- ${String(reason).replace(/\s*\r?\n\s*/gu, ' ')}`
@@ -479,6 +484,7 @@ export function createProject(fs) {
     formatDate,
     formatDateTime,
     setTurn,
+    setSession,
     appendReview,
   }
 }

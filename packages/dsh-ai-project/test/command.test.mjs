@@ -23,13 +23,15 @@ test('apply registers exactly one /task command and disposes it', () => {
 })
 
 test('normalizeConfig clamps limit and fills defaults', () => {
-  assert.deepEqual(normalizeConfig(undefined), { root: '', tasksDir: 'tasks', nextLimit: 3, dispatch: true })
+  assert.deepEqual(normalizeConfig(undefined), { root: '', tasksDir: 'tasks', nextLimit: 3, dispatchMode: 'session' })
   assert.deepEqual(normalizeConfig({ root: '  ', tasksDir: '  ', nextLimit: 0 }), {
-    root: '', tasksDir: 'tasks', nextLimit: 3, dispatch: true,
+    root: '', tasksDir: 'tasks', nextLimit: 3, dispatchMode: 'session',
   })
   assert.equal(normalizeConfig({ nextLimit: 99 }).nextLimit, 10)
   assert.equal(normalizeConfig({ nextLimit: '5' }).nextLimit, 5)
   assert.equal(normalizeConfig({ nextLimit: 'abc' }).nextLimit, 3)
+    assert.equal(normalizeConfig({ dispatchMode: 'current' }).dispatchMode, 'current')
+  assert.equal(normalizeConfig({ dispatchMode: 'SESSION' }).dispatchMode, 'session')
 })
 
 test('no session cwd and no configured root is an error, not process.cwd()', async () => {
@@ -519,7 +521,7 @@ test('start dispatches the Task contract to the model when configured', async t 
   await writeTask(dir, { id, title: 'Dispatch me', turn: 'human', acceptance: ['one', 'two'] })
   let dispatched
   const result = await run(dir, `start ${id}`, {
-    config: { dispatch: true },
+    config: { dispatchMode: 'current' },
     dispatch: task => { dispatched = task },
   })
   assert.equal(result.kind, 'success')
@@ -535,7 +537,7 @@ test('start keeps the turn when dispatch fails and reports the failure', async t
   const id = 'task-20261129-dispatch-fail'
   await writeTask(dir, { id, title: 'Fail dispatch', turn: 'human', acceptance: ['one'] })
   const result = await run(dir, `start ${id}`, {
-    config: { dispatch: true },
+    config: { dispatchMode: 'current' },
     dispatch: () => { throw new Error('no agent') },
   })
   assert.equal(result.kind, 'success')
@@ -548,7 +550,7 @@ test('the command handler sends a plugin-sourced message and wakes the agent', a
   const dir = await project(t)
   const id = 'task-20261129-handler-dispatch'
   await writeTask(dir, { id, title: 'Handler dispatch', turn: 'human', acceptance: ['accept one'] })
-  const app = boot({ root: dir, dispatch: true })
+  const app = boot({ root: dir, dispatchMode: 'current' })
   let message
   const agent = {
     session: { header: { cwd: dir } },
@@ -567,11 +569,11 @@ test('the command handler sends a plugin-sourced message and wakes the agent', a
   assert.match(await taskFile(dir, id), /^turn: agent$/mu)
 })
 
-test('dispatch false keeps start local-only and does not call followup', async t => {
+test('dispatchMode off keeps start local-only and does not call followup', async t => {
   const dir = await project(t)
   const id = 'task-20261129-no-dispatch'
   await writeTask(dir, { id, title: 'No dispatch', turn: 'human', acceptance: ['one'] })
-  const app = boot({ root: dir, dispatch: false })
+  const app = boot({ root: dir, dispatchMode: 'off' })
   let called = false
   const agent = {
     session: { header: { cwd: dir } },

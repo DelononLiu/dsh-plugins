@@ -52,7 +52,7 @@ export function run(dir, rawInput, options = {}) {
  * @param {object} rawConfig - loader row config.
  * @returns {{ ctx: object, definitions: object[], dispose: () => void }}
  */
-export function boot(rawConfig) {
+export function boot(rawConfig, services = {}) {
   const definitions = []
   const toolDefinitions = []
   const disposers = []
@@ -90,6 +90,9 @@ export function boot(rawConfig) {
         effect: ctx.effect,
         logger: { info() {}, warn() {}, error() {} },
       })
+    },
+    get(name) {
+      return services[name]
     },
   }
   apply(ctx, rawConfig)
@@ -130,6 +133,7 @@ export function invoke(definition, input = {}) {
  *   turn?: string,
  *   status?: string,
  *   priority?: string,
+ *   session?: string,
  *   acceptance?: string[],
  *   records?: string[],
  *   body?: string,
@@ -148,6 +152,7 @@ export async function writeTask(dir, task, options = {}) {
   if (task.turn !== undefined) lines.push(`turn: ${task.turn}`)
   if (task.status !== undefined) lines.push(`status: ${task.status}`)
   if (task.priority !== undefined) lines.push(`priority: ${task.priority}`)
+  if (task.session !== undefined) lines.push(`session: ${task.session}`)
   lines.push('created_at: 2026-11-29', '---', '')
   if (task.body !== undefined) {
     lines.push(task.body)

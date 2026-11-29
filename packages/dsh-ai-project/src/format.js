@@ -139,6 +139,7 @@ export function showTask(task) {
     `标题：${truncate(task.title, 100)}`,
     `验收 ${task.acceptance.length} 条 · 产出 ${task.outputs} 项 · 执行记录 ${task.records} 条`,
   ]
+  if (typeof task.session === 'string' && task.session !== '') lines.push(`会话：${task.session}`)
   const warnings = task.warnings.map(warning => `⚠ ${warning}`)
   const maxItems = MAX_LINES - lines.length - warnings.length
   let shownCount = Math.min(5, task.acceptance.length, Math.max(0, maxItems))

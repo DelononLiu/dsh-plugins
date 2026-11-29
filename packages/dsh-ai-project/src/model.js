@@ -176,6 +176,7 @@ export function buildTask(input) {
     warnings,
     priority: (parsed.fields.get('priority') ?? '').trim(),
     createdAt: (parsed.fields.get('created_at') ?? '').trim(),
+    session: (parsed.fields.get('session') ?? '').trim(),
     acceptance,
     outputs: countOutputs(parsed.body),
     records: countExecutionRecords(parsed.body),

@@ -17,13 +17,14 @@ export const DEFAULT_CONFIG = Object.freeze({
   root: '',
   tasksDir: DEFAULT_TASKS_DIR,
   nextLimit: 3,
+  dispatchMode: 'session',
 })
 
 /**
  * Validate and normalize the loader row's config block.
  *
  * @param {unknown} raw - the row's `config` value.
- * @returns {{ root: string, tasksDir: string, nextLimit: number }}
+ * @returns {{ root: string, tasksDir: string, nextLimit: number, dispatchMode: string }}
  */
 export function normalizeConfig(raw) {
   const source = raw !== null && typeof raw === 'object' ? raw : {}
@@ -32,8 +33,11 @@ export function normalizeConfig(raw) {
   const tasksDir = rawTasksDir === '' ? DEFAULT_CONFIG.tasksDir : rawTasksDir
   const limit = Number(source.nextLimit)
   const nextLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 10) : DEFAULT_CONFIG.nextLimit
-  const dispatch = source.dispatch !== false
-  return Object.freeze({ root, tasksDir, nextLimit, dispatch })
+  const rawMode = typeof source.dispatchMode === 'string' ? source.dispatchMode.trim().toLowerCase() : ''
+  const dispatchMode = ['session', 'current', 'off'].includes(rawMode)
+    ? rawMode
+    : DEFAULT_CONFIG.dispatchMode
+  return Object.freeze({ root, tasksDir, nextLimit, dispatchMode })
 }
 
 /** Build a success result. */
@@ -246,19 +250,43 @@ export async function runTaskCommand(options = {}) {
           return error(`验收契约为空，不能派发；先补「验收契约」再 /task start ${task.id}`)
         }
         const relPath = project.relativePath(root, task.target)
-        await project.writeTask(found.tasksDir, task, project.setTurn(task.raw, 'agent'))
+        const startedText = project.setTurn(task.raw, 'agent')
+        const started = await project.writeTask(found.tasksDir, task, startedText)
         let warning
+        let dispatched
         if (typeof dispatch === 'function') {
           try {
-            dispatch({ id: task.id, title: task.title, relPath, acceptance: task.acceptance })
+            dispatched = await dispatch({
+              id: task.id,
+              title: task.title,
+              relPath,
+              acceptance: task.acceptance,
+              session: task.session,
+            })
           } catch (caught) {
             warning = `模型派发失败：${caught instanceof Error ? caught.message : String(caught)}`
           }
         }
+        if (dispatched?.sessionId !== undefined && dispatched.sessionId !== task.session) {
+          try {
+            await project.writeTask(
+              found.tasksDir,
+              { ...task, raw: startedText, version: started.version },
+              project.setSession(startedText, dispatched.sessionId),
+            )
+          } catch (caught) {
+            warning = `会话已创建但 Task 未写入 session：${caught instanceof Error ? caught.message : String(caught)}`
+          }
+        }
+        const next = warning !== undefined
+          ? `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`
+          : dispatched?.mode === 'session'
+            ? `已在会话 “${dispatched.title ?? dispatched.sessionId}” 中启动；需要时从侧栏打开`
+            : typeof dispatch === 'function'
+              ? '已把任务作为消息派发给 agent，等它把 turn 改回 human'
+              : `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`
         return success(fmt.moved(task, 'human', 'agent', {
-          next: warning === undefined && typeof dispatch === 'function'
-            ? '已把任务作为消息派发给 agent，等它把 turn 改回 human'
-            : `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`,
+          next,
           ...(warning === undefined ? {} : { warning }),
         }))
       }

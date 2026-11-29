@@ -28,6 +28,101 @@ const DESCRIPTION = 'Task queue in project files: define, dispatch, judge'
 /** Free-form input hint; the plugin owns its own grammar after the name. */
 const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | start <id> | accept <id> | reject <id> <原因>'
 
+/** Build the plugin-sourced model message for one started Task. */
+function dispatchMessage(task) {
+  return {
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text: dispatchText(task) }],
+    source: { kind: 'plugin', plugin: 'dsh-ai-project' },
+  }
+}
+
+/** Read an optional Host service without failing when the composition lacks it. */
+function readService(ctx, name) {
+  try {
+    return typeof ctx.get === 'function' ? ctx.get(name) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Current Agent preset, from the Session projection first and the header fallback. */
+function currentPreset(ctx, session) {
+  const projections = readService(ctx, 'sessionProjections')
+  try {
+    const projected = projections?.stateOf?.(session, 'agentPreset')
+    if (typeof projected === 'string' && projected !== '') return projected
+  } catch {
+    // The projection capability is optional; the header is the creation fact.
+  }
+  return typeof session?.header?.agentPreset === 'string' ? session.header.agentPreset : undefined
+}
+
+/**
+ * Create or reuse the Task's own session in the current workspace and start it.
+ * No client navigation: the session is attached to the workspace; the human
+ * opens it from the sidebar when needed.
+ */
+async function startTaskSession(ctx, invocation, task) {
+  const agent = invocation?.agent
+  const session = agent?.session
+  if (session === undefined) throw new Error('当前命令没有所属会话')
+  if (typeof agent.followup !== 'function') throw new Error('当前会话没有可用的 agent.followup')
+
+  const agents = readService(ctx, 'agents')
+  if (agents === undefined || typeof agents.get !== 'function') {
+    throw new Error('Host agents 服务不可用，无法创建任务会话')
+  }
+
+  // Reuse the Task's existing live session; one Task owns one session.
+  if (typeof task.session === 'string' && task.session !== '') {
+    const existing = agents.get(task.session)
+    if (existing !== undefined && typeof existing.followup === 'function') {
+      existing.followup(dispatchMessage(task))
+      return { mode: 'session', sessionId: task.session, title: `[task] ${task.title}` }
+    }
+  }
+
+  const sessionController = readService(ctx, 'sessionController')
+  if (sessionController === undefined || typeof sessionController.create !== 'function') {
+    throw new Error('Host sessionController 服务不可用，无法创建任务会话')
+  }
+  const registry = readService(ctx, 'workspaceRegistry')
+  let workspace
+  if (registry !== undefined && typeof registry.list === 'function') {
+    const workspaces = registry.list()
+    workspace = workspaces.find(candidate => Array.isArray(candidate.sessionIds)
+      && candidate.sessionIds.includes(session.id))
+      ?? workspaces.find(candidate => candidate.path === session.header?.cwd)
+  }
+  if (workspace === undefined) {
+    throw new Error('当前会话未关联 workspace；无法在“当前工作区”创建任务会话')
+  }
+
+  const preset = currentPreset(ctx, session)
+  const created = await sessionController.create({
+    workspaceId: workspace.id,
+    ...(preset === undefined ? {} : { agentPreset: preset }),
+  })
+  const sessionId = created?.sessionId
+  if (typeof sessionId !== 'string' || sessionId === '') {
+    throw new Error('sessionController.create 未返回 sessionId')
+  }
+  const createdAgent = agents.get(sessionId)
+  if (createdAgent === undefined || typeof createdAgent.followup !== 'function') {
+    throw new Error('新会话已创建但 agent 尚未就绪')
+  }
+  const title = `[task] ${task.title}`.slice(0, 80)
+  try {
+    await sessionController.rename?.({ sessionId, title })
+  } catch {
+    // The title is cosmetic; the task has already been dispatched.
+  }
+  createdAgent.followup(dispatchMessage(task))
+  return { mode: 'session', sessionId, title }
+}
+
 /**
  * Register `/task` for every composed human-command adapter.
  *
@@ -39,20 +134,18 @@ export function apply(ctx, rawConfig) {
 
   const handler = async invocation => {
     try {
-      const dispatch = config.dispatch
-        ? task => {
-          const agent = invocation?.agent
-          if (agent === undefined || typeof agent.followup !== 'function') {
-            throw new Error('当前会话没有可用的 agent.followup')
+      const dispatch = config.dispatchMode === 'off'
+        ? undefined
+        : config.dispatchMode === 'session'
+          ? task => startTaskSession(ctx, invocation, task)
+          : task => {
+            const agent = invocation?.agent
+            if (agent === undefined || typeof agent.followup !== 'function') {
+              throw new Error('当前会话没有可用的 agent.followup')
+            }
+            agent.followup(dispatchMessage(task))
+            return { mode: 'current' }
           }
-          agent.followup({
-            id: randomUUID(),
-            role: 'user',
-            content: [{ type: 'text', text: dispatchText(task) }],
-            source: { kind: 'plugin', plugin: 'dsh-ai-project' },
-          })
-        }
-        : undefined
       const cwd = invocation?.agent?.session?.header?.cwd
       return await runTaskCommand({
         rawInput: invocation?.rawInput ?? '',
