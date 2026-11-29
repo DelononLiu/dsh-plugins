@@ -755,6 +755,39 @@ window.__ModuleLoader__.load({
               props.onRefresh()
             },
           }, h(Glyph, { name: 'refresh', size: 14 })),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn small',
+            title: t('action.fetch'),
+            'aria-label': t('action.fetch'),
+            disabled: props.busy === true,
+            onClick: (event) => {
+              event.stopPropagation()
+              props.onFetch()
+            },
+          }, h(Glyph, { name: 'fetch', size: 14 })),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn small',
+            title: t('action.pull'),
+            'aria-label': t('action.pull'),
+            disabled: props.busy === true,
+            onClick: (event) => {
+              event.stopPropagation()
+              props.onPull()
+            },
+          }, h(Glyph, { name: 'pull', size: 14 })),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn small',
+            title: t('action.push'),
+            'aria-label': t('action.push'),
+            disabled: props.busy === true,
+            onClick: (event) => {
+              event.stopPropagation()
+              props.onPush()
+            },
+          }, h(Glyph, { name: 'push', size: 14 })),
         ),
         open
           ? h(
@@ -842,9 +875,6 @@ window.__ModuleLoader__.load({
         { key: 'stageAll', label: t('action.stageAll'), run: props.onStageAll, disabled: props.hasChanges !== true },
         { key: 'unstageAll', label: t('action.unstageAll'), run: props.onUnstageAll, disabled: props.hasStaged !== true },
         { key: 'discardAll', label: t('action.discardAll'), run: props.onDiscardAll, disabled: props.hasChanges !== true, danger: true, separatorBefore: true },
-        { key: 'fetch', label: t('action.fetch'), run: props.onFetch, separatorBefore: true },
-        { key: 'pull', label: t('action.pull'), run: props.onPull },
-        { key: 'push', label: t('action.push'), run: props.onPush },
       ]
       return h(
         'div',
@@ -1223,42 +1253,16 @@ window.__ModuleLoader__.load({
           : (status.head !== null && status.head !== undefined ? 'HEAD ' + status.head : t('branch.noHead')))
         : ''
 
-      const titleRow = h(
-        'div',
-        { className: 'dsc-titleRow' },
-        h('span', { className: 'dsc-brand' }, h(Glyph, { name: 'branch', size: 16 })),
-        h('span', { className: 'dsc-title' }, t('panel.title')),
-        h('span', { className: 'dsc-flex' }),
-        h('button', {
-          type: 'button',
-          className: 'dsc-iconBtn',
-          title: t('action.refresh'),
-          'aria-label': t('action.refresh'),
-          onClick: () => refresh(),
-        }, h(Glyph, { name: 'refresh', size: 15 })),
-        h('button', {
-          type: 'button',
-          className: 'dsc-iconBtn',
-          title: t('action.more'),
-          'aria-label': t('action.more'),
-          'data-dsc-menu': 'trigger-more',
-          'aria-expanded': menu === 'more',
-          onClick: () => setMenu(menu === 'more' ? null : 'more'),
-        }, h(Glyph, { name: 'more', size: 15 })),
-        menu === 'more'
-          ? h(MoreMenu, {
-            t,
-            hasChanges,
-            hasStaged,
-            onStageAll: () => { setMenu(null); stageAll() },
-            onUnstageAll: () => { setMenu(null); unstageAll() },
-            onDiscardAll: () => { setMenu(null); discardAll() },
-            onFetch: () => { setMenu(null); runOperation('fetch') },
-            onPull: () => { setMenu(null); runOperation('pull') },
-            onPush: () => { setMenu(null); runOperation('push') },
-          })
-          : null,
-      )
+      // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
+      // in-panel title row exists for the root-scoped `main` panel only.
+      const titleRow = props.showTitle === true
+        ? h(
+          'div',
+          { className: 'dsc-titleRow' },
+          h('span', { className: 'dsc-brand' }, h(Glyph, { name: 'branch', size: 16 })),
+          h('span', { className: 'dsc-title' }, t('panel.title')),
+        )
+        : null
 
       const syncRow = status?.isRepo === true
         ? h(
@@ -1282,24 +1286,22 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'dsc-iconBtn',
-            title: t('action.fetch'),
-            'aria-label': t('action.fetch'),
-            onClick: () => runOperation('fetch'),
-          }, h(Glyph, { name: 'fetch', size: 15 })),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn',
-            title: t('action.pull'),
-            'aria-label': t('action.pull'),
-            onClick: () => runOperation('pull'),
-          }, h(Glyph, { name: 'pull', size: 15 })),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn',
-            title: t('action.push'),
-            'aria-label': t('action.push'),
-            onClick: () => runOperation('push'),
-          }, h(Glyph, { name: 'push', size: 15 })),
+            title: t('action.more'),
+            'aria-label': t('action.more'),
+            'data-dsc-menu': 'trigger-more',
+            'aria-expanded': menu === 'more',
+            onClick: () => setMenu(menu === 'more' ? null : 'more'),
+          }, h(Glyph, { name: 'more', size: 15 })),
+          menu === 'more'
+            ? h(MoreMenu, {
+              t,
+              hasChanges,
+              hasStaged,
+              onStageAll: () => { setMenu(null); stageAll() },
+              onUnstageAll: () => { setMenu(null); unstageAll() },
+              onDiscardAll: () => { setMenu(null); discardAll() },
+            })
+            : null,
           menu === 'branch'
             ? h(BranchMenu, {
               t,
@@ -1502,9 +1504,13 @@ window.__ModuleLoader__.load({
             open: commitsOpen,
             height: commitsOpen ? String(Math.round(splitRatio * 1000) / 10) + '%' : null,
             onToggle: setCommitsOpen,
+            busy,
             onOpen: openCommit,
             onMore: loadMoreCommits,
             onRefresh: reloadCommits,
+            onFetch: () => runOperation('fetch'),
+            onPull: () => runOperation('pull'),
+            onPush: () => runOperation('push'),
           }),
         )
       }
@@ -1517,7 +1523,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: panelClass, 'data-dsc-panel': PANEL_ID },
         styleTag,
-        h('div', { className: 'dsc-header' }, titleRow, syncRow),
+        titleRow === null && syncRow === null ? null : h('div', { className: 'dsc-header' }, titleRow, syncRow),
         h('div', { className: 'dsc-main' }, body),
         footer,
       )
@@ -1677,7 +1683,9 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('main', () => ctx.slots.register(
           { name: 'main', key: PANEL_ID, locale: NS },
-          SourceControlPanel,
+          function MainSourceControlPanel(props) {
+            return h(SourceControlPanel, { ...props, showTitle: true })
+          },
         ))
 
         // The right Sidebar is composition-optional: a deployment without it keeps

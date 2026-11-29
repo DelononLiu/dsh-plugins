@@ -15,13 +15,14 @@ Status: implemented
 
 ## Decision
 
-1. **面板主体拆成两个纵向区域**：`dsc-changesRegion`（上，占剩余高度、内滚）放「合并冲突 / 更改 / 暂存的更改」；`dsc-commitsRegion`（下，高度按比例、内滚）放 COMMITS，标题行可折叠（chevron）、可单独刷新，计数带 `+` 表示还有更多，`加载更多` 每次 +50 条。提交历史为空、出错、加载中各有一行提示。两区之间是 **7px 可拖动分隔条**（`role="separator"`）：指针拖动改比例、双击复位、键盘 `↑`/`↓` 微调（`Shift` 加速、`Home`/`End` 到两端），比例写入 `localStorage` 的 `dsh-source-control:split`，拖动时用最小高度（COMMITS 72px / CHANGES 96px）夹取，避免任一侧被拖没。
-2. **Host 新增两条只读路由**：
+1. **标题与按钮归位**：面板标题行只在根级 `main` 面板渲染（右侧边栏标签页的 tab 条已经有「源代码管理」，面板内不再重复）；右侧边栏首行就是分支行，分支行右侧是「更多操作」⋯ 菜单；同步三键（获取/拉取/推送）从分支行移到 COMMITS 标题行、刷新按钮的右侧。
+2. **面板主体拆成两个纵向区域**：`dsc-changesRegion`（上，占剩余高度、内滚）放「合并冲突 / 更改 / 暂存的更改」；`dsc-commitsRegion`（下，高度按比例、内滚）放 COMMITS，标题行可折叠（chevron）、可单独刷新，计数带 `+` 表示还有更多，`加载更多` 每次 +50 条。提交历史为空、出错、加载中各有一行提示。两区之间是 **7px 可拖动分隔条**（`role="separator"`）：指针拖动改比例、双击复位、键盘 `↑`/`↓` 微调（`Shift` 加速、`Home`/`End` 到两端），比例写入 `localStorage` 的 `dsh-source-control:split`，拖动时用最小高度（COMMITS 72px / CHANGES 96px）夹取，避免任一侧被拖没。
+3. **Host 新增两条只读路由**：
    - `GET /commits?cwd=&limit=` → `git log -n <limit+1> --format=<NUL 分隔字段>`，返回 `{ commits: [{ hash, shortHash, author, email, time, refs, subject }], hasMore }`；`limit` 夹在 1..200（默认 50）。多取一条即能判断 `hasMore`，不必二次调用；`fatal: … does not have any commits yet` 视为空历史而非错误。
    - `GET /commit?cwd=&hash=` → `git show -s --shortstat --format=<字段>` 取元信息（作者/提交者/父提交/正文/shortstat）+ `git show --patch` 取统一 diff（按 `maxDiffBytes` 截断）；hash 先过 `/^[0-9a-f]{4,40}$/` 校验，避免参数注入。
-3. **历史懒加载**：客户端用 `repo + branch + head` 作为缓存签名，只在状态轮询发现分支或 HEAD 变化（提交、切分支、外部提交）时才重新 `git log`；手动刷新按钮清签名后随下一次状态刷新重载。`commitsLimit` 变化只追加，不重复整表请求。
-4. **提交详情视图**：点击 COMMITS 行进入 `view.kind === 'commit'`：返回箭头、短哈希、标题、作者与提交时间（绝对 + 相对）、shortstat、提交正文，下面复用统一 diff 渲染器（`DiffPane`）；返回回到改动列表。行内只显示一个 tip 标记（`HEAD -> main` / `tag:` 前缀被剥掉），避免窄面板挤压标题。
-5. **相对时间用 `Intl.RelativeTimeFormat`**（页面语言），并缓存 formatter；不引第三方日期库。
+4. **历史懒加载**：客户端用 `repo + branch + head` 作为缓存签名，只在状态轮询发现分支或 HEAD 变化（提交、切分支、外部提交）时才重新 `git log`；手动刷新按钮清签名后随下一次状态刷新重载。`commitsLimit` 变化只追加，不重复整表请求。
+5. **提交详情视图**：点击 COMMITS 行进入 `view.kind === 'commit'`：返回箭头、短哈希、标题、作者与提交时间（绝对 + 相对）、shortstat、提交正文，下面复用统一 diff 渲染器（`DiffPane`）；返回回到改动列表。行内只显示一个 tip 标记（`HEAD -> main` / `tag:` 前缀被剥掉），避免窄面板挤压标题。
+6. **相对时间用 `Intl.RelativeTimeFormat`**（页面语言），并缓存 formatter；不引第三方日期库。
 
 ## Alternatives
 

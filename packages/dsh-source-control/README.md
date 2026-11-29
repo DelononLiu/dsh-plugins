@@ -18,7 +18,10 @@ commits are made from the terminal or by an agent.
     full-width view);
   - a right-Sidebar tab type (`kind: 'source-control'`, registered through
     `ctx.sidebarRightTabs` and the `sidebar.right.pane.tab` seat) plus its guide
-    entry;
+    entry. The tab strip already carries the title, so this rendering omits the
+    in-panel title row (the `main` panel keeps it) and puts fetch/pull/push next
+    to the COMMITS refresh button; the `...` menu sits at the end of the branch
+    row;
   - a `conversation.input.left` branch button in the input row, right of the permission control. It shows the
     current branch (cheap `/branch` read, polled slowly) and opens the right
     Sidebar tab on click. The button is hidden entirely when the workspace is
