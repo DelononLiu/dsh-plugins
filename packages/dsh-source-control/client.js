@@ -50,9 +50,6 @@ window.__ModuleLoader__.load({
       'action.stageAll': '全部暂存',
       'action.unstageAll': '全部取消暂存',
       'action.discardAll': '放弃所有更改',
-      'action.switchBranch': '切换分支',
-      'action.newBranch': '新建分支',
-      'action.createBranch': '创建并切换',
       'action.back': '返回列表',
       'action.init': '初始化仓库',
       'action.cancel': '取消',
@@ -118,9 +115,6 @@ window.__ModuleLoader__.load({
       'action.stageAll': 'Stage all changes',
       'action.unstageAll': 'Unstage all changes',
       'action.discardAll': 'Discard all changes',
-      'action.switchBranch': 'Switch branch',
-      'action.newBranch': 'Create branch',
-      'action.createBranch': 'Create and switch',
       'action.back': 'Back to changes',
       'action.init': 'Initialize repository',
       'action.cancel': 'Cancel',
@@ -855,44 +849,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function BranchMenu(props) {
-      const t = props.t
-      return h(
-        'div',
-        { className: 'dsc-menu', 'data-dsc-menu': 'branch' },
-        h('div', { className: 'dsc-menuHead' }, t('action.switchBranch')),
-        h(
-          'div',
-          { className: 'dsc-menuList' },
-          props.branches.map((branch) => h('button', {
-            key: branch,
-            type: 'button',
-            className: 'dsc-menuRow',
-            'data-current': branch === props.current ? 'true' : undefined,
-            onClick: () => props.onCheckout(branch),
-          }, h('span', { className: 'dsc-menuLabel' }, branch), branch === props.current ? h('span', { className: 'dsc-menuCheck' }, '✓') : null)),
-          props.branches.length === 0 ? h('div', { className: 'dsc-menuEmpty' }, t('branch.noHead')) : null,
-        ),
-        h(
-          'div',
-          { className: 'dsc-menuForm' },
-          h('input', {
-            className: 'dsc-input',
-            placeholder: t('action.newBranch'),
-            value: props.draft,
-            onChange: (event) => props.onDraft(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                props.onCreate()
-              }
-            },
-          }),
-          h('button', { type: 'button', className: 'dsc-btn', disabled: props.draft.trim() === '', onClick: props.onCreate }, t('action.createBranch')),
-        ),
-      )
-    }
-
     function MoreMenu(props) {
       const t = props.t
       const items = [
@@ -941,7 +897,6 @@ window.__ModuleLoader__.load({
       const [splitRatio, setSplitRatio] = useState(readSplitRatio)
       const [resizing, setResizing] = useState(false)
       const [menu, setMenu] = useState(null)
-      const [branchDraft, setBranchDraft] = useState('')
       /** Worktree being viewed; null = the one the session runs in. */
       const [worktreeView, setWorktreeView] = useState(null)
 
@@ -1129,7 +1084,6 @@ window.__ModuleLoader__.load({
       const changes = Array.isArray(status?.changes) ? status.changes : []
       const staged = Array.isArray(status?.staged) ? status.staged : []
       const conflicts = Array.isArray(status?.conflicts) ? status.conflicts : []
-      const branches = Array.isArray(status?.branches) ? status.branches : []
       const hasChanges = changes.length > 0 || conflicts.length > 0
       const hasStaged = staged.length > 0
 
@@ -1289,22 +1243,6 @@ window.__ModuleLoader__.load({
         runOperation('discard', { tracked, untracked })
       }, [changes, runOperation, t])
 
-      const checkoutBranch = useCallback((branch) => {
-        setMenu(null)
-        setBranchDraft('')
-        runOperation('checkout', { branch })
-      }, [runOperation])
-
-      const createBranch = useCallback(() => {
-        const name = branchDraft.trim()
-        if (name === '') return
-        const data = runOperation('createBranch', { name })
-        if (data !== null) {
-          setMenu(null)
-          setBranchDraft('')
-        }
-      }, [branchDraft, runOperation])
-
       const panelClass = 'dsc-root' + (busy ? ' busy' : '') + (resizing ? ' resizing' : '')
       const styleTag = h('style', null, CSS)
 
@@ -1390,14 +1328,9 @@ window.__ModuleLoader__.load({
         ? h(
           'div',
           { className: 'dsc-repoRow' },
-          h('button', {
-            type: 'button',
-            className: 'dsc-branchBtn',
-            title: t('action.switchBranch'),
-            'data-dsc-menu': 'trigger-branch',
-            'aria-expanded': menu === 'branch',
-            onClick: () => setMenu(menu === 'branch' ? null : 'branch'),
-          }, h(Glyph, { name: 'branch', size: 14 }), h('span', { className: 'dsc-branchName' }, branchLabel), h(Glyph, { name: 'chevron', size: 12 })),
+          h('span', { className: 'dsc-branchDisplay', title: branchLabel },
+            h(Glyph, { name: 'branch', size: 14 }),
+            h('span', { className: 'dsc-branchName' }, branchLabel)),
           (status.ahead ?? 0) > 0
             ? h('span', { className: 'dsc-counter', title: t('branch.ahead', { count: status.ahead }) }, '↑' + String(status.ahead))
             : null,
@@ -1425,17 +1358,6 @@ window.__ModuleLoader__.load({
               onStageAll: () => { setMenu(null); stageAll() },
               onUnstageAll: () => { setMenu(null); unstageAll() },
               onDiscardAll: () => { setMenu(null); discardAll() },
-            })
-            : null,
-          menu === 'branch'
-            ? h(BranchMenu, {
-              t,
-              branches,
-              current: status.branch ?? '',
-              draft: branchDraft,
-              onDraft: setBranchDraft,
-              onCheckout: checkoutBranch,
-              onCreate: createBranch,
             })
             : null,
         )
@@ -1687,8 +1609,7 @@ window.__ModuleLoader__.load({
 .dsc-wtName{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-wtBranch{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
 .dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
-.dsc-branchBtn{display:inline-flex;align-items:center;gap:4px;max-width:240px;padding:3px 6px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font:inherit;min-width:0}
-.dsc-branchBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dsc-branchDisplay{display:inline-flex;align-items:center;gap:4px;max-width:240px;padding:3px 6px;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0}
 .dsc-branchName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-counter{font-size:11px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));border-radius:8px;padding:0 6px;line-height:16px}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
@@ -1776,20 +1697,12 @@ window.__ModuleLoader__.load({
 .dsc-statusBar[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
 .dsc-menu{position:absolute;top:100%;left:0;z-index:40;min-width:220px;margin-top:4px;padding:6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-overlay,#fff);box-shadow:0 6px 24px rgba(0,0,0,.14);color:var(--dsw-alias-label-primary,#1f2328)}
 .dsc-menu.compact{right:0;left:auto;min-width:180px}
-.dsc-menuHead{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,#57606a);padding:2px 6px 6px}
-.dsc-menuList{max-height:240px;overflow-y:auto;display:flex;flex-direction:column}
-.dsc-menuForm{display:flex;gap:6px;padding:6px 4px 2px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin-top:4px}
-.dsc-input{flex:1;min-width:0;height:26px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;outline:none}
-.dsc-input:focus{border-color:var(--dsw-alias-state-business-primary,#0969da)}
 .dsc-menuRow{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:none;background:transparent;border-radius:var(--dsw-radius-sm,4px);color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer}
 .dsc-menuRow:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-menuRow:disabled{opacity:.45;cursor:default}
 .dsc-menuRow[data-danger="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
 .dsc-menuRow[data-separator="true"]{margin-top:4px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));padding-top:6px;border-radius:0}
-.dsc-menuRow[data-current="true"]{font-weight:600}
 .dsc-menuLabel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsc-menuCheck{color:var(--dsw-alias-state-business-primary,#0969da)}
-.dsc-menuEmpty{padding:6px 8px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
 .dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
 `
 
