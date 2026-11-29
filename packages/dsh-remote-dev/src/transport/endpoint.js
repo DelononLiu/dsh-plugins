@@ -15,7 +15,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, isAbsolute } from 'node:path'
+import { join } from 'node:path'
 
 /** How long one resolved endpoint is reused before asking `ssh -G` again. */
 export const ENDPOINT_TTL_MS = 30_000
@@ -262,14 +262,4 @@ function toPort(value) {
   if (value === undefined || value === null || value === '') return undefined
   const port = Number.parseInt(String(value), 10)
   return Number.isSafeInteger(port) && port > 0 && port < 65_536 ? port : undefined
-}
-
-/**
- * Whether one path is absolute (used by callers that must not resolve twice).
- *
- * @param {string} path
- * @returns {boolean}
- */
-export function isAbsolutePath(path) {
-  return isAbsolute(path)
 }

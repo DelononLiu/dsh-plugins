@@ -191,7 +191,10 @@ function createShell({ spawn, openShell, logger, agentId, device }) {
         lastChange = Date.now()
       }
       const quiet = Date.now() - lastChange
-      if (quiet < 15 && Date.now() - quietFrom < 200) {
+      // Settle after a short quiet window. The ceiling only matters when stderr
+      // keeps arriving; a slow first chunk (loaded machine, login shell) must
+      // still be caught, so the cap is generous rather than 200 ms.
+      if (quiet < 15 && Date.now() - quietFrom < 1500) {
         setTimeout(waitStderr, 5)
         return
       }
