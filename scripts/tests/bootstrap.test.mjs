@@ -13,9 +13,14 @@ test('generateToken 返回 32 hex', () => {
 })
 
 test('buildAgentProfile 生成最小集 profile（base+console+user + 令牌 patch）', async () => {
+  // `buildAgentProfile` writes `agent-<id>` relative to the current directory;
+  // run it in a temp cwd so the repo root never gets a generated `agent-*` dir.
   const dir = await mkdtemp(join(tmpdir(), 'dsh-agent-'))
+  const cwd = process.cwd()
   try {
+    process.chdir(dir)
     const out = await buildAgentProfile('inst1', 'tok', '0.1.0')
+    assert.equal(out, join(dir, 'agent-inst1'))
     const pkg = JSON.parse(await readFile(join(out, 'package.json'), 'utf8'))
     assert.deepEqual(pkg.dsh.profile.bundles, ['@deepseek-ai/dsh-base', 'dsh-console', 'dsh-user'])
     const patch = await readFile(join(out, 'cordis.patch.yml'), 'utf8')
@@ -23,6 +28,7 @@ test('buildAgentProfile 生成最小集 profile（base+console+user + 令牌 pat
     assert.match(patch, /inst1/)
     assert.match(patch, /tok/)
   } finally {
+    process.chdir(cwd)
     await rm(dir, { recursive: true, force: true })
   }
 })
