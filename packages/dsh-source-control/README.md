@@ -26,9 +26,10 @@ commits are made from the terminal or by an agent.
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
-- The panel's header **is the worktree list**: the first row is the primary
-  worktree (the session workspace directory, upper case) and every other
-  worktree follows (folder name first, branch after it). No separate title /
+- The panel's header **is the worktree list**: the first row is special — the
+  primary worktree shown as the session workspace directory only (upper case,
+  no worktree icon, no branch text) — and every other worktree follows (worktree
+  icon + folder name, branch after it). No separate title /
   branch row and no branch-switching or branch-creation entries (with worktrees
   around it is ambiguous which working tree a switch would hit — use the
   terminal or an agent); `checkout` / `createBranch` stay available on the Host

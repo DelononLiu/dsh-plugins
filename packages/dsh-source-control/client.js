@@ -1277,6 +1277,9 @@ window.__ModuleLoader__.load({
         const hint = active
           ? t('worktrees.viewing')
           : isSessionRow ? t('worktrees.back') : t('worktrees.open')
+        // The primary row is special: it is the workspace header, so no
+        // worktree glyph and no branch text — just the upper-case folder name.
+        // It still clicks to go back to the session worktree.
         return h(
           'button',
           {
@@ -1291,9 +1294,9 @@ window.__ModuleLoader__.load({
             title: hint + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
-          h(Glyph, { name: 'worktree', size: 13 }),
+          isRoot ? null : h(Glyph, { name: 'worktree', size: 13 }),
           h('span', { className: 'dsc-wtName' }, isRoot ? folder.toUpperCase() : folder),
-          h('span', { className: 'dsc-wtBranch' }, branch),
+          isRoot ? null : h('span', { className: 'dsc-wtBranch' }, branch),
         )
       }
 
