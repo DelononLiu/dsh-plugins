@@ -1,22 +1,16 @@
 {
   // Host aggregate for Typert generation（官方 WorkspaceAnalyzer 需求）。
   // 经 references 指向各包 tsconfig.json——generator 的 loadRegistrations
-  // 只读 projectReferences 发现包。typert-protocol 为 vendored 源码
-  // （构建期 @Remote 符号解析必需：generator 的 isTypeMetaSymbol 要求符号
-  // 声明位于 workspace 注册包内）。paths 仅此配置生效——包的 tsc 编译用
-  // node_modules 解析 protocol（npm 已装 rc.1），不受源码干扰。
+  // 只读 projectReferences 发现包。
+  //
+  // 注：原 paths 映射 + references 里的 packages/typert-protocol（vendored
+  // 源码镜像）已随该包删除；protocol 现按 node_modules 里的 npm 版解析。
+  // dsh-user / dsh-console 亦已删除，故一并移出 references。
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "paths": {
-      "@deepseek-ai/dsh-typert-protocol": ["./packages/typert-protocol/src/index.ts"],
-      "@deepseek-ai/dsh-typert-protocol/types": ["./packages/typert-protocol/src/types.ts"]
-    }
+    "noEmit": true
   },
   "references": [
-    { "path": "./packages/typert-protocol" },
-    { "path": "./packages/dsh-user" },
-    { "path": "./packages/dsh-console/tsconfig.host.json" },
     { "path": "./packages/dsh-quick-nav" },
     { "path": "./packages/dsh-focus-session" }
   ]
