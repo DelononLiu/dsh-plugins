@@ -258,11 +258,11 @@ profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名
 | --- | --- | --- | --- |
 | ~~dsh-wsl-bridge / dsh-ssh-bridge~~ | ~~适配层·执行面~~ | ~~WSL / SSH 执行面桥：常驻 bash、远程文件工具、挂载点与会话自动切换~~ | 🗑 **2026-10-31 源码删除**（`3486390`）、**2026-11-29 从桌面 profile 卸载**；远程执行面由 dsh-remote-dev 接管 |
 
-| dsh-remote-dev | 适配层·远程开发 | **WSL/SSH 统一设备模型**（协议是设备的一个字段）：设备档案（`$DSH_HOME/remote-dev/devices.json`，不含密钥）+ 设置页「远程开发」（增删改/启用、连接测试、~/.ssh/config 导入、生效连接 `ssh -G` 诊断、浏览入口）+ 右栏远程文件浏览器（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ **Remote SSH 会话模式**（`~/.dsh-remote-dev/<deviceId>/…` 挂载 + preset 内标准 `bash`/`read`/`write`/`edit`/`grep`/`glob`，设备由挂载 cwd 决定）+ **官方工作区文件面板与侧栏终端跟随远端**（包装 `workspaceFiles` 与 `spawnTerminal`）+ 回环路由 `/api/dsh-remote-dev`；SSH 传输与帧协议源自 ssh 桥 | 🧪 **0.4.0**（90 测试，真机 OpenSSH 验证）；会话执行面已就绪，剩余：变更监听/内容搜索、选择器/workspace 深度集成、后台任务、危险命令护栏（要求内核 ≥0.2.2-rc.5）；设计见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-plugin.md) |
+| dsh-remote-dev | 适配层·远程开发 | **WSL/SSH 统一设备模型**（协议是设备的一个字段）：设备档案（`$DSH_HOME/remote-dev/devices.json`，不含密钥）+ 设置页「远程开发」（增删改/启用、连接测试、~/.ssh/config 导入、生效连接 `ssh -G` 诊断、浏览入口）+ 右栏远程文件浏览器（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ **Remote SSH 会话模式**（`~/.dsh-remote-dev/<deviceId>/…` 挂载 + preset 内标准 `bash`/`read`/`write`/`edit`/`grep`/`glob`，设备由挂载 cwd 决定）+ **官方工作区文件面板与侧栏终端跟随远端**（包装 `workspaceFiles` 与 `spawnTerminal`）+ **composite `ctx.fs`**（mount 路径/target 读写远端，其余委托本地）+ 回环路由 `/api/dsh-remote-dev`；SSH 传输与帧协议源自 ssh 桥 | 🧪 **0.5.0**（166 测试，真机 OpenSSH 验证）；会话执行面已就绪，剩余：变更监听/内容搜索、选择器/workspace 深度集成、后台任务、危险命令护栏（要求内核 ≥0.2.2-rc.5）；设计见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-plugin.md)，session world 见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-session-world.md) |
 
 > 2026-10-31 从仓库外**原样导入**（纯 ESM JS，无构建步骤、无 tsconfig），不进任何 profile；启用前置条件是内核基线先迁到 ≥0.2.1-rc.2。决策、排除物与代价见 [note](../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
 
-> `dsh-remote-dev` 不是对两个桥的 fork：它用同一个**远程设备**概念重新组织配置与浏览，先落地“看得见”的部分；执行面迁移按顺序在其上补（持久 shell → fs/subprocess seam → 挂载/会话自动应用）；旧桥已删除。
+> `dsh-remote-dev` 不是对两个桥的 fork：它用同一个**远程设备**概念重新组织配置与浏览，先落地“看得见”的部分；执行面迁移按顺序在其上补（持久 shell → fs seam → 挂载/会话自动应用）；`ctx.fs` 已按 mount 路由，`subprocess` 仍未 world 化；旧桥已删除。
 
 ### 社区直接采用（vendored，相似度极高不重复造）
 
