@@ -80,7 +80,10 @@ export function createLocalFs() {
       }
     },
 
-    async lstat(target) {
+    async lstat(pathOrTarget, options) {
+      const target = typeof pathOrTarget === 'string'
+        ? await api.resolve(pathOrTarget, options)
+        : pathOrTarget
       try {
         const info = await fs.lstat(target.targetKey)
         return {

@@ -125,7 +125,17 @@ export async function resolveRoot(fs, options = {}) {
 export async function resolveTasksDir(fs, root, tasksDir) {
   const raw = typeof tasksDir === 'string' && tasksDir.trim() !== '' ? tasksDir.trim() : DEFAULT_TASKS_DIR
   if (raw.includes('\0')) throw new ProjectError('bad-tasks-dir', 'tasksDir 含 NUL 字符')
-  return containedTarget(fs, root, raw)
+  const target = await containedTarget(fs, root, raw)
+  let info
+  try {
+    info = await fs.lstat(target.displayPath, { cwd: root.displayPath })
+  } catch (error) {
+    if (!isMissing(error)) throw ioError('无法检查 Task 目录', error)
+  }
+  if (info?.type === 'symlink') {
+    throw new ProjectError('escape', `Task 目录不能是符号链接：${target.displayPath}`)
+  }
+  return target
 }
 
 /** Resolve one Task file target inside the Task directory. */

@@ -311,6 +311,16 @@ test('symlinked Task files that escape the root are skipped', async t => {
   assert.equal(scan.skipped, 1)
 })
 
+test('a symlinked tasks directory cannot escape the project root', async t => {
+  const dir = await project(t)
+  const outside = await project(t)
+  await mkdir(join(outside, 'tasks'), { recursive: true })
+  await symlink(join(outside, 'tasks'), join(dir, 'tasks'))
+  const result = await run(dir, '')
+  assert.equal(result.kind, 'error')
+  assert.match(result.text, /逃逸项目根|Task 目录不能是符号链接/u)
+})
+
 test('binary and oversized files are skipped and counted', async t => {
   const dir = await project(t)
   const tasks = join(dir, 'tasks')
