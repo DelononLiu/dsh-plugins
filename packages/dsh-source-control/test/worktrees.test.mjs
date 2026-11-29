@@ -62,6 +62,8 @@ test('parseWorktreeList reads primary, linked, detached, and prunable records', 
   assert.equal(worktrees[0].primary, true)
   assert.equal(worktrees[0].current, true)
   assert.equal(worktrees[0].branch, 'main')
+  assert.equal(worktrees[0].cwd, '/home/me/repo')
+  assert.equal(worktrees[1].cwd, '/home/me/wt-feature')
   assert.equal(worktrees[1].branch, 'feature/x')
   assert.equal(worktrees[1].current, false)
   assert.equal(worktrees[2].detached, true)
@@ -78,9 +80,11 @@ test('parseWorktreeList applies the host path conversion and trailing-slash matc
     // only for display.
     currentPath: '/mnt/c/repo/',
     convert: (path) => 'C:' + path.slice('/mnt/c'.length).replaceAll('/', '\\'),
+    resolveCwd: (path) => 'mount:' + path,
   })
   assert.equal(converted.length, 1)
   assert.equal(converted[0].path, 'C:\\repo')
+  assert.equal(converted[0].cwd, 'mount:/mnt/c/repo')
   assert.equal(converted[0].current, true)
 })
 
@@ -98,6 +102,8 @@ test('readStatus reports the worktree list and marks the current one', async (t)
   assert.equal(linkedFromPrimary.current, false)
   assert.equal(linkedFromPrimary.branch, 'feature/x')
   assert.equal(linkedFromPrimary.path, linked)
+  assert.equal(linkedFromPrimary.cwd, linked)
+  assert.equal(primary.cwd, repo)
 
   const fromLinked = await readStatus(linked, 20000)
   assert.equal(fromLinked.ok, true)
@@ -106,6 +112,7 @@ test('readStatus reports the worktree list and marks the current one', async (t)
   const current = fromLinked.status.worktrees.find((entry) => entry.current === true)
   assert.equal(current.branch, 'feature/x')
   assert.equal(current.path, linked)
+  assert.equal(current.cwd, linked)
 })
 
 test('readStatus on a plain single-worktree repository has one current entry', async (t) => {

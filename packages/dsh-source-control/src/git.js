@@ -284,8 +284,17 @@ export async function readStatus(cwd, timeoutMs) {
   const convertWorktreePath = mount !== undefined
     ? (path) => path
     : resolveGitStrategy().kind === 'wsl' ? (path) => fromWslPath(path, cwd) : (path) => path
+  // `cwd` is the spelling `/status` accepts for that worktree: a remote worktree
+  // maps back through the mount tree, everything else reuses the display path.
+  const resolveWorktreeCwd = mount !== undefined
+    ? (path) => hostMountPath(mount.deviceId, path)
+    : convertWorktreePath
   const worktrees = worktreeList.code === 0 && worktreeList.failed !== true
-    ? parseWorktreeList(worktreeList.stdout, { currentPath: insideRoot, convert: convertWorktreePath })
+    ? parseWorktreeList(worktreeList.stdout, {
+      currentPath: insideRoot,
+      convert: convertWorktreePath,
+      resolveCwd: resolveWorktreeCwd,
+    })
     : []
 
   return {
@@ -484,14 +493,17 @@ export function clampCommitLimit(value) {
  * The first record is the primary worktree, the rest are linked worktrees.
  * `current` marks the worktree the panel is looking at, so the client can skip
  * it (the branch row already represents it) and indent the others under it.
+ * `cwd` is the host path that can be passed back to `/status` to view that
+ * worktree (a remote worktree maps through the mount tree).
  *
  * @param {string} text
- * @param {{currentPath?: string, convert?: (path: string) => string}} [options]
+ * @param {{currentPath?: string, convert?: (path: string) => string, resolveCwd?: (path: string) => string}} [options]
  * @returns {object[]}
  */
 export function parseWorktreeList(text, options = {}) {
   const currentPath = normalizeWorktreePath(options.currentPath)
   const convert = typeof options.convert === 'function' ? options.convert : (path) => path
+  const resolveCwd = typeof options.resolveCwd === 'function' ? options.resolveCwd : convert
   const entries = []
   for (const line of String(text ?? '').split('\n')) {
     if (line.startsWith('worktree ')) {
@@ -511,6 +523,7 @@ export function parseWorktreeList(text, options = {}) {
     const gitPath = entry.path
     return {
       path: convert(gitPath),
+      cwd: resolveCwd(gitPath),
       head: entry.head.slice(0, 7),
       branch: entry.branch,
       bare: entry.bare,

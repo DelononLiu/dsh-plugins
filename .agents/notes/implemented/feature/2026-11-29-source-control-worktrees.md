@@ -23,8 +23,9 @@ VS Code 的参照实现：1.103 起在 **Source Control Repositories** 视图里
    - 会话在**主工作树**里：其余工作树缩进挂在分支行下（分支名 / `HEAD <短哈希>` + 目录名，`prunable` 置灰）；
    - 会话在**链接工作树**里：主工作树降级为根行（`data-root`，不缩进），当前工作树带「当前」徽标缩进其下，层级仍是「main → 工作树」而不是把 main 塞到 feature 分支下面；
    - 工作树数量 < 2（没有链接工作树）时整块不渲染 —— 版式与之前完全一致；
-   - 只读展示：不带创建 / 删除 / 打开动作（VS Code 的 Repositories 右键菜单本版不做）。
-3. 文案只加 `worktrees.label`（工作树）与 `worktrees.current`（当前）两个键，行内 `title` 给出完整路径。
+   - 行可点击：点击任一工作树把面板切到该工作树（见下一条）；创建 / 删除 / 打开动作本版不做（VS Code 的 Repositories 右键菜单未实现）。
+3. **切换查看工作树**：`/status` 的每个工作树条目额外携带宿主可解析的 `cwd`（remote-dev 工作树经 `hostMountPath` 映射回挂载树，其余复用显示路径）。客户端点击工作树行后，把 `viewCwd` 换成该 `cwd` 重新取 `/status`、`/commits`、diff 与提交详情，暂存/放弃/同步/分支等操作也落在该工作树上；分支行出现 `工作树 · <目录> ×` 提示，点击回到会话工作树；切到会话自己的工作树时视为清除选择（不显示提示）。若目标工作树已失效（prune/删除），`refresh` 报错并自动退回会话工作树。切换后旧的 diff / 提交详情视图立即清空。
+4. 文案加 `worktrees.label`（工作树）、`worktrees.current`（当前）、`worktrees.open`（点击查看该工作树）、`worktrees.viewing`（工作树）、`worktrees.back`（返回当前工作区）；行内 `title` 给出完整路径。
 
 ## Alternatives
 
@@ -37,6 +38,7 @@ VS Code 的参照实现：1.103 起在 **Source Control Repositories** 视图里
 ## Consequences
 
 - `/status` 每次轮询多一个 git 子进程（读取 `.git/worktrees`，很便宜）；工作树信息随 4 秒轮询、聚焦刷新和操作后刷新一起更新。
-- 单工作树仓库零视觉变化；有链接工作树时顶部多出一小块缩进树，最多 120px 高、内部滚动。
+- 单工作树仓库零视觉变化；有链接工作树时顶部多出一小块缩进树，最多 120px 高、内部滚动；点击行可切换查看。
+- 工作树切换只影响面板的“查看目标”，不改变会话工作区本身；`refresh` 的 4 秒轮询跟随选中工作树。
 - 远端工作区展示的是设备侧路径；工作树的创建/删除/打开仍走 git 命令或 VS Code，本面板只读。
 - 新增 `test/worktrees.test.mjs`（解析、路径转换、主/链接工作树 `current` 标记、单工作树仓库），文档 `README.md` / `docs/DETAIL.md` 同步更新。

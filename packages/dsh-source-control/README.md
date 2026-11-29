@@ -30,8 +30,10 @@ commits are made from the terminal or by an agent.
 - Worktrees: `/status` also runs `git worktree list --porcelain`, and the panel
   indents linked worktrees under the branch row (the current one is represented
   by that row; from a linked-worktree session the primary becomes a root row).
-  A single-worktree repository renders nothing extra. Display only — no
-  create/delete/open actions yet.
+  A single-worktree repository renders nothing extra. Each row also exposes the
+  host-resolvable `cwd`: clicking a worktree reloads CHANGES/COMMITS/diffs and
+  routes operations to that working tree, with a chip to return to the
+  session's own worktree. No create/delete/open actions yet.
 
 ## Remote workspaces
 

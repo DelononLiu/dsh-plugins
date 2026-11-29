@@ -80,6 +80,9 @@ window.__ModuleLoader__.load({
       'split.label': '拖动调整改动区与提交历史区的高度',
       'worktrees.label': '工作树',
       'worktrees.current': '当前',
+      'worktrees.open': '点击查看该工作树',
+      'worktrees.viewing': '工作树',
+      'worktrees.back': '返回当前工作区',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -147,6 +150,9 @@ window.__ModuleLoader__.load({
       'split.label': 'Drag to resize the changes and commits areas',
       'worktrees.label': 'Worktrees',
       'worktrees.current': 'Current',
+      'worktrees.open': 'Open this worktree',
+      'worktrees.viewing': 'Worktree',
+      'worktrees.back': 'Back to the workspace worktree',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -331,6 +337,24 @@ window.__ModuleLoader__.load({
       } catch {
         // private mode or no storage
       }
+    }
+
+    /**
+     * Whether two working-tree paths name the same directory. Windows spellings
+     * compare case-insensitively; POSIX ones stay exact.
+     *
+     * @param {unknown} a
+     * @param {unknown} b
+     * @returns {boolean}
+     */
+    function sameWorktreePath(a, b) {
+      const normalize = (value) => String(value ?? '').replace(/[\\/]+$/u, '')
+      const left = normalize(a)
+      const right = normalize(b)
+      if (left === '' || right === '') return false
+      if (left === right) return true
+      const windowsStyle = /^[A-Za-z]:[\\/]/u.test(left) || left.includes('\\')
+      return windowsStyle && left.toLowerCase() === right.toLowerCase()
     }
 
     function baseName(path) {
@@ -922,10 +946,20 @@ window.__ModuleLoader__.load({
       const [resizing, setResizing] = useState(false)
       const [menu, setMenu] = useState(null)
       const [branchDraft, setBranchDraft] = useState('')
+      /** Worktree being viewed; null = the one the session runs in. */
+      const [worktreeView, setWorktreeView] = useState(null)
 
       const busyRef = useRef(false)
       const cwdRef = useRef(cwd)
       cwdRef.current = cwd
+
+      const viewCwd = worktreeView === null
+        ? cwd
+        : (typeof worktreeView.cwd === 'string' && worktreeView.cwd !== '' ? worktreeView.cwd : worktreeView.path)
+      const viewCwdRef = useRef(viewCwd)
+      viewCwdRef.current = viewCwd
+      const worktreeViewRef = useRef(worktreeView)
+      worktreeViewRef.current = worktreeView
 
       const repo = typeof status?.root === 'string' && status.root !== '' ? status.root : cwd
       const repoRef = useRef(repo)
@@ -939,7 +973,7 @@ window.__ModuleLoader__.load({
       const splitDragRef = useRef(null)
 
       const refresh = useCallback(async () => {
-        const target = cwdRef.current
+        const target = viewCwdRef.current
         if (target === '') {
           setStatus(null)
           return
@@ -947,6 +981,16 @@ window.__ModuleLoader__.load({
         const data = await fetchStatus(target)
         if (data.ok === false) {
           setError(typeof data.error === 'string' && data.error !== '' ? data.error : t('error.readStatus'))
+          // A stale/pruned worktree: fall back to the session's own worktree.
+          if (worktreeViewRef.current !== null) {
+            setWorktreeView(null)
+            setStatus(null)
+          }
+          return
+        }
+        if (worktreeViewRef.current !== null && data.status?.isRepo !== true) {
+          setWorktreeView(null)
+          setStatus(null)
           return
         }
         setStatus(data.status)
@@ -998,6 +1042,25 @@ window.__ModuleLoader__.load({
         loadCommits(commitsLimit)
       }, [status, repo, commitsLimit, loadCommits])
 
+      // Switching worktree (or session) reloads: the old status belongs to
+      // another working tree.
+      useEffect(() => {
+        setStatus(null)
+        if (viewCwd === '') return
+        refresh()
+      }, [viewCwd, refresh])
+
+      // A different working tree gets a clean panel (no stale diff/commit view).
+      useEffect(() => {
+        setView({ kind: 'list' })
+        setDiffState({ loading: false, error: '', diff: null })
+        setCommitState({ loading: false, error: '', detail: null, diff: null })
+      }, [viewCwd])
+
+      useEffect(() => {
+        setWorktreeView(null)
+      }, [cwd])
+
       useEffect(() => {
         let disposed = false
         const tick = () => {
@@ -1005,7 +1068,6 @@ window.__ModuleLoader__.load({
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
           refresh()
         }
-        tick()
         const timer = setInterval(tick, POLL_MS)
         const onFocus = () => refresh()
         window.addEventListener('focus', onFocus)
@@ -1276,34 +1338,50 @@ window.__ModuleLoader__.load({
       // still reads "main → worktrees" instead of nesting main under a feature.
       const worktreeList = status?.isRepo === true && Array.isArray(status.worktrees) ? status.worktrees : []
       const primaryWorktree = worktreeList.find((entry) => entry.primary === true) ?? null
+      // `current` is what `/status` was asked for — i.e. the worktree on screen.
       const currentWorktree = worktreeList.find((entry) => entry.current === true) ?? null
-      const currentIsPrimary = currentWorktree !== null && currentWorktree.primary === true
-      const worktreeRoot = currentIsPrimary ? null : primaryWorktree
+      const worktreeRoot = currentWorktree === null || currentWorktree.primary === true ? null : primaryWorktree
       const worktreeChildren = worktreeList.filter((entry) => {
         if (entry === worktreeRoot) return false
-        if (entry.current === true && worktreeRoot === null) return false
+        if (entry.current === true) return false
         return true
       })
+      const worktreeCount = worktreeChildren.length + (worktreeRoot === null ? 0 : 1)
+
+      const openWorktree = (entry) => {
+        if (entry.current === true || entry.prunable === true) return
+        setMenu(null)
+        const target = typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path
+        // Clicking the worktree the session already runs in is the same as
+        // clearing the selection (no chip for the workspace itself).
+        if (sameWorktreePath(target, cwdRef.current)) {
+          setWorktreeView(null)
+          return
+        }
+        setWorktreeView({ path: entry.path, cwd: entry.cwd, branch: entry.branch })
+      }
 
       const renderWorktreeRow = (entry, isRoot) => {
         const label = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
         return h(
-          'div',
+          'button',
           {
             key: (isRoot ? 'root:' : 'wt:') + entry.path + '\n' + label,
+            type: 'button',
             className: 'dsc-wtRow',
             'data-root': isRoot ? 'true' : undefined,
             'data-prunable': entry.prunable === true ? 'true' : undefined,
-            title: t('worktrees.label') + ': ' + label + '\n' + entry.path,
+            disabled: entry.prunable === true,
+            title: t('worktrees.open') + '\n' + label + '\n' + entry.path,
+            onClick: () => openWorktree(entry),
           },
           h(Glyph, { name: 'branch', size: 12 }),
           h('span', { className: 'dsc-wtBranch' }, label),
           h('span', { className: 'dsc-wtPath' }, baseName(entry.path)),
-          entry.current === true ? h('span', { className: 'dsc-wtBadge' }, t('worktrees.current')) : null,
         )
       }
 
-      const worktreeRows = worktreeList.length < 2 || (worktreeRoot === null && worktreeChildren.length === 0)
+      const worktreeRows = worktreeList.length < 2 || worktreeCount === 0
         ? null
         : h(
           'div',
@@ -1330,6 +1408,18 @@ window.__ModuleLoader__.load({
           (status.behind ?? 0) > 0
             ? h('span', { className: 'dsc-counter', title: t('branch.behind', { count: status.behind }) }, '↓' + String(status.behind))
             : null,
+          worktreeView === null
+            ? null
+            : h('button', {
+              type: 'button',
+              className: 'dsc-wtChip',
+              title: t('worktrees.back'),
+              'aria-label': t('worktrees.back'),
+              onClick: () => setWorktreeView(null),
+            },
+            h(Glyph, { name: 'branch', size: 12 }),
+            h('span', { className: 'dsc-wtChipLabel' }, baseName(worktreeView.path)),
+            h('span', { className: 'dsc-wtChipReset', 'aria-hidden': true }, '×')),
           h('span', { className: 'dsc-flex' }),
           h('button', {
             type: 'button',
@@ -1595,13 +1685,19 @@ window.__ModuleLoader__.load({
 .dsc-iconBtn:disabled{opacity:.45;cursor:default}
 .dsc-iconBtn.small{width:22px;height:22px}
 .dsc-worktrees{display:flex;flex-direction:column;gap:1px;padding-left:16px;max-height:120px;overflow-y:auto}
-.dsc-wtRow{position:relative;display:flex;align-items:center;gap:6px;min-height:22px;padding:2px 4px 2px 12px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-wtRow{position:relative;display:flex;align-items:center;gap:6px;width:100%;min-height:22px;padding:2px 4px 2px 12px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;font:inherit;font-size:12px;text-align:left;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer}
 .dsc-wtRow::before{content:'';position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12))}
 .dsc-wtRow:last-child::before{bottom:50%}
 .dsc-wtRow::after{content:'';position:absolute;left:0;top:50%;width:9px;height:1px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12))}
 .dsc-wtRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .dsc-wtRow svg{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dsc-wtRow[data-prunable="true"]{opacity:.5}
+.dsc-wtRow[data-prunable="true"]{opacity:.5;cursor:default}
+.dsc-wtRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+.dsc-wtChip{display:inline-flex;align-items:center;gap:4px;max-width:180px;height:20px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:11px;line-height:1;cursor:pointer}
+.dsc-wtChip:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-wtChip svg{flex:none;color:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-wtChipLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dsc-wtChipReset{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
