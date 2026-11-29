@@ -75,3 +75,75 @@ test('installTerminalRedirect rewrites only mount-cwd specs', async () => {
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test('installTerminalRedirect hands ssh2 devices the remote PTY directly', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'rd-term-'))
+  try {
+    const config = { mountHome: home, mountRootName: '.dsh-remote-dev' }
+    const mountCwd = remoteToMount('rd-box', '/home/me/proj', { home, rootName: config.mountRootName })
+    class Provider {
+      async spawnTerminal() {
+        return { from: 'pty' }
+      }
+    }
+    const provider = new Provider()
+    const requests = []
+    const restore = installTerminalRedirect(undefined, undefined, provider, {
+      store,
+      config,
+      transportFor: async () => ({
+        kind: 'ssh2',
+        openTerminal: async (request) => {
+          requests.push(request)
+          return { from: 'ssh2' }
+        },
+      }),
+    })
+    try {
+      const handle = await provider.spawnTerminal({ argv: ['bash'], cwd: mountCwd, cols: 120, rows: 40, terminalType: 'xterm-256color' })
+      assert.deepEqual(handle, { from: 'ssh2' })
+      assert.deepEqual(requests, [{ cols: 120, rows: 40, term: 'xterm-256color', workdir: '/home/me/proj' }])
+    } finally {
+      restore()
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a failing ssh2 terminal falls back to the system argv', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'rd-term-'))
+  try {
+    const config = { mountHome: home, mountRootName: '.dsh-remote-dev' }
+    const mountCwd = remoteToMount('rd-box', '/home/me/proj', { home, rootName: config.mountRootName })
+    class Provider {
+      constructor() {
+        this.specs = []
+      }
+
+      async spawnTerminal(spec) {
+        this.specs.push(spec)
+        return { from: 'pty' }
+      }
+    }
+    const provider = new Provider()
+    const restore = installTerminalRedirect(undefined, undefined, provider, {
+      store,
+      config,
+      transportFor: async () => ({
+        kind: 'ssh2',
+        openTerminal: async () => {
+          throw new Error('auth failed')
+        },
+      }),
+    })
+    try {
+      await provider.spawnTerminal({ argv: ['bash'], cwd: mountCwd })
+      assert.deepEqual(provider.specs[0].argv.slice(0, 2), ['ssh', '-t'])
+    } finally {
+      restore()
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

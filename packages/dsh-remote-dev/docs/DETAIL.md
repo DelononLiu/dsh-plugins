@@ -40,7 +40,7 @@
 ### 官方「工作区文件」与终端跟随会话
 
 - 会话工作区是 remote-dev 挂载时，右侧边栏**官方 Files 面板**直接显示远端目录：宿主 `workspaceFiles` Remote 服务的 `list/stat/read/readBytes/search` 在挂载路径上改由远端设备应答，其余路径仍走原实现；文件预览与 resource 系统因此也能读远端内容。
-- 在该工作区打开的**侧边栏终端**会被改写成 `ssh -t <target> "cd -- <远端> && exec bash -l"`（WSL 用 `wsl.exe --cd <远端> -e bash -l`），即终端直接进入远端世界；非挂载 cwd 的终端不受影响。
+- 在该工作区打开的**侧边栏终端**直接进入远端世界：SSH 设备走传输层（默认 ssh2）的远端 PTY（`exec { pty }`，终端即通道本身，没有本地 `ssh -t` 子进程）；ssh2 不可用或连接失败时退回 `ssh -t <target> "cd -- <远端> && exec bash -l"`；WSL 用 `wsl.exe --cd <远端> -e bash -l`。非挂载 cwd 的终端不受影响。
 - 两处都是对活动服务做原型方法包装，插件卸载/停用时恢复；只对挂载根下的路径生效。
 
 ### 右侧边栏：远程文件（独立浏览器）
@@ -49,7 +49,7 @@
 - 目录按需读取：目录在前、文件其次、链接/其他在后（服务端排序）；显示文件大小 / “文件夹” / “链接”，超过 500 条截断并提示。
 - **悬停预览**：悬停文件 220ms 后读取最多 64 KiB，弹层显示前 60 行（等宽字体）；二进制文件与空文件显示提示；超出预算提示“已截断，共 X”。弹层优先出现在行右侧，空间不足时翻到左侧并限制在视口内。
 - **点击固定**：点击文件把预览固定，移开鼠标不消失；Esc、滚动或关闭按钮取消。
-- 侧边栏「+」引导页也提供“远程文件”入口。
+- 侧边栏「+」引导页**不再**单列“远程文件”入口（远程文件面板仍可从设置页「浏览文件」或「作为工作区打开」打开）。
 
 ### 旧桥工作区
 
@@ -60,9 +60,13 @@
 ## 数据与协议
 
 - 设备档案保存在 `$DSH_HOME/remote-dev/devices.json`（无 `DSH_HOME` 时 `~/.dsh/remote-dev/devices.json`）；可用插件行配置 `dataFile` 改路径。写盘为临时文件 + rename，保存串行化，避免并发覆盖。
-- **不保存任何密钥**：SSH 走系统 OpenSSH（`BatchMode`、`~/.ssh/config`、key/agent），WSL 走发行版用户。
+- **不保存任何密钥**：SSH 的凭据来自 `~/.ssh/config` 的 identity 文件与 OpenSSH agent，WSL 走发行版用户。
 - 远程路径只接受绝对 POSIX 路径、≤4096 字符、无 NUL/换行；路径以 base64 嵌入脚本，文件名无法改变命令。所有路由**仅回环**。
-- 协议层：SSH 复用 `dsh-ssh-bridge` 的 `ssh` argv 约定（`-o BatchMode=yes` 等 + `exec bash -lc '<script>'`）；WSL 用 `wsl.exe [-d distro] [-u user] -e bash -lc '<script>'`。
+- 协议层：SSH 由设备 `transport` 决定——
+  - `auto`（默认）：预检决定，`ssh -G` 展开出 hostname/user/port/identityfile/proxyjump/proxycommand 后，有 ProxyJump / ProxyCommand / 只有加密私钥且无 agent 时落回系统 `ssh`，否则走 ssh2；决定在连接前做出，不做事后重试，每设备记录一次原因。
+  - `ssh2`：进程内 ssh2 客户端，一设备一条连接（keepalive + 断线重连），`exec` / 常驻 shell / 远端 PTY 都是该连接上的 channel；主机密钥按 `known_hosts` 校验（支持 hashed 条目），`accept-new` 才记录新主机，不匹配一律失败。
+  - `system`：系统 `ssh` 客户端（`-o BatchMode=yes` + `exec bash -lc '<script>'`），即引入传输层之前的行为。
+- WSL 协议始终用 `wsl.exe [-d distro] [-u user] -e bash -lc '<script>'`。
 
 ## 限制
 

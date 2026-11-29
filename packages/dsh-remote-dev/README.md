@@ -100,13 +100,33 @@ Sidebar **Files** panel lists the remote tree (the host `workspaceFiles` service
 is patched to route mount paths to the device), so there is no separate file
 browser to open for daily use: the normal workspace Files tab, its previews and
 the resource system just show the remote files. And a **sidebar terminal** opened
-in that workspace starts an SSH (or WSL) login shell in the remote directory —
-you are in the remote world, not in the empty local mirror.
+in that workspace starts a login shell in the remote directory — a real ssh2 PTY
+for SSH devices, `wsl.exe --cd` for WSL — so you are in the remote world, not in
+the empty local mirror.
 
 The mount is still a local directory; the differences that remain are: change
 watching still observes the local mirror (refresh the panel after external
 changes), and the Files panel search/byte reads are served by the remote device
 with the limits described in [docs/DETAIL.md](docs/DETAIL.md).
+
+## Transports
+
+An SSH device reaches its host through one of two transports, chosen by the
+per-device `transport` field:
+
+| mode | behaviour |
+| --- | --- |
+| `auto` (default) | Preflight decides: ssh2 unless the endpoint needs something only the system client can do (`ProxyJump`, `ProxyCommand`, an encrypted identity with no agent). The decision is logged once per device and never retried after a failure, so one configuration always takes one path. |
+| `ssh2` | Always the in-process ssh2 client; a jump host or proxy command fails loudly instead of silently changing transports. |
+| `system` | Always the system `ssh` / `wsl.exe` client (the pre-transport behaviour). |
+
+The ssh2 transport keeps one connection per device (keepalive + reconnect),
+reads connection facts from `ssh -G` (so `~/.ssh/config`, `Include`, `Match`
+and the operator's own identity files still apply), and verifies host keys
+against `known_hosts` — including hashed entries. An unknown host is accepted
+only under OpenSSH's own policy (`accept-new` records it); a mismatch is always
+fatal. Terminals opened in a remote workspace use a real remote PTY over ssh2,
+so no local `ssh -t` process is involved.
 
 ## Device profiles
 
@@ -115,6 +135,7 @@ with the limits described in [docs/DETAIL.md](docs/DETAIL.md).
   "id": "rd-9c3c09ae5d54",
   "name": "Workstation",
   "protocol": "ssh",              // or "wsl"
+  "transport": "auto",            // auto | ssh2 | system
   "enabled": true,
   "defaultPath": "/srv/app",      // optional absolute POSIX path
   "ssh": { "host": "me@box", "port": "2222", "identity": "", "proxyJump": "" },
@@ -122,8 +143,9 @@ with the limits described in [docs/DETAIL.md](docs/DETAIL.md).
 }
 ```
 
-No secrets are stored: SSH uses `~/.ssh/config`, keys and the agent; WSL uses
-the distribution's user. Remote paths are validated (absolute POSIX, no NUL or
+No secrets are stored: SSH uses `~/.ssh/config`, keys and the agent (the ssh2
+transport asks `ssh -G` for the effective values, the system transport lets
+`ssh` apply them itself); WSL uses the distribution's user. Remote paths are validated (absolute POSIX, no NUL or
 line breaks) and carried base64 inside the generated script, so a file name can
 never change the command.
 

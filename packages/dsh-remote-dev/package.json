@@ -46,6 +46,9 @@
     }
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs test/transport/*.test.mjs"
+  },
+  "dependencies": {
+    "ssh2": "^1.17.0"
   }
 }

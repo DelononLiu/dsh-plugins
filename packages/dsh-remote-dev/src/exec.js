@@ -155,6 +155,8 @@ export function buildDeviceTerminalArgv(device, workdir, options) {
  *   env?: NodeJS.ProcessEnv,
  *   platform?: string,
  *   maxBuffer?: number,
+ *   transportFor?: (device: object) => Promise<object>,
+ *   supportsSsh2?: () => Promise<boolean>,
  * }} [options]
  */
 export function createRunner(options = {}) {
@@ -255,10 +257,34 @@ export function createRunner(options = {}) {
     }
   })
 
-  const runDevice = (device, command, request = {}) => runArgv(
-    buildDeviceArgv(device, command),
-    { timeoutMs: request.timeoutMs, input: request.input },
-  )
+  const runDevice = async (device, command, request = {}) => {
+    if (typeof options.transportFor === 'function') {
+      try {
+        const transport = await options.transportFor(device)
+        if (transport !== undefined && transport !== null && typeof transport.exec === 'function') {
+          return await transport.exec(command, {
+            timeoutMs: request.timeoutMs,
+            input: request.input,
+            signal: request.signal,
+          })
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          code: -1,
+          stdout: '',
+          stderr: messageOf(error),
+          timedOut: false,
+          missing: false,
+          signal: null,
+        }
+      }
+    }
+    return runArgv(
+      buildDeviceArgv(device, command),
+      { timeoutMs: request.timeoutMs, input: request.input },
+    )
+  }
 
   const availability = async () => {
     if (sshProbe === undefined) {
@@ -271,8 +297,14 @@ export function createRunner(options = {}) {
         wslProbe = runArgv(['wsl.exe', '--status'], { timeoutMs: 10_000 }).then((result) => !result.missing)
       }
     }
-    const [ssh, wsl] = await Promise.all([sshProbe, wslProbe])
-    return { ssh, wsl, platform }
+    const [sshBinary, wsl, ssh2] = await Promise.all([
+      sshProbe,
+      wslProbe,
+      typeof options.supportsSsh2 === 'function'
+        ? options.supportsSsh2().catch(() => false)
+        : Promise.resolve(false),
+    ])
+    return { ssh: sshBinary || ssh2, sshBinary, ssh2, wsl, platform }
   }
 
   return { runArgv, runDevice, availability }

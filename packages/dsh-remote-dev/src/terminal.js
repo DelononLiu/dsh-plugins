@@ -3,9 +3,12 @@
  *
  * DSH spawns every sidebar terminal through `subprocess.spawnTerminal({ argv,
  * cwd })` with the session's directory as `cwd`. A `cwd` under a device's mount
- * root asks for a terminal **in that workspace**, so the argv is rewritten to an
- * SSH or WSL login shell started in the remote directory — the same world the
- * session's tools use.
+ * root asks for a terminal **in that workspace**:
+ *
+ * - ssh2 transport → the channel itself is the PTY (`exec … { pty }`), so the
+ *   handle is returned directly and no local process is involved;
+ * - system transport → the argv is rewritten to an `ssh`/`wsl.exe` child process
+ *   started in the remote directory, exactly as before.
  *
  * Patching the provider's prototype (instead of the controller's `spawn`) keeps
  * every terminal allocation covered, including ones the controller spawns for
@@ -30,14 +33,32 @@ export function isRemoteLauncher(value) {
  * @param {object|undefined} logger - context logger.
  * @param {object|undefined} terminalController - the `ctx.terminalController` service (unused, kept for symmetry).
  * @param {object|undefined} subprocess - the `ctx.subprocess` service.
- * @param {{store: object, config: object}} deps
+ * @param {{store: object, config: object, transportFor?: (device: object) => Promise<object>}} deps
  * @returns {() => void} restoration.
  */
 export function installTerminalRedirect(logger, terminalController, subprocess, deps) {
   if (subprocess === undefined || subprocess === null) return () => {}
   return patchPrototypeMethod(subprocess, 'spawnTerminal', (original) => async function spawnTerminal(spec, ...rest) {
     const target = await resolveTerminalTarget(deps, spec?.cwd)
-    if (target === undefined || !Array.isArray(spec?.argv) || isRemoteLauncher(spec.argv[0])) {
+    if (target === undefined) return original.call(this, spec, ...rest)
+    if (typeof deps.transportFor === 'function') {
+      try {
+        const transport = await deps.transportFor(target.device)
+        if (transport?.kind === 'ssh2' && typeof transport.openTerminal === 'function') {
+          logger?.info?.('dsh-remote-dev: terminal for ' + target.device.name + ' opens on '
+            + target.remotePath + ' (ssh2 pty)')
+          return await transport.openTerminal({
+            cols: spec?.cols,
+            rows: spec?.rows,
+            term: spec?.terminalType,
+            workdir: target.remotePath,
+          })
+        }
+      } catch (error) {
+        logger?.warn?.('dsh-remote-dev: ssh2 terminal failed (' + messageOf(error) + '); falling back to the system client')
+      }
+    }
+    if (!Array.isArray(spec?.argv) || isRemoteLauncher(spec.argv[0])) {
       return original.call(this, spec, ...rest)
     }
     try {

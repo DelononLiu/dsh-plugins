@@ -16,6 +16,7 @@ import { createDeviceStore, resolveDeviceFile } from './src/devices.js'
 import { createRunner } from './src/exec.js'
 import { createShellPool } from './src/shell.js'
 import { buildWorldTools } from './src/world-tools.js'
+import { createTransportResolver } from './src/transport/index.js'
 
 /** Cordis plugin name for this entry (the preset row id is separate). */
 export const name = 'dsh-remote-dev:world'
@@ -42,10 +43,21 @@ export function apply(ctx, rawConfig) {
     file: resolveDeviceFile(config, process.env),
     logger: ctx.logger,
   })
-  const runner = createRunner()
-  const pool = createShellPool({ logger: ctx.logger })
+  /** @type {(device: object) => Promise<object>} */
+  let transportFor
+  const runner = createRunner({
+    transportFor: (device) => transportFor(device),
+    supportsSsh2: () => transportFor.supportsSsh2(),
+  })
+  const transport = createTransportResolver({ runner, logger: ctx.logger })
+  transportFor = transport
+  const pool = createShellPool({
+    logger: ctx.logger,
+    openShell: (device) => transport(device).then((resolved) => resolved.openShell()),
+  })
 
   ctx.effect(() => () => pool.disposeAll(), 'remote-dev world: persistent shells')
+  ctx.effect(() => () => transport.close(), 'remote-dev world: ssh2 connections')
   ctx.on('agent/disposed', ({ agent }) => {
     if (typeof agent?.id === 'string') pool.disposeAgent(agent.id)
   })

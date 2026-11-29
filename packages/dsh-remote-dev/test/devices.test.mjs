@@ -106,3 +106,20 @@ test('concurrent saves serialize into one valid file', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('transport defaults to auto and rejects unknown modes', () => {
+  const device = normalizeDevice({ name: 'box', protocol: 'ssh', ssh: { host: 'box' } })
+  assert.equal(device.transport, 'auto')
+  assert.equal(
+    normalizeDevice({ name: 'box', protocol: 'ssh', ssh: { host: 'box' }, transport: 'ssh2' }).transport,
+    'ssh2',
+  )
+  assert.equal(
+    normalizeDevice({ name: 'box', protocol: 'ssh', ssh: { host: 'box' }, transport: 'system' }).transport,
+    'system',
+  )
+  assert.throws(
+    () => normalizeDevice({ name: 'box', protocol: 'ssh', ssh: { host: 'box' }, transport: 'telnet' }),
+    /device.transport/,
+  )
+})

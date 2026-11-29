@@ -2,18 +2,18 @@
  * Persistent shell pool, one shell per (agent, device).
  *
  * A remote shell is the only honest way to give a session a real `cd`/`export`
- * experience; a one-shot SSH command cannot. Each shell is an `ssh … bash -l -s`
- * (or `wsl.exe … bash -l -s`) process driven over stdin/stdout with the framed
- * protocol in ./frame.js: commands are serialized, output boundaries are exact,
- * and stderr travels on its own stream.
+ * experience; a one-shot command cannot. Each shell is a `bash -l -s` on the far
+ * side driven over a transport channel with the framed protocol in ./frame.js:
+ * commands are serialized, output boundaries are exact, and stderr travels on
+ * its own stream.
  *
- * Failure policy: a shell that exits, times out or cannot spawn is torn down;
+ * The channel comes from a transport (`openShell`) so the same pool serves the
+ * ssh2 connection, an `ssh … bash -l -s` child process, or a fake in tests.
+ *
+ * Failure policy: a shell that exits, times out or cannot open is torn down;
  * the current call reports what it saw and the next call starts a fresh shell
  * with `shellRestarted: true`, so the model learns that earlier `cd`/exports are
  * gone instead of silently running in the wrong directory.
- *
- * Zero dependencies: Node built-ins and local modules only; the spawn function
- * is injectable so tests can drive this module without SSH.
  *
  * @module dsh-remote-dev/shell
  */
@@ -46,10 +46,15 @@ export function composeCommand(request) {
 /**
  * Create one device's shell pool.
  *
- * @param {{spawn?: Function, logger?: object}} [options]
+ * @param {{
+ *   spawn?: Function,
+ *   openShell?: (device: object) => Promise<object>,
+ *   logger?: object,
+ * }} [options]
  */
 export function createShellPool(options = {}) {
   const spawn = options.spawn ?? spawnProcess
+  const openShell = options.openShell
   const logger = options.logger
   /** @type {Map<string, object>} */
   const shells = new Map()
@@ -58,7 +63,7 @@ export function createShellPool(options = {}) {
     const key = String(agentId) + '\u0000' + device.id
     let shell = shells.get(key)
     if (shell === undefined) {
-      shell = createShell({ spawn, logger, agentId, device })
+      shell = createShell({ spawn, openShell, logger, agentId, device })
       shells.set(key, shell)
     } else {
       shell.useDevice(device)
@@ -102,19 +107,20 @@ export function createShellPool(options = {}) {
 }
 
 /**
- * One persistent shell process.
+ * One persistent shell channel.
  *
- * @param {{spawn: Function, logger?: object, agentId: string, device: object}} options
+ * @param {{spawn: Function, openShell?: Function, logger?: object, agentId: string, device: object}} options
  */
-function createShell({ spawn, logger, agentId, device }) {
+function createShell({ spawn, openShell, logger, agentId, device }) {
   let current = device
   let fingerprint = deviceKey(device)
-  let child = null
+  let channel = null
   let parser = null
   let pending = null
   let chain = Promise.resolve()
   let started = false
   let exitedLast = false
+  let opening = null
   /** Incremented on every stderr chunk so a settle can wait for that pipe. */
   let stderrSeen = 0
 
@@ -126,6 +132,16 @@ function createShell({ spawn, logger, agentId, device }) {
     fingerprint = nextKey
     current = next
     stop('device configuration changed')
+  }
+
+  function closeChannel() {
+    if (channel === null) return
+    try {
+      channel.close()
+    } catch {
+      // already gone
+    }
+    channel = null
   }
 
   function stop(reason) {
@@ -140,14 +156,7 @@ function createShell({ spawn, logger, agentId, device }) {
         shellRestarted: false,
       })
     }
-    if (child !== null) {
-      try {
-        child.kill()
-      } catch {
-        // already gone
-      }
-      child = null
-    }
+    closeChannel()
     parser = null
     exitedLast = true
     log('debug', 'remote-dev shell stopped: ' + reason)
@@ -167,9 +176,9 @@ function createShell({ spawn, logger, agentId, device }) {
     if (parser === null) return
     const result = parser.feed(String(chunk))
     if (!result.matched || pending === null) return
-    // stderr and stdout are separate OS pipes: the shell may have written its
-    // stderr before the frame ended, but Node can deliver that chunk after the
-    // stdout match. Settle once the stderr pipe has been quiet for a moment, so
+    // stderr and stdout are separate streams: the shell may have written its
+    // stderr before the frame ended, but the transport can deliver that chunk
+    // after the stdout match. Settle once stderr has been quiet for a moment, so
     // the call returns the command's full stderr instead of racing it.
     const waiter = pending
     pending = null
@@ -206,7 +215,10 @@ function createShell({ spawn, logger, agentId, device }) {
   }
 
   function fail(error) {
-    if (pending === null) return
+    if (pending === null) {
+      teardown()
+      return
+    }
     const waiter = pending
     pending = null
     finish(waiter, {
@@ -231,18 +243,47 @@ function createShell({ spawn, logger, agentId, device }) {
 
   function teardown() {
     parser = null
-    if (child !== null) {
-      try {
-        child.kill()
-      } catch {
-        // already gone
-      }
-      child = null
-    }
+    closeChannel()
     exitedLast = true
   }
 
-  function spawnShell() {
+  /**
+   * Open the shell through the transport (or a raw spawn for tests).
+   *
+   * @returns {Promise<object>} channel
+   */
+  function openChannel() {
+    if (opening !== null) return opening
+    opening = (async () => {
+      const next = typeof openShell === 'function'
+        ? await openShell(current)
+        : await spawnChannel()
+      channel = next
+      next.onData(onStdout)
+      next.onStderr?.(onStderr)
+      next.onExit((code, signal) => {
+        if (pending === null) {
+          teardown()
+          return
+        }
+        fail(new Error('the remote shell exited (code ' + String(code)
+          + (signal !== null && signal !== undefined ? ', signal ' + String(signal) : '')
+          + '); the next call starts a fresh shell'))
+      })
+      return next
+    })().finally(() => {
+      opening = null
+    })
+    return opening
+  }
+
+  /**
+   * Fallback channel over a local child process (kept for the WSL protocol and
+   * for tests that inject a spawn function).
+   *
+   * @returns {object}
+   */
+  function spawnChannel() {
     const argv = buildDeviceShellArgv(current)
     let proc
     try {
@@ -251,25 +292,27 @@ function createShell({ spawn, logger, agentId, device }) {
         windowsHide: true,
       })
     } catch (error) {
-      return { failed: true, message: 'cannot start ' + argv[0] + ': ' + messageOf(error) }
+      throw new Error('cannot start ' + argv[0] + ': ' + messageOf(error))
     }
     if (proc === undefined || proc === null) {
-      return { failed: true, message: 'the process seam returned no handle for ' + argv[0] }
+      throw new Error('the process seam returned no handle for ' + argv[0])
     }
-    proc.stdout?.on('data', onStdout)
-    proc.stderr?.on('data', onStderr)
-    proc.on('error', (error) => fail(new Error('cannot start ' + argv[0] + ': ' + messageOf(error))))
-    proc.on('close', (code, signal) => {
-      if (pending === null) {
-        teardown()
-        return
-      }
-      fail(new Error('the remote shell exited (code ' + String(code)
-        + (signal ? ', signal ' + String(signal) : '') + '); the next call starts a fresh shell'))
-    })
     proc.stdin?.on('error', () => {})
-    child = proc
-    return { failed: false }
+    return {
+      write: (payload) => {
+        proc.stdin?.write(payload)
+      },
+      onData: (listener) => proc.stdout?.on('data', (chunk) => listener(String(chunk))),
+      onStderr: (listener) => proc.stderr?.on('data', (chunk) => listener(String(chunk))),
+      onExit: (listener) => proc.on('close', (code, signal) => listener(code, signal)),
+      close: () => {
+        try {
+          proc.kill()
+        } catch {
+          // already gone
+        }
+      },
+    }
   }
 
   function run(request) {
@@ -278,22 +321,28 @@ function createShell({ spawn, logger, agentId, device }) {
     return task
   }
 
-  function execute(request) {
-    return new Promise((resolve) => {
-      let restarted = false
-      if (child === null) {
-        if (started && exitedLast) restarted = true
-        const spawned = spawnShell()
-        if (spawned.failed) {
-          resolve({ stdout: '', stderr: spawned.message, exitCode: -1, failed: true, shellRestarted: restarted })
-          return
+  async function execute(request) {
+    let restarted = false
+    if (channel === null) {
+      if (started && exitedLast) restarted = true
+      try {
+        await openChannel()
+      } catch (error) {
+        return {
+          stdout: '',
+          stderr: messageOf(error),
+          exitCode: -1,
+          failed: true,
+          shellRestarted: restarted,
         }
-        started = true
-        exitedLast = false
-      } else if (parser === null) {
-        restarted = started
       }
+      started = true
+      exitedLast = false
+    } else if (parser === null) {
+      restarted = started
+    }
 
+    return new Promise((resolve) => {
       parser = createFrameParser({ watchBytes: WATCH_BYTES })
       const timeoutMs = Number.isSafeInteger(request?.timeoutMs) && request.timeoutMs !== undefined
         ? Math.max(1_000, request.timeoutMs)
@@ -355,7 +404,7 @@ function createShell({ spawn, logger, agentId, device }) {
 
       const { payload } = buildFrame(composeCommand(request))
       try {
-        child?.stdin?.write(payload)
+        channel?.write(payload)
       } catch (error) {
         fail(new Error('cannot write to the remote shell: ' + messageOf(error)))
       }
@@ -384,7 +433,7 @@ function createShell({ spawn, logger, agentId, device }) {
  * @returns {string}
  */
 function deviceKey(device) {
-  return JSON.stringify([device?.protocol, device?.ssh ?? null, device?.wsl ?? null])
+  return JSON.stringify([device?.protocol, device?.ssh ?? null, device?.wsl ?? null, device?.transport ?? 'auto'])
 }
 
 /**

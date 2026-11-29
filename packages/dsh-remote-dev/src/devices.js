@@ -19,6 +19,9 @@ export const DEVICE_FILE_VERSION = 1
 /** Accepted protocols; WSL and SSH are two protocols of one remote-device model. */
 export const PROTOCOLS = Object.freeze(['ssh', 'wsl'])
 
+/** Accepted SSH transport modes: preflight choice, explicit ssh2, or the system client. */
+export const TRANSPORTS = Object.freeze(['auto', 'ssh2', 'system'])
+
 const DEVICE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u
 const SSH_TARGET = /^[A-Za-z0-9._@:%-]{1,255}$/u
 const JUMP_LIST = /^[A-Za-z0-9._@:%,\-]{1,512}$/u
@@ -82,6 +85,11 @@ export function normalizeDevice(input, options = {}) {
   const enabled = input.enabled === undefined ? true : input.enabled
   if (typeof enabled !== 'boolean') throw new Error('device.enabled must be a boolean')
 
+  const transport = input.transport === undefined || input.transport === ''
+    ? (options.existing?.transport ?? 'auto')
+    : input.transport
+  if (!TRANSPORTS.includes(transport)) throw new Error("device.transport must be 'auto', 'ssh2' or 'system'")
+
   const defaultPath = input.defaultPath === undefined ? '' : input.defaultPath
   if (typeof defaultPath !== 'string' || defaultPath.length > 4096
     || defaultPath.includes('\0') || /[\r\n]/u.test(defaultPath)
@@ -132,6 +140,7 @@ export function normalizeDevice(input, options = {}) {
     name,
     protocol,
     enabled,
+    transport,
     defaultPath,
     ssh,
     wsl,

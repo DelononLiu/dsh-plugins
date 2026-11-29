@@ -24,6 +24,7 @@ import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
 import { normalizeRemote } from './src/mount.js'
 import { installWorkspaceFilesBridge } from './src/workspace-files.js'
 import { installTerminalRedirect } from './src/terminal.js'
+import { createTransportResolver } from './src/transport/index.js'
 
 /** Cordis plugin name (the loader row id is `remote-dev`). */
 export const name = 'dsh-remote-dev'
@@ -48,10 +49,21 @@ export function apply(ctx, rawConfig) {
 
   const file = resolveDeviceFile(config, process.env)
   const store = createDeviceStore({ file, logger: ctx.logger })
-  const runner = createRunner()
-  const pool = createShellPool({ logger: ctx.logger })
+  /** @type {(device: object) => Promise<object>} */
+  let transportFor
+  const runner = createRunner({
+    transportFor: (device) => transportFor(device),
+    supportsSsh2: () => transportFor.supportsSsh2(),
+  })
+  const transport = createTransportResolver({ runner, logger: ctx.logger })
+  transportFor = transport
+  const pool = createShellPool({
+    logger: ctx.logger,
+    openShell: (device) => transport(device).then((resolved) => resolved.openShell()),
+  })
 
   ctx.effect(() => () => pool.disposeAll(), 'dsh-remote-dev: persistent shells')
+  ctx.effect(() => () => transport.close(), 'dsh-remote-dev: ssh2 connections')
   ctx.on('agent/disposed', ({ agent }) => {
     if (typeof agent?.id === 'string') pool.disposeAgent(agent.id)
   })
@@ -109,7 +121,9 @@ export function apply(ctx, rawConfig) {
   })
   ctx.inject(['terminalController', 'subprocess'], (scope) => {
     scope.effect(
-      () => installTerminalRedirect(scope.logger, scope.terminalController, scope.subprocess, { store, config }),
+      () => installTerminalRedirect(scope.logger, scope.terminalController, scope.subprocess, {
+        store, config, transportFor: (device) => transport(device),
+      }),
       'dsh-remote-dev: remote sidebar terminals',
     )
   })
