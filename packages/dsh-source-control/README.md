@@ -34,16 +34,14 @@ commits are made from the terminal or by an agent.
   hit — use the terminal or an agent); `checkout` / `createBranch` stay
   available on the Host for later.
 - Worktrees use VS Code's worktree codicon and `/status` also runs
-  `git worktree list --porcelain`; the panel
-  indents linked worktrees under the branch row (the current one is represented
-  by that row; from a linked-worktree session the primary becomes a root row).
-  A single-worktree repository renders nothing extra. Each row also exposes the
-  host-resolvable `cwd`: the tree lists every worktree except the one on
-  screen (the branch row represents it), clicking one reloads
-  CHANGES/COMMITS/diffs and routes operations there. Each row names the worktree by
-  its folder first and shows the branch after it; the primary row upper-cases
-  the folder (VS Code Repositories style) and stays clickable to go back. A
-  small "Worktree" badge marks that the panel is looking at a linked one. No create/delete/open actions yet.
+  `git worktree list --porcelain`. The session worktree is represented by the
+  top row and stays out of the tree; while viewing a linked worktree the tree
+  lists all of them with the current one highlighted, and a context bar
+  (`Worktree · <folder> · <branch>` plus "back to workspace") names what the
+  panel is showing. Rows name the worktree by its folder first and the branch
+  after it (the primary folder is upper-cased), and each exposes the
+  host-resolvable `cwd`, so clicking reloads CHANGES/COMMITS/diffs and routes
+  operations to that working tree. No create/delete/open actions yet.
 
 ## Remote workspaces
 

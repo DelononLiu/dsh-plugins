@@ -74,7 +74,8 @@ window.__ModuleLoader__.load({
       'split.label': '拖动调整改动区与提交历史区的高度',
       'worktrees.label': '工作树',
       'worktrees.open': '点击查看该工作树',
-      'worktrees.scope': '工作树',
+      'worktrees.viewing': '正在查看',
+      'worktrees.back': '返回工作区',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -136,7 +137,8 @@ window.__ModuleLoader__.load({
       'split.label': 'Drag to resize the changes and commits areas',
       'worktrees.label': 'Worktrees',
       'worktrees.open': 'Open this worktree',
-      'worktrees.scope': 'Worktree',
+      'worktrees.viewing': 'Viewing',
+      'worktrees.back': 'Back to workspace',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -1257,11 +1259,14 @@ window.__ModuleLoader__.load({
       // linked worktree, the primary gets its own root row so the hierarchy
       // still reads "main → worktrees" instead of nesting main under a feature.
       const worktreeList = status?.isRepo === true && Array.isArray(status.worktrees) ? status.worktrees : []
-      // The worktree on screen is represented by the branch row above; listing it
-      // again in the tree would show the same branch twice (the "two main rows"
-      // report). Every other worktree stays clickable — the primary row is how
-      // you get back from a linked worktree.
-      const visibleWorktrees = worktreeList.filter((entry) => entry.current !== true)
+      // Session view: the worktree on screen is represented by the top row, so
+      // it is not repeated in the tree (the "two main rows" report). When the
+      // panel is looking at a linked worktree, every entry is listed — including
+      // that one, highlighted — so the selection is visible and the primary row
+      // stays clickable to go back.
+      const visibleWorktrees = worktreeView === null
+        ? worktreeList.filter((entry) => entry.current !== true)
+        : worktreeList
 
       const openWorktree = (entry) => {
         if (entry.prunable === true) return
@@ -1277,6 +1282,7 @@ window.__ModuleLoader__.load({
 
       const renderWorktreeRow = (entry) => {
         const isRoot = entry.primary === true
+        const active = entry.current === true
         const folder = baseName(entry.path)
         const branch = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
         // VS Code's Repositories view names a working tree by its folder and
@@ -1290,9 +1296,13 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'dsc-wtRow',
             'data-root': isRoot ? 'true' : undefined,
+            'data-active': active ? 'true' : undefined,
+            'aria-current': active ? 'true' : undefined,
             'data-prunable': entry.prunable === true ? 'true' : undefined,
             disabled: entry.prunable === true,
-            title: t('worktrees.open') + '\n' + folder + '\n' + branch + '\n' + entry.path,
+            title: active
+              ? t('worktrees.viewing') + '\n' + folder + '\n' + branch + '\n' + entry.path
+              : t('worktrees.open') + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
           h(Glyph, { name: 'worktree', size: 13 }),
@@ -1309,6 +1319,26 @@ window.__ModuleLoader__.load({
           visibleWorktrees.map((entry) => renderWorktreeRow(entry)),
         )
 
+      // Which working tree are the CHANGES / COMMITS below about? A bar that
+      // names it (folder + branch) and goes back on click, shown only while a
+      // linked worktree is selected.
+      const worktreeContext = worktreeView === null
+        ? null
+        : h(
+          'button',
+          {
+            type: 'button',
+            className: 'dsc-wtContext',
+            title: t('worktrees.back') + '\n' + worktreeView.path,
+            onClick: () => setWorktreeView(null),
+          },
+          h(Glyph, { name: 'worktree', size: 12 }),
+          h('span', { className: 'dsc-wtContextName' }, baseName(worktreeView.path)),
+          h('span', { className: 'dsc-wtContextBranch' }, worktreeView.branch ?? 'HEAD'),
+          h('span', { className: 'dsc-flex' }),
+          h('span', { className: 'dsc-wtContextBack' }, t('worktrees.back')),
+        )
+
       const syncRow = status?.isRepo === true
         ? h(
           'div',
@@ -1318,9 +1348,6 @@ window.__ModuleLoader__.load({
             title: workspaceHint,
           },
           h('span', { className: 'dsc-wsName' }, workspaceLabel)),
-          worktreeView === null
-            ? null
-            : h('span', { className: 'dsc-wtScope', title: worktreeView.path }, t('worktrees.scope')),
         )
         : null
 
@@ -1531,9 +1558,9 @@ window.__ModuleLoader__.load({
         'div',
         { className: panelClass, 'data-dsc-panel': PANEL_ID },
         styleTag,
-        titleRow === null && syncRow === null && worktreeRows === null
+        titleRow === null && syncRow === null && worktreeRows === null && worktreeContext === null
           ? null
-          : h('div', { className: 'dsc-header' }, titleRow, syncRow, worktreeRows),
+          : h('div', { className: 'dsc-header' }, titleRow, syncRow, worktreeContext, worktreeRows),
         h('div', { className: 'dsc-main' }, body),
         footer,
       )
@@ -1562,8 +1589,14 @@ window.__ModuleLoader__.load({
 .dsc-wtRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .dsc-wtRow svg{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-wtRow[data-prunable="true"]{opacity:.5;cursor:default}
+.dsc-wtRow[data-active="true"]{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));font-weight:600;cursor:default}
 .dsc-wtRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-.dsc-wtScope{display:inline-flex;align-items:center;height:18px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:1;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-wtContext{display:flex;align-items:center;gap:6px;width:100%;min-height:22px;padding:2px 8px;border:none;border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:11px;text-align:left;cursor:pointer}
+.dsc-wtContext:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.07));color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-wtContext svg{flex:none;color:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-wtContextName{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-wtContextBranch{flex:none;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-wtContextBack{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-secondary,#57606a);font-size:11px;font-weight:600;letter-spacing:.04em}
 .dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
