@@ -10,7 +10,7 @@
  *
  * @module dsh-remote-dev/world-paths
  */
-import { deviceIdOfMount, ensureMountDir, isMountPath, mountToRemote, normalizeRemote, remoteToMount } from './mount.js'
+import { bridgeTargetName, deviceIdOfMount, ensureMountDir, isMountPath, legacyMountOf, mountToRemote, normalizeRemote, remoteToMount } from './mount.js'
 import { resolveDevice } from './tools.js'
 
 /**
@@ -65,6 +65,19 @@ export async function resolveWorldContext(store, config, exec) {
     const remoteWorkspace = mountToRemote(device.id, cwd, options) ?? '/'
     return { device, deviceId: device.id, remoteWorkspace, mount: options, cwd }
   }
+  const legacy = cwd === undefined ? undefined : legacyMountOf(cwd, options)
+  if (legacy !== undefined) {
+    const device = deviceForLegacyMount(await store.list(), legacy)
+    if (device === undefined) {
+      throw new Error('this session was created by the retired ' + legacy.protocol + ' bridge; its workspace belongs to '
+        + (legacy.protocol === 'ssh'
+          ? 'SSH target "' + legacy.target + '"'
+          : 'WSL distro "' + legacy.distro + '"')
+        + ', and no matching device exists in Settings → Remote Development')
+    }
+    if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
+    return { device, deviceId: device.id, remoteWorkspace: legacy.remotePath, mount: options, cwd, legacy: true }
+  }
   if (typeof config?.device === 'string' && config.device !== '') {
     const device = await resolveDevice(store, config.device)
     if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
@@ -86,6 +99,35 @@ export async function resolveWorldContext(store, config, exec) {
  * @param {object} context - result of {@link resolveWorldContext}.
  * @returns {string}
  */
+/**
+ * Pick the configured device that owns a workspace recorded by a retired bridge.
+ *
+ * @param {object[]} devices configured device profiles.
+ * @param {{protocol: string, target?: string, distro?: string}} legacy
+ * @returns {object|undefined}
+ */
+export function deviceForLegacyMount(devices, legacy) {
+  if (legacy.protocol === 'ssh') {
+    const wanted = String(legacy.target ?? '').toLowerCase()
+    for (const device of devices) {
+      if (device.protocol !== 'ssh') continue
+      const host = String(device.ssh?.host ?? '')
+      if (bridgeTargetName(host).toLowerCase() === wanted
+        || bridgeTargetName(host.replace(/^[^@]*@/u, '')).toLowerCase() === wanted
+        || String(device.name ?? '').toLowerCase() === wanted
+        || String(device.id ?? '').toLowerCase() === wanted) return device
+    }
+    return undefined
+  }
+  const distro = String(legacy.distro ?? '').toLowerCase()
+  for (const device of devices) {
+    if (device.protocol !== 'wsl') continue
+    const configured = String(device.wsl?.distro ?? '')
+    if (configured === '' || configured.toLowerCase() === distro) return device
+  }
+  return undefined
+}
+
 export function resolveRemotePath(value, context) {
   if (typeof value !== 'string' || value.trim() === '') throw new Error('path must be a non-empty string')
   const text = value.trim()

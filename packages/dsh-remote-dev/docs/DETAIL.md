@@ -47,6 +47,12 @@
 - **点击固定**：点击文件把预览固定，移开鼠标不消失；Esc、滚动或关闭按钮取消。
 - 侧边栏「+」引导页也提供“远程文件”入口。
 
+### 旧桥会话兼容（替换 ssh / wsl 桥）
+
+- 已退役的桥创建的会话在日志里记录 preset `ssh` / `wsl`；本包的 bundle patch 用同名兼容 preset（复用 `remote-ssh` 组合）让它们继续 resume。
+- 旧工作区路径 `~/.dsh-ssh/ssh-<host>/<远端路径>` 与 `\\wsl.localhost\<distro>\<路径>` 由 world 的 `legacyMountOf` 解析：按 SSH host、`user@host`、设备名/id 或 WSL 发行版匹配设备，旧对话因此仍在该设备上执行、旧远端路径作为它的工作区。
+- 兼容 preset 与桥插件互斥：启用本包时请停用 `dsh-ssh-bridge` / `dsh-wsl-bridge`，避免同名 preset 重复注册。
+
 ## 数据与协议
 
 - 设备档案保存在 `$DSH_HOME/remote-dev/devices.json`（无 `DSH_HOME` 时 `~/.dsh/remote-dev/devices.json`）；可用插件行配置 `dataFile` 改路径。写盘为临时文件 + rename，保存串行化，避免并发覆盖。
@@ -56,13 +62,12 @@
 
 ## 限制
 
-- 当前只有**一次性命令**（列表/读取/探测），没有常驻 shell、fs/subprocess seam 替换、工作区挂载与会话执行模式——那是替代两个桥的执行面阶段，尚未实现。
+- 不替换全局 `fs`/`subprocess` seam：DSH 自身的源代码管理、本地文件搜索仍看本地挂载镜像（空目录），远端操作请用会话内工具或远程文件浏览器。
 - 悬停预览是文本预览：不做语法高亮、不支持图片/PDF 渲染；二进制只提示不展示。
 - 文件浏览器不监听远端文件系统变化，刷新靠手动/重新进入目录。
 - WSL 协议只能在 Windows 主机上运行（`wsl.exe`）；Linux/macOS 上该协议会明确报“command not found”，SSH 协议跨平台可用。
 - SSH 需要系统 `ssh` 与可用的 `~/.ssh/config`/密钥；不处理密码交互（BatchMode），没有 askpass/密码输入；主机密钥是新指纹时按 `accept-new` 自动接受（不交互确认）。
 - `rd_*` 工具与远程会话的 `bash` 当前**不做后台任务**（没有 `runInBackground`），长命令请用 `timeoutMs` 并在远端自行 `nohup`；也没有危险命令护栏/沙箱，权限即远端账户权限。
-- 会话模式只替换工具名，不替换全局 `fs`/`subprocess` seam：DSH 自身的文件树/源代码管理仍看本地镜像目录（空），远端文件请用远程文件浏览器或世界工具。
 - 挂载目录不会随远端删除而清理；本地镜像残留可由用户手动删除。
 - 官方 Files 面板的**变更监听**仍是本地镜像（空目录），远端外部改动不会自动推送；需要手动刷新面板。面板搜索只做文件名/相对路径子串匹配（不读 .gitignore、不搜索内容）。文件文本预览按 1-based 行页返回，但当前实现每次读取整个文件（受 `maxFileBytes` 限制）后再切页。
 - 修改 `mountRootName` 配置会改变挂载路径；已建工作区需重新挂载。

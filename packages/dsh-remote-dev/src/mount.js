@@ -218,3 +218,62 @@ function startsWithPath(value, prefix) {
     ? value.toLowerCase().startsWith(prefix.toLowerCase())
     : value.startsWith(prefix)
 }
+
+/** Directory name of the retired SSH bridge's mount tree. */
+export const LEGACY_SSH_ROOT_NAME = '.dsh-ssh'
+
+/**
+ * Recognize a workspace path recorded by one of the retired bridges.
+ *
+ * - `dsh-ssh-bridge` mirrored an SSH target under
+ *   `~/.dsh-ssh/ssh-<sanitized host>/<percent-encoded remote segments>`.
+ * - `dsh-wsl-bridge` used `\\wsl.localhost\<distro>\<remote path>` directly.
+ *
+ * Sessions created under those bridges keep their old cwd forever, so the
+ * world resolves them to a configured device instead of failing.
+ *
+ * @param {string} localPath
+ * @param {{home?: string}} [options]
+ * @returns {{ protocol: 'ssh', target: string, remotePath: string }
+ *   | { protocol: 'wsl', distro: string, remotePath: string }
+ *   | undefined}
+ */
+export function legacyMountOf(localPath, options = {}) {
+  const value = String(localPath ?? '')
+  if (value === '') return undefined
+  const slashed = value.replace(/\\/gu, '/')
+
+  const wsl = /^\/\/wsl(?:\.localhost|\$)\/([^/]+)(?:\/(.*))?$/iu.exec(slashed)
+  if (wsl !== null) {
+    const rest = (wsl[2] ?? '').replace(/\/+$/u, '')
+    return { protocol: 'wsl', distro: wsl[1], remotePath: rest === '' ? '/' : '/' + rest }
+  }
+
+  const home = typeof options.home === 'string' && options.home !== '' ? options.home : homedir()
+  const root = String(join(home, LEGACY_SSH_ROOT_NAME)).replace(/\\/gu, '/').replace(/\/+$/u, '')
+  const normalized = slashed.replace(/\/+$/u, '')
+  const prefix = root + '/'
+  const inside = process.platform === 'win32'
+    ? normalized.toLowerCase().startsWith(prefix.toLowerCase())
+    : normalized.startsWith(prefix)
+  if (!inside) return undefined
+  const relative = normalized.slice(prefix.length)
+  const segments = relative.split('/').filter((segment) => segment !== '')
+  if (segments.length === 0) return undefined
+  const first = segments[0]
+  if (!first.toLowerCase().startsWith('ssh-')) return undefined
+  const target = first.slice(4)
+  if (target === '') return undefined
+  const decoded = segments.slice(1).map(decodeSegment)
+  return { protocol: 'ssh', target, remotePath: decoded.length === 0 ? '/' : '/' + decoded.join('/') }
+}
+
+/**
+ * The retired SSH bridge's directory name for one SSH target.
+ *
+ * @param {string} host SSH alias or `user@host`.
+ * @returns {string}
+ */
+export function bridgeTargetName(host) {
+  return String(host ?? '').replace(/[^A-Za-z0-9._-]/gu, '_')
+}

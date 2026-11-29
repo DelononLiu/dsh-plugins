@@ -5,10 +5,12 @@ are two protocols of one model, a **Remote Development** page in Settings, and a
 **remote file browser** in the right Sidebar with hover previews.
 
 Core derived from `dsh-ssh-bridge` (SSH transport, one-shot command layer,
-base64-carried paths); this package is the planned replacement for the SSH and
-WSL bridges. Version 0.2.0 adds the first execution surface — persistent remote
-shells exposed as `rd_*` tools — SSH config import, and a **Remote SSH session
-mode** that runs a whole session's standard tools on a mounted remote device.
+base64-carried paths); this package replaces the SSH and WSL bridges. Version
+0.4.0 is the replacement-complete surface: persistent remote shells exposed as
+`rd_*` tools, SSH config import, a **Remote SSH session mode** that runs a whole
+session's standard tools on a mounted remote device, the official workspace
+Files panel and sidebar terminals following the session, plus **legacy
+compatibility** for sessions recorded by the retired bridges.
 
 ## What ships
 
@@ -76,6 +78,23 @@ named by its **mount cwd**:
 Paths: tools accept remote POSIX paths, session mount paths, and paths relative
 to the session's remote workspace. The local mirror stays empty on purpose — the
 remote tools never read or write it; it exists so DSH can validate the cwd.
+
+## Legacy sessions from the retired bridges
+
+Sessions created by `dsh-ssh-bridge` / `dsh-wsl-bridge` recorded preset ids
+`ssh` / `wsl` and a workspace under `~/.dsh-ssh/ssh-<host>/...` or a
+`\\wsl.localhost\<distro>\...` UNC path. This package keeps them resumable:
+
+- the bundle patch inserts compatibility presets with the same ids (`ssh`,
+  `wsl`) that reuse the `remote-ssh` composition;
+- the world resolves those old mount cwds with `legacyMountOf`: the bridge's
+  target directory or the UNC distro is matched to a configured device (by SSH
+  host, `user@host`, device name/id, or WSL distro), so the old session's tools
+  run on that device with the old remote path as its workspace.
+
+Enable only one owner of those preset ids: disable `dsh-ssh-bridge` /
+`dsh-wsl-bridge` while this compatibility layer is active, otherwise the preset
+registry sees two presets with the same id.
 
 ## Official workspace files and terminals follow the session
 

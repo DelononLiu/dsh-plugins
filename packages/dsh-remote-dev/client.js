@@ -1671,7 +1671,9 @@ window.__ModuleLoader__.load({
         // SSH composition automatically (one attempt per session, so a manual
         // mode choice is never fought).
         const isMountCwd = (value) => typeof value === 'string'
-          && new RegExp('[\\\\/]' + escapeRegExp(mountRootName) + '[\\\\/]', 'iu').test(value)
+          && (new RegExp('[\\\\/]' + escapeRegExp(mountRootName) + '[\\\\/]', 'iu').test(value)
+            || /[\\/]\.dsh-ssh[\\/]ssh-/iu.test(value)
+            || /^\\\\wsl(?:\.localhost|\$)\\/iu.test(value))
         const applyPreset = (sessions) => {
           if (sessions?.list === undefined) return
           const remote = readService(ctx, 'remote')

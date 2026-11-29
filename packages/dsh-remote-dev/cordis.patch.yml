@@ -38,7 +38,7 @@
         name: Remote SSH
         description: '自动应用：工作区是 remote-dev 挂载的远程目录时，bash/read/write/edit/grep/glob 全部在远端设备执行。'
         order: 3
-        plugins:
+        plugins: &remoteWorldPlugins
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
@@ -162,3 +162,24 @@
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
+
+    # 兼容旧会话：已退役的 ssh / wsl 桥创建的会话在日志里记录的 preset id 是
+    # `ssh` / `wsl`。别名预设复用同一套 world 组合，让这些会话仍能 resume；
+    # 它们旧的挂载 cwd 由 world 的 legacyMountOf 解析到匹配的设备。
+    - id: preset-ssh-compat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ssh
+        name: Remote SSH (legacy)
+        description: '兼容旧会话：由已退役的 SSH 桥创建的会话记录使用这个 preset。'
+        order: 3
+        plugins: *remoteWorldPlugins
+
+    - id: preset-wsl-compat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: wsl
+        name: WSL (legacy)
+        description: '兼容旧会话：由已退役的 WSL 桥创建的会话记录使用这个 preset。'
+        order: 3
+        plugins: *remoteWorldPlugins
