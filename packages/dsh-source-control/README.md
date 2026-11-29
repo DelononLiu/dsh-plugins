@@ -26,23 +26,19 @@ commits are made from the terminal or by an agent.
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
-- The top row is read-only and shows only the working tree's directory name
-  (upper case), with branch and ahead/behind moved into its tooltip and no
-  branch glyph — a directory is not a branch. Switching or creating branches is
-  not offered
-  (with worktrees around it is ambiguous which working tree the switch would
-  hit — use the terminal or an agent); `checkout` / `createBranch` stay
-  available on the Host for later.
+- The top row always names the **session workspace directory** (upper case) and
+  never changes when another worktree is selected; branch/ahead-behind are not
+  shown there (no branch glyph — a directory is not a branch). While viewing a
+  linked worktree it doubles as the "back to the session worktree" hit.
+  Switching or creating branches is not offered (with worktrees around it is
+  ambiguous which working tree the switch would hit — use the terminal or an
+  agent); `checkout` / `createBranch` stay available on the Host for later.
 - Worktrees use VS Code's worktree codicon and `/status` also runs
-  `git worktree list --porcelain`. The session worktree is represented by the
-  top row and stays out of the tree; while viewing a linked worktree the tree
-  lists all of them and highlights the current one; clicking the primary row,
-  the session's own worktree row, or the top directory row (which doubles as a
-  back button while a linked worktree is shown) goes back. Rows name the worktree by
-  its folder first and the branch after it (the primary folder is upper-cased),
-  and each exposes the host-resolvable `cwd`, so clicking reloads
-  CHANGES/COMMITS/diffs and routes operations to that working tree. No
-  create/delete/open actions yet.
+  `git worktree list --porcelain`. The session worktree stays out of the tree;
+  every other worktree is listed (folder first, branch after it) and clicking
+  one highlights that row and reloads CHANGES/COMMITS/diffs, routing operations
+  to that working tree via the host-resolvable `cwd`. Only a single-worktree
+  repository renders nothing extra. No create/delete/open actions yet.
 
 ## Remote workspaces
 

@@ -1230,18 +1230,14 @@ window.__ModuleLoader__.load({
       // The top row names the working tree by its directory (upper case, like
       // VS Code's repository header). Branch, ahead and behind live in the
       // tooltip: the row is a directory header, not a branch label.
+      // The header always names the session's own workspace directory; selecting
+      // another worktree only highlights its row below, it never rewrites this
+      // line (no extra row appearing on top).
       const workspaceLabel = (() => {
-        const directory = worktreeView === null ? baseName(cwd) : baseName(worktreeView.path)
+        const directory = baseName(cwd)
         return directory === '' ? branchLabel : directory.toUpperCase()
       })()
-      const workspaceHint = (() => {
-        const counts = [
-          (status?.ahead ?? 0) > 0 ? '↑' + String(status.ahead) : '',
-          (status?.behind ?? 0) > 0 ? '↓' + String(status.behind) : '',
-        ].filter((part) => part !== '').join(' ')
-        const path = worktreeView === null ? cwd : worktreeView.path
-        return path + (branchLabel === '' ? '' : ' · ' + branchLabel) + (counts === '' ? '' : ' · ' + counts)
-      })()
+      const workspaceHint = cwd
 
       // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
       // in-panel title row exists for the root-scoped `main` panel only.
@@ -1266,9 +1262,12 @@ window.__ModuleLoader__.load({
       // panel is looking at a linked worktree, every entry is listed — including
       // that one, highlighted — so the selection is visible and the primary row
       // stays clickable to go back.
-      const visibleWorktrees = worktreeView === null
-        ? worktreeList.filter((entry) => entry.current !== true)
-        : worktreeList
+      const isSessionWorktree = (entry) => sameWorktreePath(
+        typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path,
+        cwd,
+      )
+      const visibleWorktrees = worktreeList.filter((entry) => !isSessionWorktree(entry))
+        .filter((entry) => !(worktreeView === null && entry.current === true))
 
       const openWorktree = (entry) => {
         if (entry.prunable === true) return
