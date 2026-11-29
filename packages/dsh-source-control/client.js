@@ -60,8 +60,6 @@ window.__ModuleLoader__.load({
       'changes.trackedHint': '工作区干净',
       'branch.detached': '分离 HEAD',
       'branch.noHead': '尚无提交',
-      'branch.ahead': '领先 {count}',
-      'branch.behind': '落后 {count}',
       'diff.staged': '已暂存',
       'diff.working': '工作区',
       'diff.empty': '没有可显示的差异',
@@ -125,8 +123,6 @@ window.__ModuleLoader__.load({
       'changes.trackedHint': 'Working tree clean',
       'branch.detached': 'Detached HEAD',
       'branch.noHead': 'No commits yet',
-      'branch.ahead': '{count} ahead',
-      'branch.behind': '{count} behind',
       'diff.staged': 'Staged',
       'diff.working': 'Working tree',
       'diff.empty': 'No diff to display',
@@ -348,7 +344,7 @@ window.__ModuleLoader__.load({
     }
 
     function baseName(path) {
-      const parts = String(path).split('/')
+      const parts = String(path).split(/[\\/]/u)
       return parts[parts.length - 1]
     }
 
@@ -1254,11 +1250,19 @@ window.__ModuleLoader__.load({
         : ''
 
       // The top row names the working tree by its directory (upper case, like
-      // VS Code's repository header) and keeps the branch as secondary text —
-      // the branch glyph is gone because a directory is not a branch.
+      // VS Code's repository header). Branch, ahead and behind live in the
+      // tooltip: the row is a directory header, not a branch label.
       const workspaceLabel = (() => {
         const directory = worktreeView === null ? baseName(cwd) : baseName(worktreeView.path)
         return directory === '' ? branchLabel : directory.toUpperCase()
+      })()
+      const workspaceHint = (() => {
+        const counts = [
+          (status?.ahead ?? 0) > 0 ? '↑' + String(status.ahead) : '',
+          (status?.behind ?? 0) > 0 ? '↓' + String(status.behind) : '',
+        ].filter((part) => part !== '').join(' ')
+        const path = worktreeView === null ? cwd : worktreeView.path
+        return path + (branchLabel === '' ? '' : ' · ' + branchLabel) + (counts === '' ? '' : ' · ' + counts)
       })()
 
       // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
@@ -1338,16 +1342,9 @@ window.__ModuleLoader__.load({
           { className: 'dsc-repoRow' },
           h('span', {
             className: 'dsc-branchDisplay',
-            title: worktreeView === null ? cwd : worktreeView.path,
+            title: workspaceHint,
           },
-          h('span', { className: 'dsc-wsName' }, workspaceLabel),
-          h('span', { className: 'dsc-branchName' }, branchLabel)),
-          (status.ahead ?? 0) > 0
-            ? h('span', { className: 'dsc-counter', title: t('branch.ahead', { count: status.ahead }) }, '↑' + String(status.ahead))
-            : null,
-          (status.behind ?? 0) > 0
-            ? h('span', { className: 'dsc-counter', title: t('branch.behind', { count: status.behind }) }, '↓' + String(status.behind))
-            : null,
+          h('span', { className: 'dsc-wsName' }, workspaceLabel)),
           worktreeView === null
             ? null
             : h('span', { className: 'dsc-wtScope', title: worktreeView.path }, t('worktrees.scope')),
@@ -1622,8 +1619,6 @@ window.__ModuleLoader__.load({
 .dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
 .dsc-branchDisplay{display:inline-flex;align-items:baseline;gap:6px;max-width:240px;padding:3px 6px;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0}
 .dsc-wsName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.02em}
-.dsc-branchName{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
-.dsc-counter{font-size:11px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));border-radius:8px;padding:0 6px;line-height:16px}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-btn.primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff;font-weight:500}
