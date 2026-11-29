@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildDeviceArgv, buildDeviceShellArgv, buildWslArgv, createRunner } from '../src/exec.js'
+import { buildDeviceArgv, buildDeviceShellArgv, buildDeviceTerminalArgv, buildWslArgv, createRunner, resolveLaunchPath } from '../src/exec.js'
 
 test('WSL argv names the distribution and user when set', () => {
   assert.deepEqual(buildWslArgv({ command: 'echo hi' }), ['wsl.exe', '-e', 'bash', '-lc', 'echo hi'])
@@ -67,4 +67,33 @@ test('runner kills a timed-out command', async () => {
   const result = await runner.runArgv(['sh', '-c', 'sleep 5'], { timeoutMs: 1000 })
   assert.equal(result.ok, false)
   assert.equal(result.timedOut, true)
+})
+
+test('terminal launcher is absolute on Windows (node-pty ignores PATHEXT)', () => {
+  const env = { SystemRoot: 'C:\\Windows', PATH: 'C:\\Tools;' }
+  const exists = (path) => path === 'C:\\Windows\\System32\\OpenSSH\\ssh.exe'
+    || path === 'C:\\Windows\\System32\\wsl.exe'
+  assert.equal(resolveLaunchPath('ssh', { platform: 'win32', env, exists }), 'C:\\Windows\\System32\\OpenSSH\\ssh.exe')
+  assert.equal(resolveLaunchPath('wsl.exe', { platform: 'win32', env, exists }), 'C:\\Windows\\System32\\wsl.exe')
+  // PATH entries are searched too, and a miss stays a bare name.
+  assert.equal(
+    resolveLaunchPath('git', { platform: 'win32', env, exists: (path) => path === 'C:\\Tools\\git.exe' }),
+    'C:\\Tools\\git.exe',
+  )
+  assert.equal(resolveLaunchPath('missing', { platform: 'win32', env, exists: () => false }), 'missing')
+  // Absolute paths and other platforms pass through untouched.
+  assert.equal(resolveLaunchPath('C:\\x\\ssh.exe', { platform: 'win32', env, exists }), 'C:\\x\\ssh.exe')
+  assert.equal(resolveLaunchPath('ssh', { platform: 'linux', env, exists }), 'ssh')
+})
+
+test('terminal argv hands node-pty an absolute launcher on Windows', () => {
+  const exists = (path) => path.endsWith('\\ssh.exe')
+  const argv = buildDeviceTerminalArgv(
+    { protocol: 'ssh', ssh: { host: 'box' } },
+    '/home/me',
+    { platform: 'win32', env: { SystemRoot: 'C:\\Windows', PATH: '' }, exists },
+  )
+  assert.equal(argv[0], 'C:\\Windows\\System32\\OpenSSH\\ssh.exe')
+  assert.equal(argv[1], '-t')
+  assert.equal(argv[2], '-T')
 })

@@ -12,6 +12,8 @@
  * @module dsh-remote-dev/exec
  */
 import { spawn as spawnProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { win32 } from 'node:path'
 import {
   buildOneShotArgv as buildSshOneShotArgv,
   buildShellArgv as buildSshShellArgv,
@@ -23,6 +25,40 @@ export const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024
 
 /** Grace before a timed-out child is force-killed. */
 const KILL_GRACE_MS = 2_000
+
+/**
+ * Windows node-pty cannot find a bare program name.
+ *
+ * `subprocess.spawnTerminal` hands `argv[0]` straight to node-pty, whose ConPTY
+ * backend resolves a relative path by combining each `Path` entry with the name
+ * **without** applying `PATHEXT` — so `ssh` fails while `ssh.exe` succeeds, and
+ * the throw is the bare `File not found: ` (empty path). Resolve the launcher to
+ * an absolute path before it reaches the terminal provider; the exec paths keep
+ * their bare names because `child_process` does honour `PATHEXT`.
+ *
+ * @param {string} name - program name as authored (`ssh`, `wsl.exe`).
+ * @param {{platform?: string, env?: NodeJS.ProcessEnv, exists?: (path: string) => boolean}} [options]
+ * @returns {string}
+ */
+export function resolveLaunchPath(name, options = {}) {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const exists = options.exists ?? existsSync
+  if (platform !== 'win32' || typeof name !== 'string' || name === '') return name
+  if (/[\\/]/u.test(name)) return name
+  const systemRoot = env.SystemRoot ?? env.windir ?? 'C:\\Windows'
+  const directories = [
+    win32.join(systemRoot, 'System32', 'OpenSSH'),
+    win32.join(systemRoot, 'System32'),
+    ...String(env.PATH ?? '').split(';').filter((directory) => directory !== ''),
+  ]
+  const file = /\.[^.\\/]+$/u.test(name) ? name : name + '.exe'
+  for (const directory of directories) {
+    const candidate = win32.join(directory, file)
+    if (exists(candidate)) return candidate
+  }
+  return name
+}
 
 /**
  * The argv of one one-shot WSL command.
@@ -89,13 +125,17 @@ export function buildDeviceShellArgv(device) {
  *
  * @param {object} device - normalized device profile.
  * @param {string} [workdir] - remote directory to start in.
+ * @param {{platform?: string, env?: NodeJS.ProcessEnv, exists?: (path: string) => boolean}} [options] - launcher resolution overrides (tests).
  * @returns {string[]}
  */
-export function buildDeviceTerminalArgv(device, workdir) {
-  if (device?.protocol === 'ssh') return buildSshTerminalArgv({ endpoint: device.ssh, workdir })
+export function buildDeviceTerminalArgv(device, workdir, options) {
+  if (device?.protocol === 'ssh') {
+    const argv = buildSshTerminalArgv({ endpoint: device.ssh, workdir })
+    return [resolveLaunchPath(argv[0], options), ...argv.slice(1)]
+  }
   if (device?.protocol === 'wsl') {
     return [
-      'wsl.exe',
+      resolveLaunchPath('wsl.exe', options),
       ...(device.wsl?.distro === '' || device.wsl?.distro === undefined ? [] : ['-d', device.wsl.distro]),
       ...(device.wsl?.user === '' || device.wsl?.user === undefined ? [] : ['-u', device.wsl.user]),
       ...(typeof workdir === 'string' && workdir !== '' ? ['--cd', workdir] : []),
