@@ -1,7 +1,8 @@
 /**
  * dsh-ai-project — a human workflow command face for AI-native projects.
  *
- * Registers `/task` on the Host command registry. Handlers read and write
+ * Registers `/task` on the Host command registry and, when the Host `tools`
+ * service is present, the `task_list`/`task_show` model tools. Handlers read and write
  * project files only (no subprocess, no network); the command result is
  * rendered by the input box and never enters the model history. With
  * `dispatch: true`, `claim` additionally starts a model turn by appending the
@@ -12,6 +13,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { dispatchText } from './src/format.js'
+import { buildTaskTools } from './src/tools.js'
 import { normalizeConfig, runTaskCommand } from './src/verbs.js'
 
 /** Cordis plugin name. */
@@ -74,4 +76,15 @@ export function apply(ctx, rawConfig) {
     }),
     'dsh-ai-project: /task command',
   )
+
+  // Model-facing access is a separate, explicit surface: tools enter the
+  // conversation only when the model calls them; `/task` results stay UI-only.
+  ctx.inject(['tools'], scope => {
+    for (const tool of buildTaskTools({ config, fs: ctx.fs })) {
+      scope.effect(
+        () => scope.tools.register(tool),
+        'dsh-ai-project: ' + tool.name,
+      )
+    }
+  })
 }

@@ -45,7 +45,7 @@ register any UI, page, or sidebar entry.
   composed `ctx.fs` cannot reach the project, it reports the filesystem error.
   Remote mounts therefore require `dsh-remote-dev` **0.5.0+**; an older/absent
   bridge leaves the mount as a local mirror.
-- **Claim is the only model-visible action.** The command result itself never enters model history; with `dispatch: true`, `claim` appends a plugin-sourced user message (`dispatchText`) and wakes the agent. Every other verb is file/UI-only.
+- **Model visibility is explicit.** Command results never enter model history. With `dispatch: true`, `claim` appends a plugin-sourced user message (`dispatchText`) and wakes the agent; when the Host `tools` service is present, two model-facing tools (`task_list`, `task_show`) expose the queue on demand. Every other verb is file/UI-only.
 - **No execution.** v0 never runs `verify` or any other command; gates,
   oracles, ledgers, and a board/UI are v1+.
 - **Output is Chinese.** The command surface is fixed Chinese text in v0;
@@ -56,6 +56,17 @@ register any UI, page, or sidebar entry.
   the plugin cannot distinguish it from a never-dispatched Task.
 - **Best-effort stale-write guard.** A Task is re-`stat`ed before replacement;
   a changed mtime aborts the write. There is no lock file.
+
+## Model tools
+
+When the Host `tools` service is composed, the plugin also registers:
+
+| Tool | Behavior |
+| --- | --- |
+| `task_list` | all Tasks (including closed), optional `turn` filter and `limit` (default 50, max 200); returns ids, turns, derived states, titles |
+| `task_show` | one Task's full file (contract + execution records) by exact id |
+
+Tools enter the conversation only when the model calls them; they share the same `ctx.fs` project world and never run an external command.
 
 ## Data contract
 

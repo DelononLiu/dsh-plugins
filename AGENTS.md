@@ -33,7 +33,7 @@ pnpm test         # pnpm -r test
 ## 分层与依赖纪律（最高优先级）
 
 ```
-业务 app（功能应用）        dsh-ai-project（自研工作流：`/task` 命令面，人侧定义/派发/判定；状态只在 tasks/*.md 的 turn，经 ctx.fs 读写；命令结果不进模型，claim 可按 dispatch 把任务派发进模型）· 无 vendored 成员（task-board/ssh/git-graph/skill-explorer 与 dst-agent-teams 均 2026-09-26 移除；协作编排改用官方 agent-team）
+业务 app（功能应用）        dsh-ai-project（自研工作流：`/task` 命令面 + `task_list`/`task_show` 模型工具，人侧定义/派发/判定；状态只在 tasks/*.md 的 turn，经 ctx.fs 读写；命令结果不进模型，claim 可按 dispatch 把任务派发进模型）· 无 vendored 成员（task-board/ssh/git-graph/skill-explorer 与 dst-agent-teams 均 2026-09-26 移除；协作编排改用官方 agent-team）
 UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-quick-nav（顶部区域，保留但不加载）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
 管理组件                    dsh-console（档案/生命周期/部署编排/inbox + **内置通信面**：发现/心跳·事件总线·鉴权·控制指令，升级回滚为遗留项）
 系统                        dsh-user（身份）· 认证网关（社区 clarknu/dsh-gateway，2026-09-26 起不内置实例——独立部署为 backlog）· LLM 记忆（社区 dsh-memento，选定未接入）

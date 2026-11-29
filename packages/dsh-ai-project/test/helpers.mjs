@@ -54,7 +54,17 @@ export function run(dir, rawInput, options = {}) {
  */
 export function boot(rawConfig) {
   const definitions = []
+  const toolDefinitions = []
   const disposers = []
+  const tools = {
+    register(tool) {
+      toolDefinitions.push(tool)
+      return () => {
+        const index = toolDefinitions.indexOf(tool)
+        if (index !== -1) toolDefinitions.splice(index, 1)
+      }
+    },
+  }
   const ctx = {
     fs: createLocalFs(),
     commands: {
@@ -66,16 +76,27 @@ export function boot(rawConfig) {
         }
       },
     },
+    tools,
     effect(execute) {
       const disposer = execute()
       disposers.push(disposer)
       return disposer
+    },
+    inject(names, callback) {
+      if (!Array.isArray(names) || !names.includes('tools')) return
+      callback({
+        ...ctx,
+        tools,
+        effect: ctx.effect,
+        logger: { info() {}, warn() {}, error() {} },
+      })
     },
   }
   apply(ctx, rawConfig)
   return {
     ctx,
     definitions,
+    toolDefinitions,
     dispose() {
       for (const disposer of disposers.reverse()) disposer?.()
     },

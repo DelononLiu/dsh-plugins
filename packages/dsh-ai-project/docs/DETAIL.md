@@ -7,6 +7,7 @@
 - **概览**：`/task` 输出「待你 / 执行中 / 已关闭」计数，以及最多 3 个可操作 Task（按优先级、创建日期、id 排序）；命令行首 `▸` 标出可操作对象。
 - **全量列表**：`/task list [human|agent|closed|all]` 列出全部 Task（含已关闭），按 human → agent → closed 分组、组内按优先级/创建日期/id 排序；每行 `id + turn + 推导状态 + 标题`，可选一个 turn 过滤值。
 - **下一件事**：`/task next` 只回答“我现在干什么”，并给出一行可执行的下一步提示。
+- **模型工具**：组合里存在 Host `tools` 服务时，额外注册 `task_list`（全量/按 turn 过滤、limit）与 `task_show`（按 id 返回完整 Task 文件）。工具只在模型调用时进入上下文；与 `/task` 共用同一个 `ctx.fs` 项目世界。
 - **初始化**：`/task init [项目名]` 建最小骨架——`AGENTS.md`、`tasks/`、`src/`、`tests/`；缺什么补什么，已存在的绝不覆盖，并汇报哪些已存在。不创建 `oracles/`、`ledger/`、`docs/` 之类额外空目录。
 - **建壳**：`/task new <标题>` 生成 `task-YYYYMMDD-<slug>.md`（中文标题退化为 `task-YYYYMMDD-HHmm`，重名追加 `-2`），`turn: human`，契约各节留空待填。
 - **查看**：`/task show <id>` 显示标题、turn、优先级、验收条数、产出条数、执行记录条数，以及前 5 条验收。全文不超过 8 行。
@@ -100,7 +101,7 @@ bundle 行（`cordis.patch.yml`）：
 - **文件跟随会话的 `ctx.fs`。** 插件不再用 `node:fs` 直写宿主，也不识别 `.dsh-remote-dev` / `.dsh-ssh`：本地工作区由 local provider 服务，remote-dev 挂载由 remote-dev 的 composite fs bridge 路由到设备。这样 `/task` 在本地与远程会话行为一致；若组合里没有可用的 `ctx.fs`（或远程 fs bridge 未就绪），会明确报文件系统错误，而不是写空镜像。
 - 会话没有工作目录且未配置 `root` 时直接报错；**不会**回退 `process.cwd()`（桌面端那是应用目录）。
 - 不做 gate / oracle / ledger / 看板 / Client UI / 多 Agent 调度；v0 不执行任何外部命令。
-- `claim` 的派发是唯一模型可见动作：会花 token、起一轮；不想这样就把 `dispatch` 设为 `false`。命令结果文本本身仍不进模型。
+- 模型可见动作只有两类：`claim` 的派发（`dispatch: true`，会花 token、起一轮）与模型主动调用的 `task_list`/`task_show` 工具（按需花 token）。命令结果文本本身仍不进模型。
 - 命令输出固定中文（v0）；插件管理器的标题/描述走 `locale/{en,zh}.json`。
 - 写操作是“stat 复核 + 临时文件 + rename”，可发现明显的外部改动，但不是锁；并发写仍可能互相覆盖。
 - 所有输出硬上限 8 行；`show` 在行数预算内展示验收条目并用 `… 还有 N 条` 收口。
