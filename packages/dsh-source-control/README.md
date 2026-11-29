@@ -27,6 +27,11 @@ commits are made from the terminal or by an agent.
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
+- Worktrees: `/status` also runs `git worktree list --porcelain`, and the panel
+  indents linked worktrees under the branch row (the current one is represented
+  by that row; from a linked-worktree session the primary becomes a root row).
+  A single-worktree repository renders nothing extra. Display only — no
+  create/delete/open actions yet.
 
 ## Remote workspaces
 

@@ -270,16 +270,23 @@ export async function readStatus(cwd, timeoutMs) {
     ? hostMountPath(mount.deviceId, insideRoot)
     : resolveGitStrategy().kind === 'wsl' ? fromWslPath(insideRoot, cwd) : insideRoot
 
-  const [branch, head, aheadBehind, porcelain, branches] = await Promise.all([
+  const [branch, head, aheadBehind, porcelain, branches, worktreeList] = await Promise.all([
     runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { timeoutMs }),
     runGit(root, ['rev-parse', '--short', 'HEAD'], { timeoutMs }),
     runGit(root, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'], { timeoutMs }),
     runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignored=no'], { timeoutMs }),
     runGit(root, ['for-each-ref', '--format=%(refname:short)', '--sort=refname', 'refs/heads'], { timeoutMs }),
+    runGit(root, ['worktree', 'list', '--porcelain'], { timeoutMs }),
   ])
 
   const parsed = parsePorcelainZ(porcelain.stdout)
   const counts = /^(\d+)\s+(\d+)/u.exec(aheadBehind.stdout.trim())
+  const convertWorktreePath = mount !== undefined
+    ? (path) => path
+    : resolveGitStrategy().kind === 'wsl' ? (path) => fromWslPath(path, cwd) : (path) => path
+  const worktrees = worktreeList.code === 0 && worktreeList.failed !== true
+    ? parseWorktreeList(worktreeList.stdout, { currentPath: insideRoot, convert: convertWorktreePath })
+    : []
 
   return {
     ok: true,
@@ -298,6 +305,7 @@ export async function readStatus(cwd, timeoutMs) {
       changes: parsed.changes,
       conflicts: parsed.conflicts,
       branches: branches.stdout.split('\n').map((line) => line.trim()).filter((line) => line !== ''),
+      worktrees,
     },
   }
 }
@@ -468,6 +476,61 @@ export function clampCommitLimit(value) {
   const parsed = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10)
   if (!Number.isFinite(parsed) || parsed <= 0) return 50
   return Math.min(Math.max(Math.trunc(parsed), 1), 200)
+}
+
+/**
+ * Parse `git worktree list --porcelain` output.
+ *
+ * The first record is the primary worktree, the rest are linked worktrees.
+ * `current` marks the worktree the panel is looking at, so the client can skip
+ * it (the branch row already represents it) and indent the others under it.
+ *
+ * @param {string} text
+ * @param {{currentPath?: string, convert?: (path: string) => string}} [options]
+ * @returns {object[]}
+ */
+export function parseWorktreeList(text, options = {}) {
+  const currentPath = normalizeWorktreePath(options.currentPath)
+  const convert = typeof options.convert === 'function' ? options.convert : (path) => path
+  const entries = []
+  for (const line of String(text ?? '').split('\n')) {
+    if (line.startsWith('worktree ')) {
+      entries.push({ path: line.slice('worktree '.length), head: '', branch: null, bare: false, detached: false, locked: false, prunable: false })
+      continue
+    }
+    const entry = entries[entries.length - 1]
+    if (entry === undefined) continue
+    if (line === 'bare') entry.bare = true
+    else if (line === 'detached') entry.detached = true
+    else if (line.startsWith('HEAD ')) entry.head = line.slice(5)
+    else if (line.startsWith('branch ')) entry.branch = line.slice(7).replace(/^refs\/heads\//u, '')
+    else if (line === 'locked' || line.startsWith('locked ')) entry.locked = true
+    else if (line === 'prunable' || line.startsWith('prunable ')) entry.prunable = true
+  }
+  return entries.map((entry, index) => {
+    const gitPath = entry.path
+    return {
+      path: convert(gitPath),
+      head: entry.head.slice(0, 7),
+      branch: entry.branch,
+      bare: entry.bare,
+      detached: entry.detached,
+      locked: entry.locked,
+      prunable: entry.prunable,
+      primary: index === 0,
+      current: currentPath !== '' && normalizeWorktreePath(gitPath) === currentPath,
+    }
+  })
+}
+
+/**
+ * Compare git path spellings across separators and trailing slashes.
+ *
+ * @param {unknown} path
+ * @returns {string}
+ */
+function normalizeWorktreePath(path) {
+  return String(path ?? '').replace(/[\\/]+$/u, '').replace(/\\/gu, '/')
 }
 
 /**

@@ -78,6 +78,8 @@ window.__ModuleLoader__.load({
       'commits.open': '查看提交详情',
       'commits.toggle': '展开或折叠提交记录',
       'split.label': '拖动调整改动区与提交历史区的高度',
+      'worktrees.label': '工作树',
+      'worktrees.current': '当前',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -143,6 +145,8 @@ window.__ModuleLoader__.load({
       'commits.open': 'Show commit details',
       'commits.toggle': 'Expand or collapse commits',
       'split.label': 'Drag to resize the changes and commits areas',
+      'worktrees.label': 'Worktrees',
+      'worktrees.current': 'Current',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -1264,6 +1268,50 @@ window.__ModuleLoader__.load({
         )
         : null
 
+      // Linked worktrees sit indented under the branch row (VS Code lists the
+      // same hierarchy in its Source Control Repositories view). When the panel
+      // reads the primary worktree, that row is the branch row itself and only
+      // the linked ones are indented below it; when the session runs inside a
+      // linked worktree, the primary gets its own root row so the hierarchy
+      // still reads "main → worktrees" instead of nesting main under a feature.
+      const worktreeList = status?.isRepo === true && Array.isArray(status.worktrees) ? status.worktrees : []
+      const primaryWorktree = worktreeList.find((entry) => entry.primary === true) ?? null
+      const currentWorktree = worktreeList.find((entry) => entry.current === true) ?? null
+      const currentIsPrimary = currentWorktree !== null && currentWorktree.primary === true
+      const worktreeRoot = currentIsPrimary ? null : primaryWorktree
+      const worktreeChildren = worktreeList.filter((entry) => {
+        if (entry === worktreeRoot) return false
+        if (entry.current === true && worktreeRoot === null) return false
+        return true
+      })
+
+      const renderWorktreeRow = (entry, isRoot) => {
+        const label = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
+        return h(
+          'div',
+          {
+            key: (isRoot ? 'root:' : 'wt:') + entry.path + '\n' + label,
+            className: 'dsc-wtRow',
+            'data-root': isRoot ? 'true' : undefined,
+            'data-prunable': entry.prunable === true ? 'true' : undefined,
+            title: t('worktrees.label') + ': ' + label + '\n' + entry.path,
+          },
+          h(Glyph, { name: 'branch', size: 12 }),
+          h('span', { className: 'dsc-wtBranch' }, label),
+          h('span', { className: 'dsc-wtPath' }, baseName(entry.path)),
+          entry.current === true ? h('span', { className: 'dsc-wtBadge' }, t('worktrees.current')) : null,
+        )
+      }
+
+      const worktreeRows = worktreeList.length < 2 || (worktreeRoot === null && worktreeChildren.length === 0)
+        ? null
+        : h(
+          'div',
+          { className: 'dsc-worktrees', 'aria-label': t('worktrees.label') },
+          worktreeRoot === null ? null : renderWorktreeRow(worktreeRoot, true),
+          worktreeChildren.map((entry) => renderWorktreeRow(entry, false)),
+        )
+
       const syncRow = status?.isRepo === true
         ? h(
           'div',
@@ -1523,7 +1571,9 @@ window.__ModuleLoader__.load({
         'div',
         { className: panelClass, 'data-dsc-panel': PANEL_ID },
         styleTag,
-        titleRow === null && syncRow === null ? null : h('div', { className: 'dsc-header' }, titleRow, syncRow),
+        titleRow === null && syncRow === null && worktreeRows === null
+          ? null
+          : h('div', { className: 'dsc-header' }, titleRow, syncRow, worktreeRows),
         h('div', { className: 'dsc-main' }, body),
         footer,
       )
@@ -1544,6 +1594,19 @@ window.__ModuleLoader__.load({
 .dsc-iconBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 .dsc-iconBtn:disabled{opacity:.45;cursor:default}
 .dsc-iconBtn.small{width:22px;height:22px}
+.dsc-worktrees{display:flex;flex-direction:column;gap:1px;padding-left:16px;max-height:120px;overflow-y:auto}
+.dsc-wtRow{position:relative;display:flex;align-items:center;gap:6px;min-height:22px;padding:2px 4px 2px 12px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-wtRow::before{content:'';position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12))}
+.dsc-wtRow:last-child::before{bottom:50%}
+.dsc-wtRow::after{content:'';position:absolute;left:0;top:50%;width:9px;height:1px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12))}
+.dsc-wtRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.dsc-wtRow svg{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-wtRow[data-prunable="true"]{opacity:.5}
+.dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
+.dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
+.dsc-wtBranch{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-wtPath{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
 .dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
 .dsc-branchBtn{display:inline-flex;align-items:center;gap:4px;max-width:240px;padding:3px 6px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font:inherit;min-width:0}
 .dsc-branchBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
