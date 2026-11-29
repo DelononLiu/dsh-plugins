@@ -11,15 +11,43 @@ async function taskFile(dir, id, tasksDir = 'tasks') {
   return readFile(join(dir, tasksDir, `${id}.md`), 'utf8')
 }
 
-test('apply registers exactly one /task command and disposes it', () => {
+test('apply registers /task, /task_list, and /task_show and disposes them', () => {
   const app = boot({})
-  assert.equal(app.definitions.length, 1)
+  assert.deepEqual(app.definitions.map(definition => definition.name), ['task', 'task_list', 'task_show'])
   const definition = app.definitions[0]
-  assert.equal(definition.name, 'task')
   assert.match(definition.description, /Task queue/u)
   assert.match(definition.input.hint, /new <标题>/u)
+  assert.match(app.definitions[1].description, /List Tasks/u)
+  assert.equal(app.definitions[1].input.hint, '[human|agent|closed|all]')
+  assert.match(app.definitions[2].description, /Show one Task/u)
+  assert.equal(app.definitions[2].input.hint, '<id>')
   app.dispose()
   assert.equal(app.definitions.length, 0)
+})
+
+test('/task_list and /task_show mirror the /task verbs without dispatching', async t => {
+  const dir = await project(t)
+  const human = 'task-20261129-direct-list'
+  const closed = 'task-20261129-direct-closed'
+  await writeTask(dir, { id: human, title: 'Direct list', turn: 'human', acceptance: ['one'] })
+  await writeTask(dir, { id: closed, title: 'Direct closed', turn: 'closed' })
+  const app = boot({ root: dir })
+  const list = app.definitions.find(definition => definition.name === 'task_list')
+  const show = app.definitions.find(definition => definition.name === 'task_show')
+
+  const filtered = await invoke(list, { cwd: dir, rawInput: 'human' })
+  assert.equal(filtered.kind, 'success')
+  assert.match(filtered.text, /human 共 1 个/u)
+  assert.doesNotMatch(filtered.text, /Direct closed/u)
+
+  const shown = await invoke(show, { cwd: dir, rawInput: human })
+  assert.equal(shown.kind, 'success')
+  assert.match(shown.text, /Direct list/u)
+  assert.match(shown.text, /1\. one/u)
+
+  const missing = await invoke(show, { cwd: dir, rawInput: '' })
+  assert.equal(missing.kind, 'error')
+  assert.match(missing.text, /需要 id/u)
 })
 
 test('normalizeConfig clamps limit and fills defaults', () => {

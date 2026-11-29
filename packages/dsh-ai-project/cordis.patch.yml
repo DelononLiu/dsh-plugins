@@ -1,6 +1,6 @@
 # Bundle layer for dsh-ai-project.
 #
-# One Host row: the `/task` command face. There is deliberately no Client half
+# One Host row: `/task`, `/task_list`, and `/task_show`. There is deliberately no Client half
 # in v0 and no preset row — the command registry is global to the profile, so
 # `/task` is available in every session that has a project workspace.
 - insert:

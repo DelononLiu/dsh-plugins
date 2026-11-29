@@ -170,6 +170,42 @@ export function apply(ctx, rawConfig) {
     'dsh-ai-project: /task command',
   )
 
+  // Direct commands mirror `/task list` and `/task show`; they stay UI-only.
+  const direct = (verb) => async invocation => {
+    try {
+      const rest = String(invocation?.rawInput ?? '').trim()
+      const cwd = invocation?.agent?.session?.header?.cwd
+      return await runTaskCommand({
+        rawInput: rest === '' ? verb : `${verb} ${rest}`,
+        cwd,
+        config,
+        fs: ctx.fs,
+      })
+    } catch (caught) {
+      const detail = caught instanceof Error ? caught.message : String(caught)
+      return { kind: 'error', text: `插件内部错误：${detail}` }
+    }
+  }
+
+  ctx.effect(
+    () => ctx.commands.register({
+      name: 'task_list',
+      description: 'List Tasks in the current project queue',
+      input: { hint: '[human|agent|closed|all]' },
+      handler: direct('list'),
+    }),
+    'dsh-ai-project: /task_list command',
+  )
+  ctx.effect(
+    () => ctx.commands.register({
+      name: 'task_show',
+      description: 'Show one Task contract by exact id',
+      input: { hint: '<id>' },
+      handler: direct('show'),
+    }),
+    'dsh-ai-project: /task_show command',
+  )
+
   // Model-facing access is a separate, explicit surface: tools enter the
   // conversation only when the model calls them; `/task` results stay UI-only.
   ctx.inject(['tools'], scope => {

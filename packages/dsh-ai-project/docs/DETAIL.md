@@ -7,6 +7,7 @@
 - **概览**：`/task` 输出「待你 / 执行中 / 已关闭」计数，以及最多 3 个可操作 Task（按优先级、创建日期、id 排序）；命令行首 `▸` 标出可操作对象。
 - **全量列表**：`/task list [human|agent|closed|all]` 列出全部 Task（含已关闭），按 human → agent → closed 分组、组内按优先级/创建日期/id 排序；每行 `id + turn + 推导状态 + 标题`，可选一个 turn 过滤值。
 - **下一件事**：`/task next` 只回答“我现在干什么”，并给出一行可执行的下一步提示。
+- **直接命令**：`/task_list [turn]` 与 `/task_show <id>` 分别是 `/task list` / `/task show` 的独立命令入口；handler 复用同一 `runTaskCommand`，结果仍只由 UI 渲染。
 - **模型工具**：组合里存在 Host `tools` 服务时，额外注册 `task_list`（全量/按 turn 过滤、limit）与 `task_show`（按 id 返回完整 Task 文件）。工具只在模型调用时进入上下文；与 `/task` 共用同一个 `ctx.fs` 项目世界。
 - **初始化**：`/task init [项目名]` 建最小骨架——`AGENTS.md`、`tasks/`、`src/`、`tests/`；缺什么补什么，已存在的绝不覆盖，并汇报哪些已存在。不创建 `oracles/`、`ledger/`、`docs/` 之类额外空目录。
 - **建壳**：`/task new <标题>` 生成 `task-YYYYMMDD-<slug>.md`（中文标题退化为 `task-YYYYMMDD-HHmm`，重名追加 `-2`），`turn: human`，契约各节留空待填。
