@@ -34,7 +34,8 @@ function dispatchMessage(task) {
     id: randomUUID(),
     role: 'user',
     content: [{ type: 'text', text: dispatchText(task) }],
-    source: { kind: 'plugin', plugin: 'dsh-ai-project' },
+    // V4 sources are producer-owned: the bare 'plugin' kind is retired.
+    source: { kind: 'plugin:dsh-ai-project' },
   }
 }
 

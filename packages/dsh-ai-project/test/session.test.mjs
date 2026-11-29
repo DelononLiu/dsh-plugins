@@ -57,7 +57,7 @@ test('start creates a Task-owned session in the current workspace and starts it'
   assert.deepEqual(services.calls.create, [{ workspaceId: 'ws-1', agentPreset: 'remote-ssh' }])
   assert.deepEqual(services.calls.rename, [{ sessionId: 'session-task', title: '[task] Session task' }])
   assert.equal(services.calls.followup.length, 1)
-  assert.equal(services.calls.followup[0].source.plugin, 'dsh-ai-project')
+  assert.equal(services.calls.followup[0].source.kind, 'plugin:dsh-ai-project')
   assert.match(services.calls.followup[0].content[0].text, /<task_dispatch/u)
   assert.match(services.calls.followup[0].content[0].text, /accept one/u)
   assert.match(result.text, /已在会话 “\[task\] Session task” 中启动/u)

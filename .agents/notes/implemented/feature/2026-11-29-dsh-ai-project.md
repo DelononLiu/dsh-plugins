@@ -28,6 +28,7 @@ Status: implemented
 - **`/task list [turn]`**：全量列表（含已关闭），按 human → agent → closed 分组、组内按 rank 排序；每行 id/turn/推导状态/标题，可选一个过滤值（`human`/`agent`/`closed`/`all`）；超 8 行用 `… 还有 N 条` 收口。
 - **直接命令**：`/task_list [turn]` / `/task_show <id>` 是 `/task list` / `/task show` 的独立命令入口，复用 `runTaskCommand`；不调模型。
 - **模型工具**：Host `tools` 服务存在时注册 `task_list`（全量/按 turn 过滤/limit）与 `task_show`（按 id 返回完整 Task 文件）；只在模型调用时进上下文，与 `/task` 共用 `ctx.fs` 世界。
+- **v4 source**：派发消息的 `source.kind` 用 `plugin:dsh-ai-project`，不再用 `{kind:'plugin', plugin:...}`——v4 只接受 producer-owned kind，裸 `plugin` 会在本轮开始时报 `format v4 message requires a producer-owned source kind`。
 - **start 模型派发**：`dispatchMode` 默认 `session`：在当前 workspace 创建/复用 Task 专属会话（`sessionController.create` + 当前 `agentPreset`，remote 会话继承 remote-ssh），把 id/标题/文件路径/验收契约拼成 plugin-sourced user message 用 `agent.followup` 起一轮，并把 `session: session-...` 写回 Task；**不自动切 UI**。`current` 注入当前会话，`off` 只改 turn。派发失败不回滚 turn，命令返回成功 + `⚠ 模型派发失败…`。命令结果文本本身仍不进模型。
 - **不声明 peerDependencies**：运行时只依赖注入的 `ctx`（鸭子类型），不 import 官方包；用 `engines.dsh >=0.2.2-rc.5` 表达内核要求，与同仓纯 JS 包一致。
 - **配置**：`root`（空 = 会话 cwd）、`tasksDir`（`tasks`）、`nextLimit`（3，1–10）。
