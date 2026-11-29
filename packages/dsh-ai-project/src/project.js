@@ -1,17 +1,15 @@
 /**
- * Project filesystem: root resolution, Task scanning, and guarded writes.
+ * Project filesystem operations over the kernel's `ctx.fs` capability seam.
  *
- * Host plugins bypass the Agent's file sandbox, so this module carries the
- * boundary: realpath-based root confinement, only `tasks/*.md`, atomic
- * replace, and a stale-write check. Nothing here executes a command or reads
- * the network.
+ * A Task project is addressed by opaque `FsTarget`s, never by host paths: the
+ * filesystem service decides whether a target lives on the host or on a
+ * remote-device mount. That keeps this plugin out of the remote/local
+ * question entirely — it reads and writes the session's project world.
  *
  * @module dsh-ai-project/src/project
  */
 
-import { promises as fs } from 'node:fs'
-import { randomBytes } from 'node:crypto'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, relative, sep } from 'node:path'
 import { buildTask } from './model.js'
 import { appendSection, setField } from './frontmatter.js'
 
@@ -20,12 +18,6 @@ export const DEFAULT_TASKS_DIR = 'tasks'
 
 /** Refuse files larger than this; they are not Task contracts. */
 export const MAX_TASK_BYTES = 1024 * 1024
-
-/** Marker file remote-dev writes at each device mount root. */
-const REMOTE_MARKER = '.dsh-remote-dev.json'
-
-/** Mount directory names that mean "this is a mirror, not the project". */
-const REMOTE_SEGMENTS = new Set(['.dsh-remote-dev', '.dsh-ssh'])
 
 /** Expected, user-facing failure. */
 export class ProjectError extends Error {
@@ -40,399 +32,232 @@ export class ProjectError extends Error {
   }
 }
 
+/** The stable code carried by an `FsError`, if any. */
+function codeOf(error) {
+  return typeof error?.code === 'string' ? error.code : ''
+}
+
+/** A missing target, whether the backend said `ENOENT` or `FS_NOT_FOUND`. */
+function isMissing(error) {
+  return codeOf(error) === 'FS_NOT_FOUND' || error?.code === 'ENOENT'
+}
+
+/** A write that lost the create/version race. */
+function isNotObserved(error) {
+  return codeOf(error) === 'FS_NOT_OBSERVED' || error?.code === 'EEXIST'
+}
+
 /** Wrap an unexpected filesystem failure. */
 function ioError(what, error) {
   const detail = error instanceof Error ? error.message : String(error)
   return new ProjectError('io', `${what}：${detail}`)
 }
 
-/** Whether `target` is strictly inside `root`. */
-function isInside(root, target) {
-  const rel = relative(root, target)
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+/** POSIX display path relative to the project root. */
+function relativeDisplay(root, target) {
+  return relative(root.displayPath, target.displayPath).split(sep).join('/')
 }
 
-/** Throw unless `target` is strictly inside `root`. */
-function assertInside(root, target, label = '路径') {
-  if (!isInside(root, target)) {
-    throw new ProjectError('escape', `${label}逃逸项目根：${target}`)
+/** Resolve one path against the project root and verify containment. */
+async function containedTarget(fs, root, path) {
+  const target = await fs.resolve(path, { cwd: root.displayPath })
+  if (target.targetKey === root.targetKey || !fs.contains(root, target)) {
+    throw new ProjectError('escape', `路径逃逸项目根：${target.displayPath}`)
   }
+  return target
 }
 
 /**
- * Reject a target whose nearest existing ancestor is a symlink out of the root,
- * before a recursive mkdir can write through it.
+ * Resolve the project root: configured path, else the session cwd.
  *
- * @param {string} root - real project root.
- * @param {string} target - path that may not exist yet.
- * @param {string} label - failure label.
+ * @param {object} fs - `ctx.fs`.
+ * @param {{ configRoot?: unknown, cwd?: unknown }} options
+ * @returns {Promise<object>} the root `FsTarget`.
  */
-async function assertExistingAncestorInside(root, target, label) {
-  let current = target
-  for (;;) {
-    try {
-      const real = await fs.realpath(current)
-      if (real === root) return
-      assertInside(root, real, label)
-      return
-    } catch (error) {
-      if (error instanceof ProjectError) throw error
-      if (error?.code !== 'ENOENT') throw error
-      const parent = dirname(current)
-      if (parent === current) return
-      current = parent
-    }
-  }
-}
-
-/** The device mount note shown when a mirror root is detected. */
-function remoteMessage(root, deviceId) {
-  const device = deviceId === '' ? '' : `（设备 ${deviceId}）`
-  return `当前工作区在 remote-dev 挂载路径下${device}：${root}\n`
-    + '宿主写入只会落到本地镜像，不会进远端项目。v0 只在宿主可直接访问的本地工作区可用；'
-    + '请改用本地工作区，或在插件配置 root 指定宿主可访问的路径（WSL 可用 \\\\wsl.localhost\\<发行版>\\…）。'
-}
-
-/**
- * Reject a root that is a remote-dev mirror: writing there is a silent no-op
- * from the remote project's point of view.
- *
- * @param {string} root - real root path.
- */
-async function assertLocalRoot(root) {
-  const segments = root.split(/[\\/]+/u).filter(segment => segment !== '')
-  if (segments.some(segment => REMOTE_SEGMENTS.has(segment))) {
-    throw new ProjectError('remote-workspace', remoteMessage(root, ''))
-  }
-
-  let current = root
-  for (;;) {
-    let markerText
-    try {
-      markerText = await fs.readFile(join(current, REMOTE_MARKER), 'utf8')
-    } catch {
-      markerText = undefined
-    }
-    if (markerText !== undefined) {
-      let deviceId = ''
-      try {
-        const info = JSON.parse(markerText)
-        if (typeof info?.deviceId === 'string') deviceId = info.deviceId
-      } catch {
-        // A malformed marker still proves this is a mount root.
-      }
-      throw new ProjectError('remote-workspace', remoteMessage(root, deviceId))
-    }
-    const parent = dirname(current)
-    if (parent === current) return
-    current = parent
-  }
-}
-
-/**
- * Resolve the project root: configured absolute path, else the session cwd.
- *
- * Never falls back to `process.cwd()`: in the desktop Host that is the app
- * install directory, not a workspace.
- *
- * @param {{ configRoot?: unknown, cwd?: unknown }} options - raw config and
- *   `agent.session.header.cwd`.
- * @returns {Promise<string>} real absolute root.
- * @throws {ProjectError} when no root is available, it is missing, not a
- *   directory, or is a remote mirror.
- */
-export async function resolveRoot(options = {}) {
+export async function resolveRoot(fs, options = {}) {
   const rawConfig = typeof options.configRoot === 'string' ? options.configRoot.trim() : ''
   const rawCwd = typeof options.cwd === 'string' ? options.cwd.trim() : ''
 
-  let candidate
+  let path
+  let cwd
   if (rawConfig !== '') {
-    if (isAbsolute(rawConfig)) candidate = rawConfig
-    else if (rawCwd !== '') candidate = resolve(rawCwd, rawConfig)
-    else {
+    if (isAbsolute(rawConfig)) path = rawConfig
+    else if (rawCwd !== '') {
+      path = rawConfig
+      cwd = rawCwd
+    } else {
       throw new ProjectError('root-relative', '配置 root 是相对路径但会话没有工作目录；请改为绝对路径')
     }
   } else if (rawCwd !== '') {
-    candidate = rawCwd
+    path = rawCwd
   } else {
     throw new ProjectError('no-root', '无法确定项目根：会话没有工作目录；请在插件配置 root 指定绝对路径')
   }
-  candidate = resolve(candidate)
 
-  let stat
+  let target
   try {
-    stat = await fs.stat(candidate)
+    target = await fs.resolve(path, cwd === undefined ? undefined : { cwd })
   } catch (error) {
-    if (error?.code === 'ENOENT') throw new ProjectError('root-missing', `项目根不存在：${candidate}`)
+    throw new ProjectError('root-missing', `项目根无法解析：${path}`)
+  }
+
+  let info
+  try {
+    info = await fs.stat(target)
+  } catch (error) {
     throw ioError('无法读取项目根', error)
   }
-  if (!stat.isDirectory()) throw new ProjectError('root-not-dir', `项目根不是目录：${candidate}`)
-
-  let root
-  try {
-    root = await fs.realpath(candidate)
-  } catch (error) {
-    throw ioError('无法解析项目根', error)
+  if (info === undefined) throw new ProjectError('root-missing', `项目根不存在：${target.displayPath}`)
+  if (info.type !== 'directory') {
+    throw new ProjectError('root-not-dir', `项目根不是目录：${target.displayPath}`)
   }
-  await assertLocalRoot(root)
-  return root
+  return target
 }
 
 /**
- * Resolve the Task directory, confined to the project root.
+ * Resolve the Task directory, confined to the root.
  *
- * @param {string} root - real project root.
- * @param {unknown} tasksDir - configured directory (relative or absolute).
- * @returns {string} absolute Task directory, lexically inside `root`.
+ * @param {object} fs - `ctx.fs`.
+ * @param {object} root - root `FsTarget`.
+ * @param {unknown} tasksDir - configured directory.
+ * @returns {Promise<object>} Task directory target.
  */
-export function resolveTasksDir(root, tasksDir) {
+export async function resolveTasksDir(fs, root, tasksDir) {
   const raw = typeof tasksDir === 'string' && tasksDir.trim() !== '' ? tasksDir.trim() : DEFAULT_TASKS_DIR
   if (raw.includes('\0')) throw new ProjectError('bad-tasks-dir', 'tasksDir 含 NUL 字符')
-  const target = resolve(root, raw)
-  assertInside(root, target, `tasksDir `)
+  const target = await containedTarget(fs, root, raw)
+  let info
+  try {
+    info = await fs.lstat(target.displayPath, { cwd: root.displayPath })
+  } catch (error) {
+    if (!isMissing(error)) throw ioError('无法检查 Task 目录', error)
+  }
+  if (info?.type === 'symlink') {
+    throw new ProjectError('escape', `Task 目录不能是符号链接：${target.displayPath}`)
+  }
   return target
 }
 
-/**
- * Absolute path of one Task file, confined to the Task directory.
- *
- * @param {string} root - real project root.
- * @param {unknown} tasksDir - configured Task directory.
- * @param {string} id - generated or declared Task id.
- * @returns {string} absolute file path.
- */
-export function taskPath(root, tasksDir, id) {
-  const dir = resolveTasksDir(root, tasksDir)
-  const target = join(dir, `${id}.md`)
-  assertInside(dir, target, 'Task 文件')
-  return target
+/** Resolve one Task file target inside the Task directory. */
+async function taskTarget(fs, tasksDir, id) {
+  return containedTarget(fs, tasksDir, `${id}.md`)
 }
 
-/** POSIX-style path relative to the project root, for display. */
-function displayPath(root, target) {
-  return relative(root, target).split(sep).join('/')
+/** Display label of the Task directory without a trailing slash. */
+export async function tasksDirLabel(fs, root, tasksDir) {
+  return relativeDisplay(root, await resolveTasksDir(fs, root, tasksDir))
 }
 
-/**
- * Display path of one Task file (`tasks/<id>.md`).
- *
- * @param {string} root - real project root.
- * @param {unknown} tasksDir - configured Task directory.
- * @param {string} id - Task id.
- * @returns {string} POSIX display path.
- */
-export function relativeTaskPath(root, tasksDir, id) {
-  return displayPath(root, taskPath(root, tasksDir, id))
-}
-
-/**
- * Display path of an already-resolved file, for results about scanned Tasks.
- *
- * @param {string} root - real project root.
- * @param {string} target - real path inside the root.
- * @returns {string} POSIX display path.
- */
-export function relativePath(root, target) {
-  return displayPath(root, target)
-}
-
-/** POSIX display label of the Task directory without a trailing slash. */
-export function tasksDirLabel(root, tasksDir) {
-  return displayPath(root, resolveTasksDir(root, tasksDir))
-}
-
-/**
- * Read and normalize one Task file.
- *
- * @param {string} root - real project root.
- * @param {string} dir - real Task directory.
- * @param {string} name - directory entry name.
- * @returns {Promise<object | undefined>} normalized Task, or undefined when
- *   the entry must be skipped (symlink escape, non-UTF-8, binary, too large,
- *   unreadable, or not a regular file).
- */
-async function readTask(root, dir, name) {
-  const file = join(dir, name)
-  let stat
-  try {
-    stat = await fs.stat(file)
-  } catch {
-    return undefined
-  }
-  if (!stat.isFile() || stat.size > MAX_TASK_BYTES) return undefined
-
-  let real
-  try {
-    real = await fs.realpath(file)
-  } catch {
-    return undefined
-  }
-  if (!isInside(root, real)) return undefined
-
-  let buffer
-  try {
-    buffer = await fs.readFile(real)
-  } catch {
-    return undefined
-  }
-  if (buffer.includes(0)) return undefined
-
+/** Read and normalize one Task file. */
+async function readTask(fs, root, entry) {
+  if (entry.type !== 'file') return undefined
+  if (entry.size !== undefined && entry.size > MAX_TASK_BYTES) return undefined
+  if (!fs.contains(root, entry.target)) return undefined
   let text
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+    text = await fs.readText(entry.target)
   } catch {
     return undefined
   }
-
-  return buildTask({ text, file: name, filePath: real, mtimeMs: stat.mtimeMs, size: stat.size })
+  if (typeof text !== 'string' || text.includes('\0')) return undefined
+  if (text.length > MAX_TASK_BYTES) return undefined
+  let version = entry.version
+  if (version === undefined) {
+    try {
+      const info = await fs.stat(entry.target)
+      version = info?.version
+    } catch {
+      return undefined
+    }
+  }
+  if (version === undefined) return undefined
+  return buildTask({
+    text,
+    file: entry.name,
+    target: entry.target,
+    displayPath: entry.target.displayPath,
+    version,
+    size: entry.size ?? text.length,
+  })
 }
 
 /**
- * Scan a project's Task directory.
+ * Scan the Task directory.
  *
- * @param {string} root - real project root.
+ * @param {object} fs - `ctx.fs`.
+ * @param {object} root - root target.
  * @param {unknown} tasksDir - configured Task directory.
- * @returns {Promise<{
- *   dir: string,
- *   dirExists: boolean,
- *   tasks: object[],
- *   skipped: number,
- * }>} scan result; a missing directory is not an error.
+ * @returns {Promise<{ tasksDir: object, dirExists: boolean, tasks: object[], skipped: number }>}
  */
-export async function scanTasks(root, tasksDir) {
-  const lexicalDir = resolveTasksDir(root, tasksDir)
+export async function scanTasks(fs, root, tasksDir) {
+  const dir = await resolveTasksDir(fs, root, tasksDir)
   let entries
   try {
-    entries = await fs.readdir(lexicalDir, { withFileTypes: true })
+    entries = await fs.listDir(dir)
   } catch (error) {
-    if (error?.code === 'ENOENT') {
-      return { dir: lexicalDir, dirExists: false, tasks: [], skipped: 0 }
-    }
+    if (isMissing(error)) return { tasksDir: dir, dirExists: false, tasks: [], skipped: 0 }
     throw ioError('无法读取 Task 目录', error)
   }
 
-  let dir
-  try {
-    dir = await fs.realpath(lexicalDir)
-  } catch (error) {
-    throw ioError('无法解析 Task 目录', error)
-  }
-  assertInside(root, dir, 'Task 目录')
-
   const names = entries
-    .filter(entry => entry.isFile() || entry.isSymbolicLink())
-    .map(entry => entry.name)
-    .filter(name => !name.startsWith('.') && name.toLowerCase().endsWith('.md'))
-    .sort()
+    .filter(entry => entry !== undefined && entry !== null)
+    .filter(entry => !entry.name.startsWith('.') && entry.name.toLowerCase().endsWith('.md'))
+    .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
 
   const tasks = []
   let skipped = 0
-  for (const name of names) {
-    const task = await readTask(root, dir, name)
+  for (const entry of names) {
+    const task = await readTask(fs, root, entry)
     if (task === undefined) skipped += 1
     else tasks.push(task)
   }
-  return { dir, dirExists: true, tasks, skipped }
+  return { tasksDir: dir, dirExists: true, tasks, skipped }
 }
 
 /**
- * Atomically replace one Task file after re-checking its mtime.
+ * Atomically replace one Task file under its version guard.
  *
- * @param {string} root - real project root.
- * @param {unknown} tasksDir - configured Task directory.
- * @param {object} task - Task as returned by a scan (carries the real path).
- * @param {string} text - complete new file text.
- * @returns {Promise<{ mtimeMs: number }>} the new mtime.
- * @throws {ProjectError} on a stale file, a path escape, or an unsupported
- *   Task shape (no declared id).
+ * @returns {Promise<{ version: string }>}
  */
-export async function writeTask(root, tasksDir, task, text) {
+export async function writeTask(fs, tasksDir, task, text) {
   if (task.idDeclared !== true) {
     throw new ProjectError('no-id', `Task 缺少 frontmatter id，拒绝改写：${task.file}`)
   }
-  const dir = resolveTasksDir(root, tasksDir)
-  let realDir
+  if (!fs.contains(tasksDir, task.target)) {
+    throw new ProjectError('escape', `Task 文件逃逸 Task 目录：${task.displayPath}`)
+  }
+  let outcome
   try {
-    realDir = await fs.realpath(dir)
+    outcome = await fs.writeText(task.target, text, { kind: 'replaceIfVersion', version: task.version })
   } catch (error) {
-    throw ioError('无法解析 Task 目录', error)
-  }
-  assertInside(root, realDir, 'Task 目录')
-  assertInside(realDir, task.path, 'Task 文件')
-  if (!task.path.toLowerCase().endsWith('.md')) {
-    throw new ProjectError('bad-task-file', `只允许改写 .md Task 文件：${task.file}`)
-  }
-
-  let stat
-  try {
-    stat = await fs.stat(task.path)
-  } catch (error) {
-    if (error?.code === 'ENOENT') throw new ProjectError('missing', `Task 文件已不存在：${task.file}`)
-    throw ioError('无法读取 Task 文件', error)
-  }
-  if (!stat.isFile()) throw new ProjectError('bad-task-file', `不是普通文件：${task.file}`)
-  if (stat.mtimeMs !== task.mtimeMs) {
-    throw new ProjectError('stale', `文件已被改动，重试：${task.file}`)
-  }
-
-  const temp = join(realDir, `.task-${process.pid}-${randomBytes(6).toString('hex')}.tmp`)
-  try {
-    await fs.writeFile(temp, text, { encoding: 'utf8', flag: 'wx' })
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {})
-    throw ioError('无法写入临时文件', error)
-  }
-  try {
-    await fs.rename(temp, task.path)
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {})
+    if (codeOf(error) === 'FS_STALE_VERSION') {
+      throw new ProjectError('stale', `文件已被改动，重试：${task.file}`)
+    }
+    if (isMissing(error)) throw new ProjectError('missing', `Task 文件已不存在：${task.file}`)
     throw ioError('无法替换 Task 文件', error)
   }
-  try {
-    const updated = await fs.stat(task.path)
-    return { mtimeMs: updated.mtimeMs }
-  } catch (error) {
-    throw ioError('无法确认 Task 文件已替换', error)
-  }
+  return { version: outcome.version }
 }
 
 /**
- * Create one new Task file, never overwriting an existing file.
+ * Create one new Task file; never overwrites.
  *
- * @param {string} root - real project root.
- * @param {unknown} tasksDir - configured Task directory (created if missing).
- * @param {string} id - generated Task id.
- * @param {string} text - complete file text.
- * @returns {Promise<string>} real path of the created file.
+ * @returns {Promise<{ target: object, version: string }>}
  */
-export async function createTask(root, tasksDir, id, text) {
+export async function createTask(fs, root, tasksDir, id, text) {
   if (!/^[a-z0-9][a-z0-9-]{0,127}$/u.test(id)) {
     throw new ProjectError('bad-id', `Task id 非法：${id}`)
   }
-  const dir = resolveTasksDir(root, tasksDir)
-  await assertExistingAncestorInside(root, dir, 'Task 目录')
+  const dir = await resolveTasksDir(fs, root, tasksDir)
+  const target = await taskTarget(fs, dir, id)
+  let outcome
   try {
-    await fs.mkdir(dir, { recursive: true })
+    outcome = await fs.writeText(target, text, { kind: 'createIfAbsent' })
   } catch (error) {
-    throw ioError('无法创建 Task 目录', error)
-  }
-  let realDir
-  try {
-    realDir = await fs.realpath(dir)
-  } catch (error) {
-    throw ioError('无法解析 Task 目录', error)
-  }
-  assertInside(root, realDir, 'Task 目录')
-
-  const target = join(realDir, `${id}.md`)
-  assertInside(realDir, target, 'Task 文件')
-  try {
-    await fs.writeFile(target, text, { encoding: 'utf8', flag: 'wx' })
-  } catch (error) {
-    if (error?.code === 'EEXIST') throw new ProjectError('exists', `Task 已存在：${id}`)
+    if (isNotObserved(error)) throw new ProjectError('exists', `Task 已存在：${id}`)
     throw ioError('无法创建 Task 文件', error)
   }
-  return target
+  return { target, version: outcome.version }
 }
 
 /** Zero-pad a number. */
@@ -440,22 +265,12 @@ function pad(value) {
   return String(value).padStart(2, '0')
 }
 
-/**
- * Local `YYYY-MM-DD`.
- *
- * @param {Date} date - the clock value.
- * @returns {string} local date.
- */
+/** Local `YYYY-MM-DD`. */
 export function formatDate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/**
- * Local `YYYY-MM-DD HH:mm`.
- *
- * @param {Date} date - the clock value.
- * @returns {string} local date and time.
- */
+/** Local `YYYY-MM-DD HH:mm`. */
 export function formatDateTime(date) {
   return `${formatDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
@@ -474,9 +289,6 @@ function slugify(title) {
 
 /**
  * Generate a unique Task id from a title and date.
- *
- * ASCII titles become `task-YYYYMMDD-<slug>`; titles with no ASCII slug fall
- * back to `task-YYYYMMDD-HHmm`. Collisions get `-2`, `-3`, ….
  *
  * @param {string} title - Task title.
  * @param {Date} date - creation time.
@@ -497,7 +309,7 @@ export function newTaskId(title, date, existingIds = []) {
   throw new ProjectError('id-exhausted', `无法生成唯一 Task id：${base}`)
 }
 
-/** Render a frontmatter scalar, quoting only when the value would be ambiguous. */
+/** Render a frontmatter scalar, quoting only when ambiguous. */
 function renderScalar(value) {
   const text = String(value).replace(/\r?\n/gu, ' ').trim()
   if (text === '') return '""'
@@ -510,18 +322,8 @@ function renderScalar(value) {
 /**
  * Render a new Task file from the contract template.
  *
- * The acceptance and execution sections start empty on purpose: a numbered
- * placeholder would be counted as a real contract item.
- *
- * @param {{
- *   id: string,
- *   title: string,
- *   createdAt: string,
- *   priority?: string,
- *   related?: string,
- *   turn?: string,
- * }} input - Task metadata.
- * @returns {string} complete file text.
+ * @param {{ id: string, title: string, createdAt: string, priority?: string, related?: string, turn?: string }} input
+ * @returns {string}
  */
 export function makeTaskText(input) {
   const lines = [
@@ -589,60 +391,52 @@ function agentsTemplate(projectName, tasksLabel) {
 /**
  * Initialize the minimum project skeleton.
  *
- * Creates exactly AGENTS.md, the Task directory, `src/`, and `tests/`. Existing
- * entries are left untouched and reported. No extra empty scaffolds.
+ * Creates exactly AGENTS.md, the Task directory, `src/`, and `tests/`.
+ * Directories are materialized with an ignored `.gitkeep` (the fs seam has no
+ * mkdir operation); existing entries are left untouched and reported.
  *
- * @param {string} root - real project root.
- * @param {{ tasksDir?: unknown, projectName?: string }} options - config plus
- *   the optional `/task init <项目名>` argument.
- * @returns {Promise<{ created: string[], skipped: string[] }>} display labels.
+ * @param {object} fs - `ctx.fs`.
+ * @param {object} root - root target.
+ * @param {{ tasksDir?: unknown, projectName?: string }} options
+ * @returns {Promise<{ created: string[], skipped: string[] }>}
  */
-export async function initProject(root, options = {}) {
+export async function initProject(fs, root, options = {}) {
   const tasksDir = options.tasksDir
-  const tasksLabel = tasksDirLabel(root, tasksDir)
+  const tasksTarget = await resolveTasksDir(fs, root, tasksDir)
+  const tasksLabel = relativeDisplay(root, tasksTarget)
   const projectName = String(options.projectName ?? '').replace(/\s+/gu, ' ').trim()
   const created = []
   const skipped = []
 
-  const agents = join(root, 'AGENTS.md')
+  const agents = await containedTarget(fs, root, 'AGENTS.md')
   try {
-    await fs.writeFile(agents, agentsTemplate(projectName, tasksLabel), { encoding: 'utf8', flag: 'wx' })
+    await fs.writeText(agents, agentsTemplate(projectName, tasksLabel), { kind: 'createIfAbsent' })
     created.push('AGENTS.md')
   } catch (error) {
-    if (error?.code === 'EEXIST') skipped.push('AGENTS.md')
+    if (isNotObserved(error)) skipped.push('AGENTS.md')
     else throw ioError('无法创建 AGENTS.md', error)
   }
 
-  const targets = [
-    [resolveTasksDir(root, tasksDir), `${tasksLabel}/`],
-    [join(root, 'src'), 'src/'],
-    [join(root, 'tests'), 'tests/'],
-  ]
-  const seen = new Set()
-  for (const [target, label] of targets) {
-    if (seen.has(target)) continue
-    seen.add(target)
-    assertInside(root, target, '目录')
-    let stat
-    try {
-      stat = await fs.stat(target)
-    } catch (error) {
-      if (error?.code !== 'ENOENT') throw ioError(`无法读取 ${label}`, error)
-    }
-    if (stat !== undefined) {
-      if (!stat.isDirectory()) throw new ProjectError('not-dir', `存在同名文件，无法建目录：${label}`)
+  const ensureDirectory = async (target, label) => {
+    const info = await fs.stat(target)
+    if (info !== undefined) {
+      if (info.type !== 'directory') throw new ProjectError('not-dir', `存在同名文件，无法建目录：${label}`)
       skipped.push(label)
-      continue
+      return
     }
-    await assertExistingAncestorInside(root, target, '目录')
+    const keep = await containedTarget(fs, target, '.gitkeep')
     try {
-      await fs.mkdir(target, { recursive: true })
+      await fs.writeText(keep, '', { kind: 'createIfAbsent' })
       created.push(label)
     } catch (error) {
-      throw ioError(`无法创建 ${label}`, error)
+      if (isNotObserved(error)) skipped.push(label)
+      else throw ioError(`无法创建 ${label}`, error)
     }
   }
 
+  await ensureDirectory(tasksTarget, `${tasksLabel}/`)
+  await ensureDirectory(await containedTarget(fs, root, 'src'), 'src/')
+  await ensureDirectory(await containedTarget(fs, root, 'tests'), 'tests/')
   return { created, skipped }
 }
 
@@ -655,4 +449,36 @@ export function setTurn(text, turn) {
 export function appendReview(text, heading, reason) {
   const body = `- ${String(reason).replace(/\s*\r?\n\s*/gu, ' ')}`
   return appendSection(text, heading, body)
+}
+
+/**
+ * Bind the project operations to one filesystem service.
+ *
+ * @param {object} fs - `ctx.fs`.
+ * @returns {object} project operations used by the verb layer.
+ */
+export function createProject(fs) {
+  if (fs === undefined || fs === null
+    || typeof fs.resolve !== 'function' || typeof fs.writeText !== 'function') {
+    throw new ProjectError('no-fs', 'context has no filesystem service')
+  }
+  return {
+    ProjectError,
+    DEFAULT_TASKS_DIR,
+    MAX_TASK_BYTES,
+    resolveRoot: options => resolveRoot(fs, options),
+    resolveTasksDir: (root, tasksDir) => resolveTasksDir(fs, root, tasksDir),
+    tasksDirLabel: (root, tasksDir) => tasksDirLabel(fs, root, tasksDir),
+    scanTasks: (root, tasksDir) => scanTasks(fs, root, tasksDir),
+    writeTask: (tasksDir, task, text) => writeTask(fs, tasksDir, task, text),
+    createTask: (root, tasksDir, id, text) => createTask(fs, root, tasksDir, id, text),
+    initProject: (root, options) => initProject(fs, root, options),
+    relativePath: (root, target) => relativeDisplay(root, target),
+    newTaskId,
+    makeTaskText,
+    formatDate,
+    formatDateTime,
+    setTurn,
+    appendReview,
+  }
 }

@@ -94,7 +94,8 @@ bundle 行（`cordis.patch.yml`）：
 
 ## 边界与限制
 
-- **只在宿主可直接访问的本地工作区可用。** 在 `dsh-remote-dev` 挂载（`~/.dsh-remote-dev/<device>/…`）或旧 `.dsh-ssh` 镜像里，命令 handler 跑在 Host，写入只会落进本地空镜像，远端项目看不到。插件检测到挂载标记会直接报错，不创建任何文件。真正的远端读写留给 v1，由 remote-dev 暴露服务。
+- **目录用 `.gitkeep` 物化**：`ctx.fs` 没有 mkdir 操作，`init` 在缺失的 `tasks/`、`src/`、`tests/` 下写一个被忽略的 `.gitkeep`；Task 扫描只看 `.md`。
+- **文件跟随会话的 `ctx.fs`。** 插件不再用 `node:fs` 直写宿主，也不识别 `.dsh-remote-dev` / `.dsh-ssh`：本地工作区由 local provider 服务，remote-dev 挂载由 remote-dev 的 composite fs bridge 路由到设备。这样 `/task` 在本地与远程会话行为一致；若组合里没有可用的 `ctx.fs`（或远程 fs bridge 未就绪），会明确报文件系统错误，而不是写空镜像。
 - 会话没有工作目录且未配置 `root` 时直接报错；**不会**回退 `process.cwd()`（桌面端那是应用目录）。
 - 不做 gate / oracle / ledger / 看板 / Client UI / 多 Agent 调度；v0 不执行任何外部命令。
 - 命令输出固定中文（v0）；插件管理器的标题/描述走 `locale/{en,zh}.json`。
@@ -107,7 +108,6 @@ bundle 行（`cordis.patch.yml`）：
 | 现象 | 原因 / 处理 |
 | --- | --- |
 | `没有 tasks/。先跑 /task init` | 项目根正确，但还没初始化。`/task init`。 |
-| `当前工作区在 remote-dev 挂载路径下…` | 远程工作区；换本地工作区，或把配置 `root` 指向宿主可访问的真实路径。 |
 | `无法确定项目根…` | 会话没有 cwd 且配置 `root` 为空；在 bundle 行里设绝对 `root`。 |
 | `文件已被改动，重试` | 扫描后文件被外部修改；重新执行命令。 |
 | `id 不唯一…` | 两个文件声明了同一 `id`；修正 frontmatter，或按报错里的文件名处理。 |

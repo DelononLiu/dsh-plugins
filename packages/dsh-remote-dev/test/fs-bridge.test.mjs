@@ -251,6 +251,21 @@ test('remote editText reports missing and ambiguous matches', async t => {
   )
 })
 
+test('remote writes honor the read-only and workspace-write policies', async t => {
+  const f = await fixture(t)
+  const remote = await f.base.resolve(f.mount + '/tasks/a.md', { cwd: f.mount })
+  await assert.rejects(
+    f.base.writeText(remote, 'x', undefined, undefined, { mode: 'read-only', workspaceRoot: f.mount }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  )
+  await assert.rejects(
+    f.base.writeText(remote, 'x', undefined, undefined, { mode: 'workspace-write', workspaceRoot: '/elsewhere' }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  )
+  await f.base.writeText(remote, 'ok', undefined, undefined, { mode: 'workspace-write', workspaceRoot: f.mount })
+  assert.equal(f.runner.state.content, 'ok')
+})
+
 test('local writes still delegate to the host provider', async t => {
   const f = await fixture(t)
   await f.base.writeText(f.base.localTarget, 'x')

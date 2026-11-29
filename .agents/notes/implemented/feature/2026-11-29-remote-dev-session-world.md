@@ -26,6 +26,6 @@ remote-dev 的“远程会话”此前只替换了模型侧工具集（`bash`/`r
 ## Consequences
 
 - 远程会话的 `ctx.fs` 读写/编辑走设备；本地路径行为不变。`dsh-ai-project` 后续只需从 `node:fs` 切到 `ctx.fs`，即可删除 marker 检测与拒绝。
-- Phase A（只读）与 Phase B（写）已合并/在分支：`f5ca3fa`（只读）、本分支（写）。remote-dev 166 测试全绿。
+- Phase A（只读）与 Phase B（写）均已合入 main：`f5ca3fa`（只读）、`2303bc9`（写）。remote-dev 167 测试全绿。
 - 剩余：ai-project 迁 `ctx.fs`（Phase C）；`host_run`（Phase D）；shell/LSP/subprocess 的 world 化（Phase E，可选）。
 - 已知限制：`streamText` 先整读再分块；版本用 `size:mtime`（edit 用 sha256 防线）；远端 `fileUrl` 是 `file://` 远端路径，本地 LSP 不能消费；create 的最终覆盖仍有极小竞态（stat 后、rename 前）。

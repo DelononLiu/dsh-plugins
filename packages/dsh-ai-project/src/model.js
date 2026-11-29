@@ -135,8 +135,9 @@ export function countOutputs(body) {
  * @param {{
  *   text: string,
  *   file: string,
- *   filePath: string,
- *   mtimeMs: number,
+ *   target: object,
+ *   displayPath: string,
+ *   version: string,
  *   size: number,
  * }} input - one scanned file.
  * @returns {object} normalized Task.
@@ -163,8 +164,10 @@ export function buildTask(input) {
     declaredId,
     file: input.file,
     fileStem,
-    path: input.filePath,
-    mtimeMs: input.mtimeMs,
+    target: input.target,
+    displayPath: input.displayPath,
+    path: input.displayPath,
+    version: input.version,
     size: input.size,
     raw: input.text,
     body: parsed.body,

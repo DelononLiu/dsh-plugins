@@ -200,6 +200,25 @@ function throwIfAborted(signal) {
   if (signal?.aborted === true) throw fsError('FS_ABORTED', 'remote filesystem operation aborted')
 }
 
+/** Whether `child` is inside the host-visible `root` path. */
+function pathInside(child, root) {
+  if (typeof child !== 'string' || typeof root !== 'string' || root === '') return false
+  const normalizedRoot = root.replace(/[\\/]+$/u, '')
+  if (normalizedRoot === '') return child.startsWith('/')
+  return child === normalizedRoot || child.startsWith(normalizedRoot + '/') || child.startsWith(normalizedRoot + '\\')
+}
+
+/** Enforce the kernel's per-call sandbox policy for a remote mutation. */
+function assertWriteAllowed(target, sandboxPolicy) {
+  if (sandboxPolicy === undefined || sandboxPolicy === null) return
+  if (sandboxPolicy.mode === 'read-only') {
+    throw fsError('FS_SANDBOX_DENIED', 'remote writes are denied in read-only mode: ' + target.displayPath)
+  }
+  if (sandboxPolicy.mode === 'workspace-write' && !pathInside(target.displayPath, sandboxPolicy.workspaceRoot)) {
+    throw fsError('FS_SANDBOX_DENIED', 'remote write is outside the workspace: ' + target.displayPath)
+  }
+}
+
 /** The runner adapter `fsops.writeText` expects. */
 function runFor(deps, device) {
   return (script, options) => deps.runner.runDevice(device, script, {
@@ -242,6 +261,7 @@ export function installFsBridge(logger, service, deps) {
     patchPrototypeMethod(service, 'stat', original => async function stat(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const result = await runScript(deps, device, buildStatScript(remote.remotePath), deps.config.fileTimeoutMs)
       if (result.ok !== true) {
@@ -256,6 +276,7 @@ export function installFsBridge(logger, service, deps) {
     patchPrototypeMethod(service, 'lstat', original => async function lstat(path, opts, signal) {
       const remote = remoteForPath(path, opts?.cwd, options)
       if (remote === undefined) return original.call(this, path, opts, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const result = await runScript(deps, device, buildLstatScript(remote.remotePath), deps.config.fileTimeoutMs)
       if (result.ok !== true) {
@@ -274,30 +295,38 @@ export function installFsBridge(logger, service, deps) {
     patchPrototypeMethod(service, 'readText', original => async function readText(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const read = await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)
+      throwIfAborted(signal)
       return read.text
     }),
 
     patchPrototypeMethod(service, 'readBytes', original => async function readBytes(target, signal, maxBytes) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal, maxBytes)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const cap = Math.max(1, Math.trunc(Number(maxBytes) || deps.config.maxFileBytes))
-      return readRemoteBytes(deps, device, remote.remotePath, cap)
+      const bytes = await readRemoteBytes(deps, device, remote.remotePath, cap)
+      throwIfAborted(signal)
+      return bytes
     }),
 
     patchPrototypeMethod(service, 'streamText', original => async function streamText(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const read = await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)
+      throwIfAborted(signal)
       return (async function* stream() { yield read.text })()
     }),
 
     patchPrototypeMethod(service, 'listDir', original => async function listDir(target, signal) {
       const remote = remoteOf(target)
       if (remote === undefined) return original.call(this, target, signal)
+      throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const result = await runScript(deps, device, buildListScript(remote.remotePath, deps.config.maxListEntries), deps.config.listTimeoutMs)
       if (result.ok !== true) {
@@ -345,9 +374,10 @@ export function installFsBridge(logger, service, deps) {
       return original.call(this, hostPath)
     }),
 
-    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, content, expected, signal) {
+    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, content, expected, signal, sandboxPolicy) {
       const remote = remoteOf(target)
-      if (remote === undefined) return original.call(this, target, content, expected, signal)
+      if (remote === undefined) return original.call(this, target, content, expected, signal, sandboxPolicy)
+      assertWriteAllowed(target, sandboxPolicy)
       throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const current = await statRemote(deps, device, remote.remotePath)
@@ -366,9 +396,11 @@ export function installFsBridge(logger, service, deps) {
       if (current !== undefined) {
         try {
           before = (await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)).text
-        } catch {
-          // A binary/oversized prior file is not a contextual diff basis; the
-          // write itself is still allowed and remains atomic.
+        } catch (error) {
+          // A binary/oversized prior file is not a contextual diff basis; any
+          // other failure (abort, device gone, permission) must abort the write.
+          const code = typeof error?.code === 'string' ? error.code : ''
+          if (code !== 'FS_NOT_TEXT' && code !== 'FS_TOO_LARGE') throw error
         }
       }
       const text = String(content)
@@ -379,6 +411,7 @@ export function installFsBridge(logger, service, deps) {
           text,
           expectedSha256: before === null ? '' : sha256(before),
           timeoutMs: deps.config.fileTimeoutMs,
+          createParents: true,
         })
       } catch (error) {
         throw fsError('FS_IO_ERROR', String(error?.message ?? error))
@@ -387,7 +420,12 @@ export function installFsBridge(logger, service, deps) {
         throw fsError('FS_STALE_VERSION', 'cannot write "' + remote.remotePath + '": content changed')
       }
       throwIfAborted(signal)
-      const after = await statRemote(deps, device, remote.remotePath)
+      let after
+      try {
+        after = await statRemote(deps, device, remote.remotePath)
+      } catch (error) {
+        throw fsError('FS_IO_ERROR', 'write completed but its version could not be read: ' + String(error?.message ?? error))
+      }
       if (after === undefined) throw fsError('FS_IO_ERROR', 'write completed but "' + remote.remotePath + '" is absent')
       return {
         operation: current === undefined ? 'create' : 'update',
@@ -397,9 +435,10 @@ export function installFsBridge(logger, service, deps) {
       }
     }),
 
-    patchPrototypeMethod(service, 'editText', original => async function editText(target, edit, expected, signal) {
+    patchPrototypeMethod(service, 'editText', original => async function editText(target, edit, expected, signal, sandboxPolicy) {
       const remote = remoteOf(target)
-      if (remote === undefined) return original.call(this, target, edit, expected, signal)
+      if (remote === undefined) return original.call(this, target, edit, expected, signal, sandboxPolicy)
+      assertWriteAllowed(target, sandboxPolicy)
       throwIfAborted(signal)
       const device = await deviceFor(deps, remote.deviceId)
       const current = await statRemote(deps, device, remote.remotePath)
@@ -432,6 +471,7 @@ export function installFsBridge(logger, service, deps) {
           text: after,
           expectedSha256: sha256(before),
           timeoutMs: deps.config.fileTimeoutMs,
+          createParents: true,
         })
       } catch (error) {
         throw fsError('FS_IO_ERROR', String(error?.message ?? error))

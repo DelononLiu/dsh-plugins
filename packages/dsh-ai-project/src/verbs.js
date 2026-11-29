@@ -10,12 +10,12 @@
 
 import * as defaultFormat from './format.js'
 import * as defaultModel from './model.js'
-import * as defaultProject from './project.js'
+import { DEFAULT_TASKS_DIR, ProjectError, createProject } from './project.js'
 
 /** Defaults for a bundle row that omits config. */
 export const DEFAULT_CONFIG = Object.freeze({
   root: '',
-  tasksDir: defaultProject.DEFAULT_TASKS_DIR,
+  tasksDir: DEFAULT_TASKS_DIR,
   nextLimit: 3,
 })
 
@@ -73,7 +73,7 @@ function matchesId(id, needle) {
 /** Error for an id carried by more than one file. */
 function ambiguousError(arg, matches) {
   const files = matches.slice(0, 5).map(task => `${task.id}（${task.file}）`).join(' · ')
-  return new defaultProject.ProjectError('ambiguous', `id 不唯一："${arg}" 匹配 ${files}；请补全或先修正 frontmatter id`)
+  return new ProjectError('ambiguous', `id 不唯一："${arg}" 匹配 ${files}；请补全或先修正 frontmatter id`)
 }
 
 /** Error for a transition that the current turn does not allow. */
@@ -98,27 +98,33 @@ function stripTaskPath(arg, tasksDir) {
 /**
  * Scan and resolve one Task by id argument.
  *
- * @throws {defaultProject.ProjectError} on a missing/ambiguous Task, a missing
- *   Task directory, or an empty project.
+ * @throws {ProjectError} on a missing/ambiguous Task, a missing Task directory,
+ *   or an empty project.
  */
 async function findTask(root, config, arg, project, fmt) {
   const scan = await project.scanTasks(root, config.tasksDir)
   if (!scan.dirExists) {
-    throw new defaultProject.ProjectError('no-tasks-dir', fmt.noTasksDir(project.tasksDirLabel(root, config.tasksDir)))
+    throw new ProjectError('no-tasks-dir', fmt.noTasksDir(await project.tasksDirLabel(root, config.tasksDir)))
   }
-  if (scan.tasks.length === 0) throw new defaultProject.ProjectError('no-tasks', fmt.noTasks())
+  if (scan.tasks.length === 0) throw new ProjectError('no-tasks', fmt.noTasks())
 
   const needle = stripTaskPath(arg, config.tasksDir).toLowerCase()
   const exact = scan.tasks.filter(task => task.id.toLowerCase() === needle)
   if (exact.length > 1) throw ambiguousError(arg, exact)
-  if (exact.length === 1) return exact[0]
+  if (exact.length === 1) return { task: exact[0], tasksDir: scan.tasksDir }
 
   const matches = scan.tasks.filter(task => matchesId(task.id, needle))
   if (matches.length > 1) throw ambiguousError(arg, matches)
-  if (matches.length === 1) return matches[0]
+  if (matches.length === 1) return { task: matches[0], tasksDir: scan.tasksDir }
 
-  const recent = [...scan.tasks].sort((left, right) => right.mtimeMs - left.mtimeMs).slice(0, 3).map(task => task.id)
-  throw new defaultProject.ProjectError(
+  const recent = [...scan.tasks]
+    .sort((left, right) => {
+      if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1
+      return left.id < right.id ? 1 : left.id > right.id ? -1 : 0
+    })
+    .slice(0, 3)
+    .map(task => task.id)
+  throw new ProjectError(
     'missing',
     `没有匹配 "${arg}" 的 Task${recent.length > 0 ? `；最近：${recent.join(' · ')}` : ''}`,
   )
@@ -127,7 +133,7 @@ async function findTask(root, config, arg, project, fmt) {
 /** `/task` and `/task next` share the scan. */
 async function overviewText(root, config, project, fmt) {
   const scan = await project.scanTasks(root, config.tasksDir)
-  if (!scan.dirExists) return fmt.noTasksDir(project.tasksDirLabel(root, config.tasksDir))
+  if (!scan.dirExists) return fmt.noTasksDir(await project.tasksDirLabel(root, config.tasksDir))
   if (scan.tasks.length === 0 && scan.skipped === 0) return fmt.noTasks()
   return fmt.overview({ tasks: scan.tasks, skipped: scan.skipped, nextLimit: config.nextLimit })
 }
@@ -140,7 +146,8 @@ async function overviewText(root, config, project, fmt) {
  *   cwd?: string,
  *   config?: object,
  *   now?: () => Date,
- *   project?: typeof defaultProject,
+ *   fs?: object,
+ *   project?: object,
  *   model?: typeof defaultModel,
  *   format?: typeof defaultFormat,
  * }} options - raw input plus injectable layers for tests.
@@ -151,13 +158,14 @@ export async function runTaskCommand(options = {}) {
     rawInput = '',
     cwd,
     now = () => new Date(),
-    project = defaultProject,
+    fs,
     model = defaultModel,
     format: fmt = defaultFormat,
   } = options
   const config = normalizeConfig(options.config)
 
   try {
+    const project = options.project ?? createProject(fs)
     const root = await project.resolveRoot({ configRoot: config.root, cwd })
     const input = String(rawInput ?? '').replace(/^\s+/u, '').trimEnd()
     if (input === '') return success(await overviewText(root, config, project, fmt))
@@ -170,7 +178,7 @@ export async function runTaskCommand(options = {}) {
       case 'next': {
         if (rest !== '') return error(`/task next 不接受参数\n${fmt.usage()}`)
         const scan = await project.scanTasks(root, config.tasksDir)
-        if (!scan.dirExists) return success(fmt.noTasksDir(project.tasksDirLabel(root, config.tasksDir)))
+        if (!scan.dirExists) return success(fmt.noTasksDir(await project.tasksDirLabel(root, config.tasksDir)))
         if (scan.tasks.length === 0) return success(fmt.noTasks())
         const task = model.pickNext(scan.tasks)
         return success(task === undefined ? fmt.noNext(scan.tasks) : fmt.nextLine(task))
@@ -192,21 +200,22 @@ export async function runTaskCommand(options = {}) {
         const date = now()
         const id = project.newTaskId(rest, date, existing)
         const text = project.makeTaskText({ id, title: rest, createdAt: project.formatDate(date) })
-        await project.createTask(root, config.tasksDir, id, text)
-        return success(fmt.created({ id, turn: 'human' }, project.relativeTaskPath(root, config.tasksDir, id)))
+        const created = await project.createTask(root, config.tasksDir, id, text)
+        return success(fmt.created({ id, turn: 'human' }, project.relativePath(root, created.target)))
       }
 
       case 'show': {
         const parsed = parseSingleId(rest, 'show')
         if (parsed.problem !== undefined) return parsed.problem
-        const task = await findTask(root, config, parsed.id, project, fmt)
-        return success(fmt.showTask(task))
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        return success(fmt.showTask(found.task))
       }
 
       case 'claim': {
         const parsed = parseSingleId(rest, 'claim')
         if (parsed.problem !== undefined) return parsed.problem
-        const task = await findTask(root, config, parsed.id, project, fmt)
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
         if (task.turn !== 'human') return stateError('claim', task)
         if (task.records > 0) {
           return error(`/task claim 拒绝：${task.id} 已有执行记录，像是 agent 交回的待判定任务；`
@@ -215,8 +224,8 @@ export async function runTaskCommand(options = {}) {
         if (task.acceptance.length === 0) {
           return error(`验收契约为空，不能派发；先补「验收契约」再 /task claim ${task.id}`)
         }
-        const relPath = project.relativePath(root, task.path)
-        await project.writeTask(root, config.tasksDir, task, project.setTurn(task.raw, 'agent'))
+        const relPath = project.relativePath(root, task.target)
+        await project.writeTask(found.tasksDir, task, project.setTurn(task.raw, 'agent'))
         return success(fmt.moved(task, 'human', 'agent', {
           next: `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`,
         }))
@@ -225,22 +234,24 @@ export async function runTaskCommand(options = {}) {
       case 'accept': {
         const parsed = parseSingleId(rest, 'accept')
         if (parsed.problem !== undefined) return parsed.problem
-        const task = await findTask(root, config, parsed.id, project, fmt)
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
         if (task.turn !== 'human') return stateError('accept', task)
-        await project.writeTask(root, config.tasksDir, task, project.setTurn(task.raw, 'closed'))
+        await project.writeTask(found.tasksDir, task, project.setTurn(task.raw, 'closed'))
         return success(fmt.moved(task, 'human', 'closed'))
       }
 
       case 'reject': {
         const parsed = parseIdReason(rest)
         if (parsed.problem !== undefined) return parsed.problem
-        const task = await findTask(root, config, parsed.id, project, fmt)
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
         if (task.turn !== 'human') return stateError('reject', task)
         const heading = `评审意见（${project.formatDateTime(now())}）`
         const text = project.appendReview(project.setTurn(task.raw, 'agent'), heading, parsed.reason)
-        await project.writeTask(root, config.tasksDir, task, text)
+        await project.writeTask(found.tasksDir, task, text)
         return success(fmt.rejected(task, {
-          relPath: project.relativePath(root, task.path),
+          relPath: project.relativePath(root, task.target),
           heading,
           reason: parsed.reason,
         }))
@@ -250,7 +261,7 @@ export async function runTaskCommand(options = {}) {
         return error(`未知动词 "${verb}"\n${fmt.usage()}`)
     }
   } catch (caught) {
-    if (caught instanceof project.ProjectError) return error(caught.message)
+    if (caught instanceof ProjectError) return error(caught.message)
     throw caught
   }
 }

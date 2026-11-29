@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.js'
 import { runTaskCommand } from '../src/verbs.js'
+import { createLocalFs } from './local-fs.mjs'
 
 /** Fixed clock used by most tests. */
 export const NOW = () => new Date(2026, 10, 29, 10, 30)
@@ -40,6 +41,7 @@ export function run(dir, rawInput, options = {}) {
     cwd: dir,
     config: { root: dir, tasksDir: 'tasks', nextLimit: 3, ...options.config },
     now: options.now ?? NOW,
+    fs: createLocalFs(),
   })
 }
 
@@ -53,6 +55,7 @@ export function boot(rawConfig) {
   const definitions = []
   const disposers = []
   const ctx = {
+    fs: createLocalFs(),
     commands: {
       register(definition) {
         definitions.push(definition)
