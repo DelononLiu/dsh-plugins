@@ -107,7 +107,7 @@ test('a session outside a mount fails with a clear error', async () => {
   try {
     await assert.rejects(
       f.tool('read').execute({ path: '/etc/hosts' }, { agent: { id: 'a', session: { header: { cwd: '/tmp/local' } } } }),
-      /not running in a remote-dev workspace/,
+      /cannot use Remote mode|not a remote-dev workspace/,
     )
   } finally {
     f.pool.disposeAll()
