@@ -1253,6 +1253,14 @@ window.__ModuleLoader__.load({
           : (status.head !== null && status.head !== undefined ? 'HEAD ' + status.head : t('branch.noHead')))
         : ''
 
+      // The top row names the working tree by its directory (upper case, like
+      // VS Code's repository header) and keeps the branch as secondary text —
+      // the branch glyph is gone because a directory is not a branch.
+      const workspaceLabel = (() => {
+        const directory = worktreeView === null ? baseName(cwd) : baseName(worktreeView.path)
+        return directory === '' ? branchLabel : directory.toUpperCase()
+      })()
+
       // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
       // in-panel title row exists for the root-scoped `main` panel only.
       const titleRow = props.showTitle === true
@@ -1328,9 +1336,12 @@ window.__ModuleLoader__.load({
         ? h(
           'div',
           { className: 'dsc-repoRow' },
-          h('span', { className: 'dsc-branchDisplay', title: branchLabel },
-            h(Glyph, { name: 'branch', size: 14 }),
-            h('span', { className: 'dsc-branchName' }, branchLabel)),
+          h('span', {
+            className: 'dsc-branchDisplay',
+            title: worktreeView === null ? cwd : worktreeView.path,
+          },
+          h('span', { className: 'dsc-wsName' }, workspaceLabel),
+          h('span', { className: 'dsc-branchName' }, branchLabel)),
           (status.ahead ?? 0) > 0
             ? h('span', { className: 'dsc-counter', title: t('branch.ahead', { count: status.ahead }) }, '↑' + String(status.ahead))
             : null,
@@ -1609,8 +1620,9 @@ window.__ModuleLoader__.load({
 .dsc-wtName{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-wtBranch{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
 .dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
-.dsc-branchDisplay{display:inline-flex;align-items:center;gap:4px;max-width:240px;padding:3px 6px;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0}
-.dsc-branchName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-branchDisplay{display:inline-flex;align-items:baseline;gap:6px;max-width:240px;padding:3px 6px;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0}
+.dsc-wsName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.02em}
+.dsc-branchName{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
 .dsc-counter{font-size:11px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));border-radius:8px;padding:0 6px;line-height:16px}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}

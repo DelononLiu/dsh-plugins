@@ -27,10 +27,12 @@ commits are made from the terminal or by an agent.
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
-- Branch row is read-only: it shows the current branch and ahead/behind counts,
-  but switching or creating branches is not offered (with worktrees around it
-  is ambiguous which working tree the switch would hit — use the terminal or an
-  agent). `checkout` / `createBranch` stay available on the Host for later.
+- The top row is read-only and names the working tree by its directory
+  (upper case) with the branch as secondary text and no branch glyph — a
+  directory is not a branch. Switching or creating branches is not offered
+  (with worktrees around it is ambiguous which working tree the switch would
+  hit — use the terminal or an agent); `checkout` / `createBranch` stay
+  available on the Host for later.
 - Worktrees: `/status` also runs `git worktree list --porcelain`, and the panel
   indents linked worktrees under the branch row (the current one is represented
   by that row; from a linked-worktree session the primary becomes a root row).
