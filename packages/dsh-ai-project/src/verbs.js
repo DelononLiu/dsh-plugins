@@ -46,7 +46,7 @@ function error(text) {
   return { kind: 'error', text }
 }
 
-/** Parse the single-id argument of show/claim/accept. */
+/** Parse the single-id argument of show/start/accept. */
 function parseSingleId(rest, verb) {
   if (rest === '') return { problem: error(`/task ${verb} 需要 id`) }
   if (/\s/u.test(rest)) return { problem: error(`/task ${verb} 只接受一个 id`) }
@@ -232,18 +232,18 @@ export async function runTaskCommand(options = {}) {
         return success(fmt.showTask(found.task))
       }
 
-      case 'claim': {
-        const parsed = parseSingleId(rest, 'claim')
+      case 'start': {
+        const parsed = parseSingleId(rest, 'start')
         if (parsed.problem !== undefined) return parsed.problem
         const found = await findTask(root, config, parsed.id, project, fmt)
         const task = found.task
-        if (task.turn !== 'human') return stateError('claim', task)
+        if (task.turn !== 'human') return stateError('start', task)
         if (task.records > 0) {
-          return error(`/task claim 拒绝：${task.id} 已有执行记录，像是 agent 交回的待判定任务；`
+          return error(`/task start 拒绝：${task.id} 已有执行记录，像是 agent 交回的待判定任务；`
             + `用 /task accept ${task.id} 或 /task reject ${task.id} <原因>`)
         }
         if (task.acceptance.length === 0) {
-          return error(`验收契约为空，不能派发；先补「验收契约」再 /task claim ${task.id}`)
+          return error(`验收契约为空，不能派发；先补「验收契约」再 /task start ${task.id}`)
         }
         const relPath = project.relativePath(root, task.target)
         await project.writeTask(found.tasksDir, task, project.setTurn(task.raw, 'agent'))

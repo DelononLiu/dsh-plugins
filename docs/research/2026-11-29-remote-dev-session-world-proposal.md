@@ -1,5 +1,7 @@
 # 评审稿：remote-dev 的 session world（默认远程 + 本地通道）
 
+> 后续更名（2026-11-29）：实现把 `claim` 动词改为 `start`，不保留别名；本文保留评审/提案时的原词。
+
 > 状态：**待讨论，未改代码**
 > 归档（2026-11-29）：**已实现**——`packages/dsh-remote-dev/src/fs-bridge.js`（merge `b70e1c3`，ai-project 已改走 ctx.fs）；本稿保留为设计记录。
 > 结论先行：不建议靠 `ctx.isolate` 给每个 agent 造一套服务（DSH 的 preset 是 standing/shared，不是每会话容器）；更贴合当前内核的做法是给 **`ctx.fs` 装一个 composite bridge**：mount 路径 → 远端设备，其它路径 → 原来的本地 fs。这样所有 `ctx.fs` 消费者（包括 ai-project）自动进入会话的远程世界，协议仍在 remote-dev 的 device/transport 层。

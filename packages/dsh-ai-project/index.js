@@ -5,7 +5,7 @@
  * service is present, the `task_list`/`task_show` model tools. Handlers read and write
  * project files only (no subprocess, no network); the command result is
  * rendered by the input box and never enters the model history. With
- * `dispatch: true`, `claim` additionally starts a model turn by appending the
+ * `dispatch: true`, `start` additionally starts a model turn by appending the
  * Task contract as a plugin-sourced user message.
  *
  * @module dsh-ai-project
@@ -26,7 +26,7 @@ export const inject = ['commands', 'fs']
 const DESCRIPTION = 'Task queue in project files: define, dispatch, judge'
 
 /** Free-form input hint; the plugin owns its own grammar after the name. */
-const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | claim <id> | accept <id> | reject <id> <原因>'
+const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | start <id> | accept <id> | reject <id> <原因>'
 
 /**
  * Register `/task` for every composed human-command adapter.

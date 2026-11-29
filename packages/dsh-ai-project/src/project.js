@@ -344,7 +344,7 @@ export function makeTaskText(input) {
     '',
     '## 验收契约',
     '',
-    '（待补：每条一个可机械判定的验收；补完再 /task claim）',
+    '（待补：每条一个可机械判定的验收；补完再 /task start）',
     '',
     '## 约束',
     '',

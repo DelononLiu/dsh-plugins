@@ -1,5 +1,7 @@
 # 设计评审：dsh-ai-project v0
 
+> 后续更名（2026-11-29）：实现把 `claim` 动词改为 `start`，不保留别名；本文保留评审/提案时的原词。
+
 > 评审对象：`dsh-ai-project` 设计稿 v0.1（2026-11-29，工作区外文档）
 > 评审日期：2026-11-29
 > 评审依据：桌面端 `DeepSeek Harness 0.2.2-rc.5` 的 `app.asar` 实际源码（`dsh-commands` / `dsh-plugin-manager` / `dsh-plugin-detail` / `dsh-app-boot` / `dsh-session`）+ 本仓库 `AGENTS.md` 与现有插件约定。

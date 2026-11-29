@@ -25,7 +25,7 @@ const LEGACY_STATUS = Object.freeze({
 /** Human-facing labels per derived state. */
 export const STATE_LABELS = Object.freeze({
   'needs-contract': '待写验收',
-  'needs-claim': '待派发',
+  'needs-start': '待派发',
   'needs-judgement': '待判定',
   dispatched: '已派发',
   closed: '已关闭',
@@ -186,13 +186,13 @@ export function buildTask(input) {
  * Derive the human-facing workflow state of one Task.
  *
  * @param {object} task - normalized Task.
- * @returns {'needs-contract'|'needs-claim'|'needs-judgement'|'dispatched'|'closed'}
+ * @returns {'needs-contract'|'needs-start'|'needs-judgement'|'dispatched'|'closed'}
  */
 export function taskState(task) {
   if (task.turn === 'closed') return 'closed'
   if (task.turn === 'agent') return 'dispatched'
   if (task.acceptance.length === 0) return 'needs-contract'
-  if (task.records === 0) return 'needs-claim'
+  if (task.records === 0) return 'needs-start'
   return 'needs-judgement'
 }
 
@@ -204,8 +204,8 @@ export function taskState(task) {
  */
 export function stateHint(task) {
   switch (taskState(task)) {
-    case 'needs-contract': return `补完「验收契约」再 /task claim ${task.id}`
-    case 'needs-claim': return `确认契约后 /task claim ${task.id}`
+    case 'needs-contract': return `补完「验收契约」再 /task start ${task.id}`
+    case 'needs-start': return `确认契约后 /task start ${task.id}`
     case 'needs-judgement': return `/task accept ${task.id} 或 /task reject ${task.id} <原因>`
     case 'dispatched': return '已派发，等 agent 把 turn 改回 human'
     default: return '已关闭'

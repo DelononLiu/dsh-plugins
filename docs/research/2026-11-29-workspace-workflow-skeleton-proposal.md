@@ -80,7 +80,7 @@ dsh-plugins/
 ## Task 在哪
 
 - `tasks/*.md`，一个 Task 一个文件，扁平；状态只看 frontmatter 的 `turn`（`human` / `agent` / `closed`）。
-- 命令：`/task`、`/task next`、`/task new <标题>`、`/task show <id>`、`/task claim <id>`、`/task accept <id>`、`/task reject <id> <原因>`。
+- 命令：`/task`、`/task next`、`/task new <标题>`、`/task show <id>`、`/task start <id>`、`/task accept <id>`、`/task reject <id> <原因>`。
 - 队列边界：`tasks/` 是**当前工作**；决策与理由写 `.agents/notes/`；开放问题写 `docs/architecture.md` §9。
 - **本仓库当前在 remote-dev 挂载工作区时 `/task` v0 会拒绝**（临时能力护栏，不是架构结论）；根因与修复方向见 repo-guide §13「层级与 fs seam」。
 ````

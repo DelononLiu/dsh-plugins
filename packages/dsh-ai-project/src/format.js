@@ -160,11 +160,11 @@ export function showTask(task) {
 export function created(task, relPath) {
   return clamp([
     `已创建 ${relPath}（turn: human）`,
-    `下一步：补完「验收契约」，再 /task claim ${task.id}`,
+    `下一步：补完「验收契约」，再 /task start ${task.id}`,
   ])
 }
 
-/** Render the model-visible dispatch message for one claimed Task. */
+/** Render the model-visible dispatch message for one started Task. */
 export function dispatchText(task) {
   const acceptance = task.acceptance.length === 0
     ? '（无验收条目）'
@@ -226,5 +226,5 @@ export function noTasks() {
 
 /** One-line command usage. */
 export function usage() {
-  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | claim <id> | accept <id> | reject <id> <原因>]'
+  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | start <id> | accept <id> | reject <id> <原因>]'
 }

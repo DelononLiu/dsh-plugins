@@ -4,7 +4,7 @@ A human workflow command face for AI-native projects: define a Task as a file,
 dispatch it, then judge it. State lives **only** in the Task file's `turn`
 field; `/task` never calls a model, never runs a command, and its output is
 rendered by the composer instead of entering the model history. With `dispatch: true`
-(default), `claim` additionally hands the Task contract to the agent as a
+(default), `start` additionally hands the Task contract to the agent as a
 plugin-sourced message and starts a turn.
 
 The command is `/task`:
@@ -17,7 +17,7 @@ The command is `/task`:
 | `/task init [name]` | create `AGENTS.md`, `tasks/`, `src/`, `tests/` (never overwrites) |
 | `/task new <title>` | create a Task shell with `turn: human` |
 | `/task show <id>` | contract summary, status, execution-record count |
-| `/task claim <id>` | `human → agent`, only with a non-empty acceptance contract; with `dispatch: true`, also sends the contract to the model and starts a turn |
+| `/task start <id>` | `human → agent`, only with a non-empty acceptance contract; with `dispatch: true`, also sends the contract to the model and starts a turn |
 | `/task accept <id>` | `human → closed` |
 | `/task reject <id> <reason>` | append a dated review section, `human → agent` |
 
@@ -45,7 +45,7 @@ register any UI, page, or sidebar entry.
   composed `ctx.fs` cannot reach the project, it reports the filesystem error.
   Remote mounts therefore require `dsh-remote-dev` **0.5.0+**; an older/absent
   bridge leaves the mount as a local mirror.
-- **Model visibility is explicit.** Command results never enter model history. With `dispatch: true`, `claim` appends a plugin-sourced user message (`dispatchText`) and wakes the agent; when the Host `tools` service is present, two model-facing tools (`task_list`, `task_show`) expose the queue on demand. Every other verb is file/UI-only.
+- **Model visibility is explicit.** Command results never enter model history. With `dispatch: true`, `start` appends a plugin-sourced user message (`dispatchText`) and wakes the agent; when the Host `tools` service is present, two model-facing tools (`task_list`, `task_show`) expose the queue on demand. Every other verb is file/UI-only.
 - **No execution.** v0 never runs `verify` or any other command; gates,
   oracles, ledgers, and a board/UI are v1+.
 - **Output is Chinese.** The command surface is fixed Chinese text in v0;
@@ -118,7 +118,7 @@ The bundle row (`cordis.patch.yml`) exposes:
 | `root` | `''` | Empty = the session workspace (`agent.session.header.cwd`). Absolute path pins every session to one project. Relative paths resolve against the session workspace. |
 | `tasksDir` | `tasks` | Task directory relative to the project root; must stay inside it. |
 | `nextLimit` | `3` | Candidates rendered by `/task` (clamped to 1–10). |
-| `dispatch` | `true` | `claim` sends the Task contract as a plugin-sourced message and starts a model turn; `false` keeps `claim` file-only. |
+| `dispatch` | `true` | `start` sends the Task contract as a plugin-sourced message and starts a model turn; `false` keeps `start` file-only. |
 
 The plugin does not fall back to `process.cwd()`: when neither a session
 workspace nor `root` exists, `/task` returns an error instead of writing into

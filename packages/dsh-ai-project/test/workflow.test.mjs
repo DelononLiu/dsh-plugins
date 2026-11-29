@@ -94,7 +94,7 @@ test('taskState: five derived states', () => {
     createdAt: '2026-11-29',
   }
   assert.equal(taskState(base), 'needs-contract')
-  assert.equal(taskState({ ...base, acceptance: ['x'] }), 'needs-claim')
+  assert.equal(taskState({ ...base, acceptance: ['x'] }), 'needs-start')
   assert.equal(taskState({ ...base, acceptance: ['x'], records: 1 }), 'needs-judgement')
   assert.equal(taskState({ ...base, turn: 'agent' }), 'dispatched')
   assert.equal(taskState({ ...base, turn: 'closed' }), 'closed')

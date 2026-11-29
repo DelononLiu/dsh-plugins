@@ -101,7 +101,7 @@ test('new creates a Task shell; show/overview/next render it', async t => {
   assert.match(overview.text, /▸ task-20261129-add-login-api\s+human\s+待写验收/u)
 
   const next = await run(dir, 'next')
-  assert.match(next.text, /待写验收 —— 补完「验收契约」再 \/task claim/u)
+  assert.match(next.text, /待写验收 —— 补完「验收契约」再 \/task start/u)
 })
 
 test('new rejects a blank title, accepts a pasted path later, and dedupes ids', async t => {
@@ -128,33 +128,33 @@ test('new before init creates only tasks/, not the AGENTS.md skeleton', async t 
   await assert.rejects(access(join(dir, 'src')))
 })
 
-test('claim requires a contract, then moves human to agent exactly once', async t => {
+test('start requires a contract, then moves human to agent exactly once', async t => {
   const dir = await project(t)
   await run(dir, 'init')
   await run(dir, 'new Add Login API')
   const id = 'task-20261129-add-login-api'
 
-  const noContract = await run(dir, `claim ${id}`)
+  const noContract = await run(dir, `start ${id}`)
   assert.equal(noContract.kind, 'error')
   assert.match(noContract.text, /验收契约为空/u)
 
   const text = await taskFile(dir, id)
   await writeFile(join(dir, 'tasks', `${id}.md`), text.replace(
-    '（待补：每条一个可机械判定的验收；补完再 /task claim）',
+    '（待补：每条一个可机械判定的验收；补完再 /task start）',
     '1. POST /api/login 返回 200\n2. 错误密码返回 401',
   ))
 
-  const claimed = await run(dir, `claim ${id}`)
-  assert.equal(claimed.kind, 'success')
-  assert.match(claimed.text, /turn: human → agent/u)
+  const started = await run(dir, `start ${id}`)
+  assert.equal(started.kind, 'success')
+  assert.match(started.text, /turn: human → agent/u)
   assert.match(await taskFile(dir, id), /^turn: agent$/mu)
 
-  const twice = await run(dir, `claim ${id}`)
+  const twice = await run(dir, `start ${id}`)
   assert.equal(twice.kind, 'error')
   assert.match(twice.text, /只接受 human → agent；当前 turn: agent/u)
 })
 
-test('full define → claim → hand back → reject → accept cycle', async t => {
+test('full define → start → hand back → reject → accept cycle', async t => {
   const dir = await project(t)
   await run(dir, 'init')
   await run(dir, 'new Add Login API')
@@ -162,11 +162,11 @@ test('full define → claim → hand back → reject → accept cycle', async t 
   const file = join(dir, 'tasks', `${id}.md`)
 
   const text = (await readFile(file, 'utf8')).replace(
-    '（待补：每条一个可机械判定的验收；补完再 /task claim）',
+    '（待补：每条一个可机械判定的验收；补完再 /task start）',
     '1. POST /api/login 返回 200\n2. 错误密码返回 401',
   )
   await writeFile(file, text)
-  await run(dir, `claim ${id}`)
+  await run(dir, `start ${id}`)
 
   const handedBack = (await readFile(file, 'utf8'))
     .replace('turn: agent', 'turn: human')
@@ -200,24 +200,24 @@ test('full define → claim → hand back → reject → accept cycle', async t 
 
   const closed = await run(dir, '')
   assert.match(closed.text, /^待你 0 · 执行中 0 · 已关闭 1$/mu)
-  const reopen = await run(dir, `claim ${id}`)
+  const reopen = await run(dir, `start ${id}`)
   assert.match(reopen.text, /closed 是终态/u)
 })
 
-test('claim refuses a Task that already carries execution records', async t => {
+test('start refuses a Task that already carries execution records', async t => {
   const dir = await project(t)
   const id = 'task-20261129-returned'
   await writeTask(dir, { id, title: 'returned', turn: 'human', acceptance: ['done'], records: ['agent worked'] })
-  const result = await run(dir, `claim ${id}`)
+  const result = await run(dir, `start ${id}`)
   assert.equal(result.kind, 'error')
   assert.match(result.text, /已有执行记录/u)
   assert.match(result.text, /\/task accept/u)
 })
 
-test('claim refuses a Task without a declared frontmatter id', async t => {
+test('start refuses a Task without a declared frontmatter id', async t => {
   const dir = await project(t)
   await writeTask(dir, { title: 'no id', turn: 'human', acceptance: ['x'] }, { file: 'task-20261129-noid.md' })
-  const result = await run(dir, 'claim task-20261129-noid')
+  const result = await run(dir, 'start task-20261129-noid')
   assert.equal(result.kind, 'error')
   assert.match(result.text, /缺少 frontmatter id/u)
 })
@@ -513,12 +513,12 @@ test('list caps at eight lines and reports the remainder', async t => {
   assert.match(lines.at(-1), /^… 还有 \d+ 条$/u)
 })
 
-test('claim dispatches the Task contract to the model when configured', async t => {
+test('start dispatches the Task contract to the model when configured', async t => {
   const dir = await project(t)
   const id = 'task-20261129-dispatch'
   await writeTask(dir, { id, title: 'Dispatch me', turn: 'human', acceptance: ['one', 'two'] })
   let dispatched
-  const result = await run(dir, `claim ${id}`, {
+  const result = await run(dir, `start ${id}`, {
     config: { dispatch: true },
     dispatch: task => { dispatched = task },
   })
@@ -530,11 +530,11 @@ test('claim dispatches the Task contract to the model when configured', async t 
   assert.match(await taskFile(dir, id), /^turn: agent$/mu)
 })
 
-test('claim keeps the turn when dispatch fails and reports the failure', async t => {
+test('start keeps the turn when dispatch fails and reports the failure', async t => {
   const dir = await project(t)
   const id = 'task-20261129-dispatch-fail'
   await writeTask(dir, { id, title: 'Fail dispatch', turn: 'human', acceptance: ['one'] })
-  const result = await run(dir, `claim ${id}`, {
+  const result = await run(dir, `start ${id}`, {
     config: { dispatch: true },
     dispatch: () => { throw new Error('no agent') },
   })
@@ -554,7 +554,7 @@ test('the command handler sends a plugin-sourced message and wakes the agent', a
     session: { header: { cwd: dir } },
     followup(input) { message = input },
   }
-  const result = await invoke(app.definitions[0], { agent, rawInput: `claim ${id}` })
+  const result = await invoke(app.definitions[0], { agent, rawInput: `start ${id}` })
   assert.equal(result.kind, 'success')
   assert.equal(message.role, 'user')
   assert.equal(message.source.kind, 'plugin')
@@ -567,7 +567,7 @@ test('the command handler sends a plugin-sourced message and wakes the agent', a
   assert.match(await taskFile(dir, id), /^turn: agent$/mu)
 })
 
-test('dispatch false keeps claim local-only and does not call followup', async t => {
+test('dispatch false keeps start local-only and does not call followup', async t => {
   const dir = await project(t)
   const id = 'task-20261129-no-dispatch'
   await writeTask(dir, { id, title: 'No dispatch', turn: 'human', acceptance: ['one'] })
@@ -577,7 +577,7 @@ test('dispatch false keeps claim local-only and does not call followup', async t
     session: { header: { cwd: dir } },
     followup() { called = true },
   }
-  const result = await invoke(app.definitions[0], { agent, rawInput: `claim ${id}` })
+  const result = await invoke(app.definitions[0], { agent, rawInput: `start ${id}` })
   assert.equal(result.kind, 'success')
   assert.equal(called, false)
   assert.match(result.text, /让 agent 读/u)
