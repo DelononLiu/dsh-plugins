@@ -11,7 +11,6 @@
  * @module dsh-remote-dev/world-paths
  */
 import { bridgeTargetName, deviceIdOfMount, ensureMountDir, isMountPath, legacyMountOf, mountToRemote, normalizeRemote, remoteToMount } from './mount.js'
-import { resolveDevice } from './tools.js'
 
 /**
  * The session's cwd (the workspace path DSH recorded).
@@ -43,8 +42,8 @@ export function mountOptionsOf(config) {
  * Resolve the device and remote workspace a session belongs to.
  *
  * The mount cwd names the device (`…/<root>/<deviceId>/<remote path>`), so one
- * preset serves every device. An explicit `config.device` is only a fallback
- * for sessions whose cwd is not a mount.
+ * preset serves every device. A session whose cwd is not a mount is local, not
+ * a remote world.
  *
  * @param {object} store - device store.
  * @param {object} config - world/preset config.
@@ -78,14 +77,8 @@ export async function resolveWorldContext(store, config, exec) {
     if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
     return { device, deviceId: device.id, remoteWorkspace: legacy.remotePath, mount: options, cwd, legacy: true }
   }
-  if (typeof config?.device === 'string' && config.device !== '') {
-    const device = await resolveDevice(store, config.device)
-    if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
-    const remoteWorkspace = device.defaultPath !== '' ? normalizeRemote(device.defaultPath) : '/'
-    return { device, deviceId: device.id, remoteWorkspace, mount: options, cwd }
-  }
-  throw new Error('this session is not running in a remote-dev workspace; open one from the remote file browser'
-    + ' ("Open as workspace") or set config.device for the preset')
+  throw new Error('this session is not a remote-dev workspace: Remote mode needs a directory opened as a remote workspace. '
+    + 'Open it from Remote Development ("Open as workspace") first; a local directory cannot use Remote mode.')
 }
 
 /**
