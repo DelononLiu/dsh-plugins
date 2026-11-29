@@ -7,10 +7,13 @@
  *
  * @module dsh-source-control/git
  */
-import { spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { isAbsolute, normalize, sep } from 'node:path'
 import { fromWslPath, toWslPath } from './paths.js'
+import {
+  buildRemoteGitArgv, configureRemoteGit, hostMountPath, joinRemote, readRemoteFile,
+  remoteDevMountOf, runCommand, runRemoteCommand,
+} from './remote-git.js'
 
 const OUTPUT_CAP = 8 * 1024 * 1024
 const MAX_UNTRACKED_LINES = 2000
@@ -33,6 +36,7 @@ export function configureGit(settings) {
   const value = settings?.gitPath
   configuredGitPath = typeof value === 'string' ? value.trim() : ''
   gitStrategy = null
+  configureRemoteGit(settings ?? {})
 }
 
 /**
@@ -114,6 +118,37 @@ function findWsl() {
  */
 export function runGit(cwd, args, options = {}) {
   const timeoutMs = options.timeoutMs ?? 30000
+  const mount = remoteDevMountOf(cwd)
+  if (mount !== undefined) {
+    if (mount.device === undefined) {
+      return Promise.resolve({
+        code: -1,
+        stdout: '',
+        stderr: '这个工作区属于远程设备 "' + mount.deviceId + '"，但该设备未在设置中配置',
+        timedOut: false,
+        failed: true,
+      })
+    }
+    if (mount.device.enabled !== true) {
+      return Promise.resolve({
+        code: -1,
+        stdout: '',
+        stderr: '远程设备 "' + String(mount.device.name ?? mount.deviceId) + '" 已在设置中停用',
+        timedOut: false,
+        failed: true,
+      })
+    }
+    let invocation
+    try {
+      invocation = buildRemoteGitArgv(mount.device, mount.remotePath, args)
+    } catch (error) {
+      return Promise.resolve({ code: -1, stdout: '', stderr: messageOf(error), timedOut: false, failed: true })
+    }
+    return runCommand(invocation.command, invocation.args, {
+      timeoutMs,
+      cwd: process.env.SystemRoot ?? 'C:\\Windows',
+    })
+  }
   const strategy = resolveGitStrategy()
   if (strategy.kind === 'missing') {
     return Promise.resolve({
@@ -125,63 +160,13 @@ export function runGit(cwd, args, options = {}) {
       missing: true,
     })
   }
-  const command = strategy.command
-  const commandArgs = strategy.kind === 'wsl' ? ['-e', 'git', '-C', toWslPath(cwd), ...args] : args
-  const spawnCwd = strategy.kind === 'wsl' ? (process.env.SystemRoot ?? 'C:\\Windows') : cwd
-  return new Promise((resolvePromise) => {
-    let child
-    try {
-      child = spawn(command, commandArgs, {
-        cwd: spawnCwd,
-        windowsHide: true,
-        env: {
-          ...process.env,
-          GIT_TERMINAL_PROMPT: '0',
-          GIT_OPTIONAL_LOCKS: '0',
-          GIT_PAGER: 'cat',
-        },
-      })
-    } catch (error) {
-      resolvePromise({ code: -1, stdout: '', stderr: messageOf(error), timedOut: false, failed: true })
-      return
-    }
-
-    let stdout = ''
-    let stderr = ''
-    let bytes = 0
-    let timedOut = false
-    let settled = false
-
-    const finish = (result) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      resolvePromise(result)
-    }
-
-    const timer = setTimeout(() => {
-      timedOut = true
-      try {
-        child.kill()
-      } catch {
-        // the process may have exited already
-      }
-    }, timeoutMs)
-
-    child.stdout.on('data', (chunk) => {
-      bytes += chunk.length
-      if (bytes <= OUTPUT_CAP) stdout += chunk.toString('utf8')
+  if (strategy.kind === 'wsl') {
+    return runCommand(strategy.command, ['-e', 'git', '-C', toWslPath(cwd), ...args], {
+      timeoutMs,
+      cwd: process.env.SystemRoot ?? 'C:\\Windows',
     })
-    child.stderr.on('data', (chunk) => {
-      if (stderr.length < OUTPUT_CAP) stderr += chunk.toString('utf8')
-    })
-    child.on('error', (error) => {
-      finish({ code: -1, stdout, stderr: stderr + messageOf(error), timedOut, failed: true })
-    })
-    child.on('close', (code) => {
-      finish({ code: code ?? -1, stdout, stderr, timedOut, failed: false })
-    })
-  })
+  }
+  return runCommand(strategy.command, args, { timeoutMs, cwd })
 }
 
 /**
@@ -196,6 +181,18 @@ export function isDirectory(path) {
   } catch {
     return false
   }
+}
+
+/**
+ * Whether a path can be a Source Control workspace: an existing local
+ * directory, or a remote-dev mount path (whose mirror DSH created for the
+ * session); the latter is listed and operated over the device connection.
+ *
+ * @param {string} path
+ * @returns {boolean}
+ */
+export function isWorkspacePath(path) {
+  return isDirectory(path) || remoteDevMountOf(path) !== undefined
 }
 
 /**
@@ -230,7 +227,10 @@ export async function readStatus(cwd, timeoutMs) {
     return { ok: true, status: { isRepo: false, git: true, cwd } }
   }
   const insideRoot = inside.stdout.trim()
-  const root = resolveGitStrategy().kind === 'wsl' ? fromWslPath(insideRoot, cwd) : insideRoot
+  const mount = remoteDevMountOf(cwd)
+  const root = mount !== undefined
+    ? hostMountPath(mount.deviceId, insideRoot)
+    : resolveGitStrategy().kind === 'wsl' ? fromWslPath(insideRoot, cwd) : insideRoot
 
   const [branch, head, aheadBehind, porcelain, branches] = await Promise.all([
     runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { timeoutMs }),
@@ -355,7 +355,10 @@ export async function readDiff(root, relPath, staged, timeoutMs, maxBytes) {
   if (patch === '' && !staged) {
     const tracked = await runGit(root, ['ls-files', '--error-unmatch', '--', relPath], { timeoutMs })
     if (tracked.code !== 0) {
-      const synthesized = synthesizeNewFile(root, relPath, maxBytes)
+      const mount = remoteDevMountOf(root)
+      const synthesized = mount !== undefined
+        ? await synthesizeNewFileRemote(mount, relPath, maxBytes, timeoutMs)
+        : synthesizeNewFile(root, relPath, maxBytes)
       if (synthesized === null) return { ok: false, error: '无法读取文件内容' }
       patch = synthesized
     }
@@ -379,9 +382,21 @@ export function synthesizeNewFile(root, relPath, maxBytes) {
     return null
   }
   if (buffer.includes(0)) return null
-  let text = buffer.toString('utf8')
-  if (text.length > maxBytes) text = text.slice(0, maxBytes)
-  let lines = text.split(/\r?\n/u)
+  return buildNewFilePatch(relPath, buffer.toString('utf8'), maxBytes)
+}
+
+/**
+ * Build the unified "new file" patch body from text.
+ *
+ * @param {string} relPath
+ * @param {string} text
+ * @param {number} maxBytes
+ * @returns {string}
+ */
+function buildNewFilePatch(relPath, text, maxBytes) {
+  let content = text
+  if (content.length > maxBytes) content = content.slice(0, maxBytes)
+  let lines = content.split(/\r?\n/u)
   if (lines.length > 1 && lines[lines.length - 1] === '') lines = lines.slice(0, -1)
   let truncated = false
   if (lines.length > MAX_UNTRACKED_LINES) {
@@ -393,6 +408,21 @@ export function synthesizeNewFile(root, relPath, maxBytes) {
     + '\nnew file mode 100644\n--- /dev/null\n+++ b/' + relPath
     + '\n@@ -0,0 +1,' + String(lines.length) + ' @@\n'
   return header + body + (truncated ? '\n… (diff truncated)' : '')
+}
+
+/**
+ * Build the same patch for a file that only exists on a remote device.
+ *
+ * @param {{remotePath: string, device: object}} mount
+ * @param {string} relPath
+ * @param {number} maxBytes
+ * @param {number} timeoutMs
+ * @returns {Promise<string|null>}
+ */
+async function synthesizeNewFileRemote(mount, relPath, maxBytes, timeoutMs) {
+  const text = await readRemoteFile(mount.device, joinRemote(mount.remotePath, relPath), maxBytes, { timeoutMs })
+  if (text === null) return null
+  return buildNewFilePatch(relPath, text, maxBytes)
 }
 
 /**
@@ -433,12 +463,19 @@ export async function runOperation(op, root, payload, options = {}) {
         }
       }
       if (untracked.length > 0) {
-        const { unlinkSync } = await import('node:fs')
-        for (const rel of untracked) {
-          try {
-            unlinkSync(joinPath(root, rel))
-          } catch {
-            // already gone
+        const mount = remoteDevMountOf(root)
+        if (mount !== undefined && mount.device !== undefined) {
+          for (const rel of untracked) {
+            await runRemoteCommand(mount.device, 'rm', ['-f', '--', joinRemote(mount.remotePath, rel)], { timeoutMs })
+          }
+        } else {
+          const { unlinkSync } = await import('node:fs')
+          for (const rel of untracked) {
+            try {
+              unlinkSync(joinPath(root, rel))
+            } catch {
+              // already gone
+            }
           }
         }
       }

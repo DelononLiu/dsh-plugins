@@ -380,7 +380,7 @@ window.__ModuleLoader__.load({
             onClick: open,
           },
           h(Glyph, { name: 'branch', size: 14 }),
-          h('span', { className: 'dsc-inputBtnLabel' }, branch === '' ? t('panel.title') : branch),
+          branch === '' ? null : h('span', { className: 'dsc-inputBtnLabel' }, branch),
         ),
       )
     }

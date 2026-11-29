@@ -7,7 +7,7 @@
  *
  * @module dsh-source-control/route
  */
-import { isDirectory, readBranch, readDiff, readStatus, runOperation, safeRelativePath } from './git.js'
+import { isWorkspacePath, readBranch, readDiff, readStatus, runOperation, safeRelativePath } from './git.js'
 
 /** All routes live under one prefix the Host webserver can own. */
 export const ROUTE_PATH = '/api/dsh-source-control'
@@ -51,7 +51,7 @@ async function handle(req, res, config) {
       return
     }
     const cwd = url.searchParams.get('cwd') ?? ''
-    if (!isDirectory(cwd)) {
+    if (!isWorkspacePath(cwd)) {
       writeJson(res, 400, { ok: false, error: '工作区目录不存在' })
       return
     }
@@ -65,7 +65,7 @@ async function handle(req, res, config) {
       return
     }
     const cwd = url.searchParams.get('cwd') ?? ''
-    if (!isDirectory(cwd)) {
+    if (!isWorkspacePath(cwd)) {
       writeJson(res, 400, { ok: false, error: '工作区目录不存在' })
       return
     }
@@ -81,7 +81,7 @@ async function handle(req, res, config) {
     const cwd = url.searchParams.get('cwd') ?? ''
     const relPath = safeRelativePath(url.searchParams.get('path'))
     const staged = url.searchParams.get('staged') === '1'
-    if (!isDirectory(cwd) || relPath === null) {
+    if (!isWorkspacePath(cwd) || relPath === null) {
       writeJson(res, 400, { ok: false, error: '参数无效' })
       return
     }
@@ -102,7 +102,7 @@ async function handle(req, res, config) {
       return
     }
     const cwd = typeof body?.cwd === 'string' ? body.cwd : ''
-    if (!isDirectory(cwd)) {
+    if (!isWorkspacePath(cwd)) {
       writeJson(res, 400, { ok: false, error: '仓库目录不存在' })
       return
     }

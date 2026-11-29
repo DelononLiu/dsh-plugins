@@ -5,7 +5,9 @@ staging, commit, branches, inline diffs, and remote sync — as a right-Sidebar
 tab opened from a branch button in the composer's input row, and as a left-sidebar panel.
 
 - Host half (`index.js`, `src/`) registers loopback-only routes under
-  `/api/dsh-source-control` and shells out to the system `git`.
+  `/api/dsh-source-control` and runs the system `git`; for a `dsh-remote-dev`
+  mount workspace it maps the mirror path back to the device and runs git over
+  the device protocol instead (see **Remote workspaces** below).
 - Client half (`client.js`) registers three seats:
   - `sidebar.panellist` entry + the `main` panel with the same id (the original
     full-width view);
@@ -14,6 +16,18 @@ tab opened from a branch button in the composer's input row, and as a left-sideb
     entry;
   - a `conversation.input.left` branch button in the input row, right of the permission control. It shows the
     current branch (cheap `/branch` read, polled slowly) and opens the right
-    Sidebar tab on click.
+    Sidebar tab on click. A workspace that is not a Git repository (or a remote
+    mount whose branch is not resolvable yet) renders the icon alone.
+
+## Remote workspaces
+
+A session whose workspace is a `dsh-remote-dev` mount keeps its cwd in an empty
+local mirror, so a local `git` finds no repository. The panel and the branch
+button handle that case: `src/remote-git.js` recognizes the mount path, reads the
+device profiles from `$DSH_HOME/remote-dev/devices.json`, and runs git on the
+device — `ssh <host> -- '<git …>'` for SSH devices, `wsl.exe [-d distro] -e git
+-C <path> …` for WSL devices. Status, diffs (including untracked files read over
+the device), staging, commit, branches, fetch/pull/push and discard all work
+that way; the branch button shows the remote repository's branch.
 
 See [docs/DETAIL.md](docs/DETAIL.md) for the feature list and limitations.

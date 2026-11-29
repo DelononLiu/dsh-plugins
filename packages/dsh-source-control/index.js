@@ -19,6 +19,8 @@ export const inject = ['webServer']
 /** Defaults for a row that omits config. */
 const DEFAULT_CONFIG = {
   gitPath: '',
+  mountHome: '',
+  mountRootName: '.dsh-remote-dev',
   timeoutMs: 120000,
   maxDiffBytes: 1048576,
 }

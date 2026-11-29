@@ -11,6 +11,9 @@
         # native git on PATH first, otherwise the WSL distribution's git with
         # Windows <-> POSIX paths translated.
         gitPath: ''
+        # Mount tree shared with dsh-remote-dev; empty means ~/.dsh-remote-dev.
+        mountHome: ''
+        mountRootName: '.dsh-remote-dev'
         # Longest a single git invocation may run; fetch/pull/push can be slow.
         timeoutMs: 120000
         # Cap for one diff response so a huge file never floods the browser.
