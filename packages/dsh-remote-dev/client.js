@@ -1719,19 +1719,14 @@ window.__ModuleLoader__.load({
 
         ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
           sidebarRightApi = scope.sidebarRight
+          // 不贡献 guide 入口：右侧栏「开始」列表里不再有「远程文件」卡片。
+          // tab 类型本身仍注册，设置页「浏览文件」/「作为工作区打开」照旧能开。
           scope.effect(() => scope.sidebarRightTabs.register({
             id: TAB_ID,
             kind: TAB_KIND,
             priority: 'extension',
             keepMounted: true,
             title: () => t('files.title'),
-            guide: [{
-              id: SETTINGS_SECTION_ID,
-              order: 35,
-              title: () => t('files.title'),
-              description: () => t('files.guide'),
-              icon: (props) => h(Glyph, { name: 'folder', size: props.size ?? 16 }),
-            }],
           }), 'dsh-remote-dev: rightbar tab type')
 
           scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register(
