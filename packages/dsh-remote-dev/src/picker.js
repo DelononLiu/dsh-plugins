@@ -108,7 +108,11 @@ export async function deviceRows(store, options) {
   const rows = []
   for (const device of devices) {
     if (device.enabled !== true) continue
-    rows.push({ name: device.name, path: ensureDir(deviceMountRoot(device.id, options)), hidden: false })
+    // Open at the device's default folder when it has one: dumping the remote
+    // root (bin/dev/etc) into the dialog is noise, and the default folder is
+    // the one the operator configured for this device.
+    const start = typeof device.defaultPath === 'string' && device.defaultPath !== '' ? device.defaultPath : '/'
+    rows.push({ name: device.name, path: ensureMountDir(device.id, start, options), hidden: false })
   }
   return rows
 }
@@ -148,7 +152,7 @@ export async function remoteListing(device, remotePath, { runner, config, option
   } catch {
     result = undefined
   }
-  const parsed = result === undefined || result === null || result.exitCode !== 0
+  const parsed = result === undefined || result === null || result.ok !== true || result.code !== 0
     ? null
     : parseListing(String(result.stdout ?? ''))
   if (parsed === null) {
@@ -227,7 +231,7 @@ export function patchDirectoryPicker(service, { store, runner, config, logger })
           const result = await runner.runDevice(device, buildMkdirScript(target), {
             timeoutMs: config.fileTimeoutMs,
           })
-          if (result?.exitCode !== 0) {
+          if (result?.ok !== true || result?.code !== 0) {
             throw new Error('cannot create the remote folder: ' + String(result?.stderr ?? '').trim())
           }
           return ensureMountDir(device.id, target, options)

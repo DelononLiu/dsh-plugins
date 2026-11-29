@@ -23,7 +23,7 @@ function listingStdout(path, names) {
 }
 
 const DEVICES = [
-  { id: 'rd-one', name: 'Alpha', protocol: 'ssh', enabled: true, ssh: { host: 'alpha' }, wsl: { distro: '' } },
+  { id: 'rd-one', name: 'Alpha', protocol: 'ssh', enabled: true, defaultPath: '/app', ssh: { host: 'alpha' }, wsl: { distro: '' } },
   { id: 'rd-two', name: 'Beta', protocol: 'wsl', enabled: true, ssh: { host: '' }, wsl: { distro: 'Ubuntu' } },
   { id: 'rd-off', name: 'Off', protocol: 'ssh', enabled: false, ssh: { host: 'off' }, wsl: { distro: '' } },
 ]
@@ -56,13 +56,13 @@ function setup(t) {
     get: async (id) => DEVICES.find((device) => device.id === id),
   }
   const calls = []
-  const tree = { '/': ['app', 'docs'], '/app': ['src'] }
+  const tree = { '/': ['app', 'docs'], '/app': ['src'], '/app/src': ['index.js'] }
   const runner = {
     async runDevice(device, script) {
       calls.push({ device: device.id, script })
       const match = /printf %s '([A-Za-z0-9+/=]+)' \| base64 -d/u.exec(script)
       const path = match === null ? '/' : Buffer.from(match[1], 'base64').toString('utf8')
-      return { exitCode: 0, stdout: listingStdout(path, tree[path] ?? []), stderr: '' }
+      return { ok: true, code: 0, stdout: listingStdout(path, tree[path] ?? []), stderr: '' }
     },
   }
   const config = {
@@ -92,34 +92,38 @@ test('the device tree root lists enabled devices only', async (t) => {
   for (const entry of listing.entries) assert.ok(existsSync(entry.path))
 })
 
-test('a device root lists remote folders as mirrored real directories', async (t) => {
+test('a device row opens its default folder and lists it as mirrored dirs', async (t) => {
   const { home, service, calls } = setup(t)
-  const deviceRoot = join(home, '.dsh-remote-dev', 'rd-one')
-  const listing = await service.capability().list(deviceRoot)
-  assert.deepEqual(listing.entries.map((entry) => entry.name), ['app', 'docs'])
-  assert.equal(listing.entries[0].path, join(deviceRoot, 'app'))
-  assert.ok(existsSync(join(deviceRoot, 'app')))
+  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app')
+  const treeRoot = join(home, '.dsh-remote-dev')
+  const tree = await service.capability().list(treeRoot)
+  const alpha = tree.entries.find((entry) => entry.name === 'Alpha')
+  assert.equal(alpha.path, appMirror)
+  assert.ok(existsSync(appMirror))
+  const listing = await service.capability().list(alpha.path)
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['src'])
+  assert.equal(listing.entries[0].path, join(appMirror, 'src'))
   assert.equal(calls[0].device, 'rd-one')
 })
 
 test('a nested level lists that remote folder and carries crumbs', async (t) => {
   const { home, service } = setup(t)
-  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app')
-  const listing = await service.capability().list(appMirror)
-  assert.deepEqual(listing.entries.map((entry) => entry.name), ['src'])
-  assert.equal(listing.crumbs.at(-1).name, 'app')
-  assert.equal(listing.crumbs.at(-1).path, appMirror)
+  const srcMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app', 'src')
+  const listing = await service.capability().list(srcMirror)
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['index.js'])
+  assert.equal(listing.crumbs.at(-1).name, 'src')
+  assert.equal(listing.crumbs.at(-1).path, srcMirror)
 })
 
 test('createDirectory creates the folder remotely and mirrors it', async (t) => {
   const { home, service, calls } = setup(t)
-  const deviceRoot = join(home, '.dsh-remote-dev', 'rd-one')
-  const created = await service.capability().createDirectory(deviceRoot, 'newdir')
-  assert.equal(created, join(deviceRoot, 'newdir'))
+  const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app')
+  const created = await service.capability().createDirectory(appMirror, 'newdir')
+  assert.equal(created, join(appMirror, 'newdir'))
   assert.ok(existsSync(created))
   const mkdirCall = calls.at(-1)
   assert.match(mkdirCall.script, /mkdir -p --/u)
-  assert.ok(Buffer.from(/printf %s '([A-Za-z0-9+/=]+)'/u.exec(mkdirCall.script)[1], 'base64').toString('utf8').endsWith('/newdir'))
+  assert.ok(Buffer.from(/printf %s '([A-Za-z0-9+/=]+)'/u.exec(mkdirCall.script)[1], 'base64').toString('utf8').endsWith('/app/newdir'))
 })
 
 test('a disabled device is rejected with a settings hint', async (t) => {
