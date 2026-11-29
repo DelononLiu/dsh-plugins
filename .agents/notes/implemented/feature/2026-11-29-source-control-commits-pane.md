@@ -15,7 +15,7 @@ Status: implemented
 
 ## Decision
 
-1. **面板主体拆成两个纵向区域**：`dsc-changesRegion`（上，`flex:1` 内滚）放「合并冲突 / 更改 / 暂存的更改」；`dsc-commitsRegion`（下，`max-height:46%` 内滚）放 COMMITS，标题行可折叠（chevron）、可单独刷新，计数带 `+` 表示还有更多，`加载更多` 每次 +50 条。提交历史为空、出错、加载中各有一行提示。
+1. **面板主体拆成两个纵向区域**：`dsc-changesRegion`（上，占剩余高度、内滚）放「合并冲突 / 更改 / 暂存的更改」；`dsc-commitsRegion`（下，高度按比例、内滚）放 COMMITS，标题行可折叠（chevron）、可单独刷新，计数带 `+` 表示还有更多，`加载更多` 每次 +50 条。提交历史为空、出错、加载中各有一行提示。两区之间是 **7px 可拖动分隔条**（`role="separator"`）：指针拖动改比例、双击复位、键盘 `↑`/`↓` 微调（`Shift` 加速、`Home`/`End` 到两端），比例写入 `localStorage` 的 `dsh-source-control:split`，拖动时用最小高度（COMMITS 72px / CHANGES 96px）夹取，避免任一侧被拖没。
 2. **Host 新增两条只读路由**：
    - `GET /commits?cwd=&limit=` → `git log -n <limit+1> --format=<NUL 分隔字段>`，返回 `{ commits: [{ hash, shortHash, author, email, time, refs, subject }], hasMore }`；`limit` 夹在 1..200（默认 50）。多取一条即能判断 `hasMore`，不必二次调用；`fatal: … does not have any commits yet` 视为空历史而非错误。
    - `GET /commit?cwd=&hash=` → `git show -s --shortstat --format=<字段>` 取元信息（作者/提交者/父提交/正文/shortstat）+ `git show --patch` 取统一 diff（按 `maxDiffBytes` 截断）；hash 先过 `/^[0-9a-f]{4,40}$/` 校验，避免参数注入。
@@ -33,7 +33,7 @@ Status: implemented
 
 ## Consequences
 
-- 面板版式与 VS Code Source Control 对齐：CHANGES 上、COMMITS 下；文档 `README.md` / `docs/DETAIL.md` 与 locale 描述同步更新。
+- 面板版式与 VS Code Source Control 对齐：CHANGES 上、COMMITS 下，两块高度可拖动调整并记忆；文档 `README.md` / `docs/DETAIL.md` 与 locale 描述同步更新。
 - 新增 Host 路由与客户端渲染；远端工作区（SSH/WSL）自动复用 `runGit`，无需额外分支处理。
 - 提交历史只在分支/HEAD 变化时读取；`git log` 失败（非仓库/权限）在 COMMITS 区显示错误行，不影响改动区。
 - 限制仍在：无分支图形、无 cherry-pick/revert、无按提交的编辑器级 diff（统一 diff 文本）。

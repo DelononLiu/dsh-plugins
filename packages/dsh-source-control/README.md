@@ -1,8 +1,8 @@
 # dsh-source-control
 
 VS Code-style Source Control for DeepSeek Harness: working-tree changes on top,
-commit history (COMMITS) below, plus staging, branches, inline diffs, and remote
-sync — as a right-Sidebar tab opened from a branch button in the composer's
+commit history (COMMITS) below (draggable splitter between them), plus staging,
+branches, inline diffs, and remote sync — as a right-Sidebar tab opened from a branch button in the composer's
 input row, and as a left-sidebar panel. This version has no commit-message box:
 commits are made from the terminal or by an agent.
 

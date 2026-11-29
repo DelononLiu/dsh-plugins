@@ -77,6 +77,7 @@ window.__ModuleLoader__.load({
       'commits.more': '加载更多',
       'commits.open': '查看提交详情',
       'commits.toggle': '展开或折叠提交记录',
+      'split.label': '拖动调整改动区与提交历史区的高度',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -141,6 +142,7 @@ window.__ModuleLoader__.load({
       'commits.more': 'Load more',
       'commits.open': 'Show commit details',
       'commits.toggle': 'Expand or collapse commits',
+      'split.label': 'Drag to resize the changes and commits areas',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -296,6 +298,35 @@ window.__ModuleLoader__.load({
       if (sessionId === undefined || sessionId === null) return selectActiveCwd(state)
       const row = state?.byId?.[sessionId]
       return row !== undefined && row !== null && typeof row.cwd === 'string' ? row.cwd : ''
+    }
+
+    /** localStorage key of the CHANGES/COMMITS split ratio (a number, 0..1). */
+    const SPLIT_STORAGE_KEY = 'dsh-source-control:split'
+    /** Default share of the panel body the COMMITS region takes. */
+    const SPLIT_DEFAULT = 0.42
+    /** The COMMITS header must stay visible while dragging. */
+    const SPLIT_MIN_COMMITS = 72
+    /** The changes list keeps enough room for at least one section head + row. */
+    const SPLIT_MIN_CHANGES = 96
+
+    /** The persisted split ratio, or the default when absent/unreadable. */
+    function readSplitRatio() {
+      try {
+        const parsed = Number.parseFloat(String(window.localStorage.getItem(SPLIT_STORAGE_KEY) ?? ''))
+        if (Number.isFinite(parsed) && parsed >= 0.1 && parsed <= 0.9) return parsed
+      } catch {
+        // private mode or no storage
+      }
+      return SPLIT_DEFAULT
+    }
+
+    /** Persist the split ratio; storage failures are not worth surfacing. */
+    function storeSplitRatio(value) {
+      try {
+        window.localStorage.setItem(SPLIT_STORAGE_KEY, String(value))
+      } catch {
+        // private mode or no storage
+      }
     }
 
     function baseName(path) {
@@ -689,7 +720,11 @@ window.__ModuleLoader__.load({
       }
       return h(
         'div',
-        { className: 'dsc-commitsRegion', 'data-open': open ? 'true' : 'false' },
+        {
+          className: 'dsc-commitsRegion',
+          'data-open': open ? 'true' : 'false',
+          style: props.height === null || props.height === undefined ? undefined : { height: props.height },
+        },
         h(
           'div',
           {
@@ -849,6 +884,8 @@ window.__ModuleLoader__.load({
       const [commits, setCommits] = useState({ loading: false, error: '', list: [], hasMore: false })
       const [commitsLimit, setCommitsLimit] = useState(50)
       const [commitsOpen, setCommitsOpen] = useState(true)
+      const [splitRatio, setSplitRatio] = useState(readSplitRatio)
+      const [resizing, setResizing] = useState(false)
       const [menu, setMenu] = useState(null)
       const [branchDraft, setBranchDraft] = useState('')
 
@@ -861,6 +898,11 @@ window.__ModuleLoader__.load({
       repoRef.current = repo
       /** `repo + branch + head` of the history currently shown: a cheap cache key. */
       const commitsSignatureRef = useRef('')
+      const splitRef = useRef(null)
+      /** Latest COMMITS share, readable from drag/keyboard handlers without a stale closure. */
+      const splitRatioRef = useRef(splitRatio)
+      /** In-flight pointer drag of the splitter. */
+      const splitDragRef = useRef(null)
 
       const refresh = useCallback(async () => {
         const target = cwdRef.current
@@ -1028,6 +1070,81 @@ window.__ModuleLoader__.load({
         loadCommits(next)
       }, [commitsLimit, loadCommits])
 
+      /** Clamp a candidate COMMITS share to the current split-container height. */
+      const clampSplit = useCallback((ratio, height) => {
+        if (!Number.isFinite(ratio) || !Number.isFinite(height) || height <= 0) return SPLIT_DEFAULT
+        const min = Math.max(0.1, SPLIT_MIN_COMMITS / height)
+        const max = Math.min(0.9, 1 - SPLIT_MIN_CHANGES / height)
+        const low = Math.min(min, max)
+        const high = Math.max(min, max)
+        return Math.min(Math.max(ratio, low), high)
+      }, [])
+
+      const applySplit = useCallback((ratio, height) => {
+        const next = clampSplit(ratio, height)
+        splitRatioRef.current = next
+        setSplitRatio(next)
+        return next
+      }, [clampSplit])
+
+      const onSplitterPointerDown = useCallback((event) => {
+        if (typeof event.button === 'number' && event.button !== 0) return
+        const container = splitRef.current
+        if (container === null) return
+        const height = container.getBoundingClientRect().height
+        if (height <= 0) return
+        event.preventDefault()
+        splitDragRef.current = { pointerId: event.pointerId, startY: event.clientY, startRatio: splitRatioRef.current, height }
+        setResizing(true)
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId)
+        } catch {
+          // pointer capture is best-effort
+        }
+      }, [])
+
+      const onSplitterPointerMove = useCallback((event) => {
+        const drag = splitDragRef.current
+        if (drag === null || event.pointerId !== drag.pointerId) return
+        event.preventDefault()
+        applySplit(drag.startRatio - (event.clientY - drag.startY) / drag.height, drag.height)
+      }, [applySplit])
+
+      const endSplitterDrag = useCallback((event) => {
+        const drag = splitDragRef.current
+        if (drag === null) return
+        if (event !== undefined && event.pointerId !== undefined && event.pointerId !== drag.pointerId) return
+        splitDragRef.current = null
+        setResizing(false)
+        storeSplitRatio(splitRatioRef.current)
+        try {
+          event?.currentTarget?.releasePointerCapture?.(drag.pointerId)
+        } catch {
+          // capture may already be gone
+        }
+      }, [])
+
+      const onSplitterKeyDown = useCallback((event) => {
+        const container = splitRef.current
+        if (container === null) return
+        const height = container.getBoundingClientRect().height
+        const step = event.shiftKey ? 0.08 : 0.03
+        let next
+        if (event.key === 'ArrowUp') next = splitRatioRef.current + step
+        else if (event.key === 'ArrowDown') next = splitRatioRef.current - step
+        else if (event.key === 'Home') next = 1
+        else if (event.key === 'End') next = 0
+        if (next === undefined) return
+        event.preventDefault()
+        storeSplitRatio(applySplit(next, height))
+      }, [applySplit])
+
+      const resetSplit = useCallback(() => {
+        const container = splitRef.current
+        if (container === null) return
+        storeSplitRatio(applySplit(SPLIT_DEFAULT, container.getBoundingClientRect().height))
+      }, [applySplit])
+
       const openCommit = useCallback(async (commit) => {
         setView({ kind: 'commit', commit })
         setCommitState({ loading: true, error: '', detail: null, diff: null })
@@ -1096,7 +1213,7 @@ window.__ModuleLoader__.load({
         }
       }, [branchDraft, runOperation])
 
-      const panelClass = 'dsc-root' + (busy ? ' busy' : '')
+      const panelClass = 'dsc-root' + (busy ? ' busy' : '') + (resizing ? ' resizing' : '')
       const styleTag = h('style', null, CSS)
 
       // ── header ────────────────────────────────────────────────────────────
@@ -1351,7 +1468,7 @@ window.__ModuleLoader__.load({
         const nothing = changes.length === 0 && staged.length === 0 && conflicts.length === 0
         body = h(
           'div',
-          { className: 'dsc-split' },
+          { className: 'dsc-split', ref: splitRef },
           h(
             'div',
             { className: 'dsc-changesRegion' },
@@ -1359,10 +1476,31 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'dsc-emptyState inline' }, h('div', { className: 'dsc-emptyText' }, t('changes.none')))
               : sections,
           ),
+          commitsOpen
+            ? h('div', {
+              className: 'dsc-splitter',
+              role: 'separator',
+              'aria-orientation': 'horizontal',
+              'aria-label': t('split.label'),
+              'aria-valuenow': String(Math.round(splitRatio * 100)),
+              'aria-valuemin': 10,
+              'aria-valuemax': 90,
+              tabIndex: 0,
+              'data-dragging': resizing ? 'true' : undefined,
+              onPointerDown: onSplitterPointerDown,
+              onPointerMove: onSplitterPointerMove,
+              onPointerUp: endSplitterDrag,
+              onPointerCancel: endSplitterDrag,
+              onLostPointerCapture: endSplitterDrag,
+              onKeyDown: onSplitterKeyDown,
+              onDoubleClick: resetSplit,
+            })
+            : null,
           h(CommitsSection, {
             t,
             commits,
             open: commitsOpen,
+            height: commitsOpen ? String(Math.round(splitRatio * 1000) / 10) + '%' : null,
             onToggle: setCommitsOpen,
             onOpen: openCommit,
             onMore: loadMoreCommits,
@@ -1389,6 +1527,7 @@ window.__ModuleLoader__.load({
     const CSS = `
 .dsc-root{height:100%;display:flex;flex-direction:column;min-height:0;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font-size:13px;line-height:1.5;position:relative}
 .dsc-root.busy .dsc-main{opacity:.65}
+.dsc-root.resizing{user-select:none;cursor:row-resize}
 .dsc-root *{box-sizing:border-box}
 .dsc-flex{flex:1}
 .dsc-header{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
@@ -1412,7 +1551,12 @@ window.__ModuleLoader__.load({
 .dsc-main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .dsc-split{flex:1;min-height:0;display:flex;flex-direction:column}
 .dsc-changesRegion{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px 12px}
-.dsc-commitsRegion{flex:0 0 auto;display:flex;flex-direction:column;min-height:0;max-height:46%;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dsc-commitsRegion{flex:0 0 auto;display:flex;flex-direction:column;min-height:0}
+.dsc-commitsRegion[data-open="false"]{border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dsc-splitter{flex:none;height:7px;position:relative;cursor:row-resize;touch-action:none;background:transparent}
+.dsc-splitter::after{content:'';position:absolute;left:0;right:0;top:3px;height:1px;background:var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dsc-splitter:hover::after,.dsc-splitter[data-dragging="true"]::after,.dsc-splitter:focus-visible::after{top:2px;height:2px;background:var(--dsw-alias-state-business-primary,#0969da)}
+.dsc-splitter:focus-visible{outline:none}
 .dsc-commitsHead{padding:5px 8px;cursor:pointer;user-select:none;flex:none}
 .dsc-commitsHead:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}
 .dsc-chevron{display:inline-flex;color:var(--dsw-alias-label-tertiary,#8c959f);transition:transform .12s ease}
