@@ -20,8 +20,7 @@ commits are made from the terminal or by an agent.
     `ctx.sidebarRightTabs` and the `sidebar.right.pane.tab` seat) plus its guide
     entry. The tab strip already carries the title, so this rendering omits the
     in-panel title row (the `main` panel keeps it) and puts fetch/pull/push next
-    to the COMMITS refresh button; the `...` menu sits at the end of the branch
-    row;
+    to the COMMITS refresh button;
   - a `conversation.input.left` branch button in the input row, right of the permission control. It shows the
     current branch (cheap `/branch` read, polled slowly) and opens the right
     Sidebar tab on click. The button is hidden entirely when the workspace is
@@ -34,7 +33,8 @@ commits are made from the terminal or by an agent.
   (with worktrees around it is ambiguous which working tree the switch would
   hit — use the terminal or an agent); `checkout` / `createBranch` stay
   available on the Host for later.
-- Worktrees: `/status` also runs `git worktree list --porcelain`, and the panel
+- Worktrees use VS Code's worktree codicon and `/status` also runs
+  `git worktree list --porcelain`; the panel
   indents linked worktrees under the branch row (the current one is represented
   by that row; from a linked-worktree session the primary becomes a root row).
   A single-worktree repository renders nothing extra. Each row also exposes the

@@ -40,7 +40,6 @@ window.__ModuleLoader__.load({
       'panel.open': '打开源代码管理',
       'panel.description': '查看并提交当前工作区的 Git 更改',
       'action.refresh': '刷新',
-      'action.more': '更多操作',
       'action.fetch': '获取',
       'action.pull': '拉取',
       'action.push': '推送',
@@ -103,7 +102,6 @@ window.__ModuleLoader__.load({
       'panel.open': 'Open Source Control',
       'panel.description': 'Review and commit Git changes in the current workspace',
       'action.refresh': 'Refresh',
-      'action.more': 'More actions',
       'action.fetch': 'Fetch',
       'action.pull': 'Pull',
       'action.push': 'Push',
@@ -185,7 +183,6 @@ window.__ModuleLoader__.load({
     const ICONS = {
       branch: ['M6 3a2 2 0 1 0-2 2v6a2 2 0 1 0 2 0V5', 'M6 4h3a3 3 0 0 1 3 3v3', 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],
       refresh: ['M13 8a5 5 0 1 1-1.5-3.5', 'M13 2v3h-3'],
-      more: ['M4 8h.01M8 8h.01M12 8h.01'],
       chevron: ['M4 6l4 4 4-4'],
       chevronLeft: ['M10 4L6 8l4 4'],
       plus: ['M8 3v10M3 8h10'],
@@ -198,7 +195,31 @@ window.__ModuleLoader__.load({
       file: ['M4 2h5l3 3v9H4z', 'M9 2v3h3'],
     }
 
+    /**
+     * Filled 16×16 glyphs (VS Code codicons, MIT: microsoft/vscode-codicons).
+     * The worktree icon is filled rather than stroked, so it lives separately.
+     */
+    const FILLED_ICONS = {
+      worktree: ['M4.5 0A2.503 2.503 0 0 0 2 2.5c0 1.207.86 2.217 2 2.449v6.101c-1.14.232-2 1.242-2 2.449c0 1.378 1.122 2.5 2.5 2.5s2.5-1.122 2.5-2.5c0-1.207-.86-2.217-2-2.449V4.949C6.14 4.717 7 3.707 7 2.5C7 1.122 5.878 0 4.5 0M6 13.5c0 .827-.673 1.5-1.5 1.5S3 14.327 3 13.5S3.673 12 4.5 12s1.5.673 1.5 1.5M4.5 4C3.673 4 3 3.327 3 2.5S3.673 1 4.5 1S6 1.673 6 2.5S5.327 4 4.5 4M14 5.5C14 4.122 12.878 3 11.5 3A2.503 2.503 0 0 0 9 5.5c0 1.199.849 2.201 1.977 2.443a1.5 1.5 0 0 1-.727 1.123c-.02.011-.032.03-.049.044a.5.5 0 0 0-.073.065a.5.5 0 0 0-.054.08a.4.4 0 0 0-.041.085q-.014.047-.02.098c-.003.022-.013.041-.013.064c0 .011.006.02.006.031q.005.044.018.089a.5.5 0 0 0 .035.104l.008.025c.009.016.025.026.036.041q.033.047.075.085q.033.027.071.048a.5.5 0 0 0 .091.044q.048.014.097.02c.021.003.04.013.062.013c.011 0 .02-.005.031-.006q.047-.005.094-.019a.5.5 0 0 0 .1-.034c.009-.004.018-.004.027-.009c.034-.02.059-.049.091-.07l.013-.01a2.49 2.49 0 0 0 1.12-1.899A2.5 2.5 0 0 0 14 5.503zM11.5 7c-.827 0-1.5-.673-1.5-1.5S10.673 4 11.5 4s1.5.673 1.5 1.5S12.327 7 11.5 7m-5 2a.5.5 0 1 1 0 1a.5.5 0 0 1 0-1m2.5.5a.5.5 0 1 1-1 0a.5.5 0 0 1 1 0'],
+    }
+
     function Glyph(props) {
+      const filled = FILLED_ICONS[props.name]
+      if (filled !== undefined) {
+        return h(
+          'svg',
+          {
+            width: props.size ?? 16,
+            height: props.size ?? 16,
+            viewBox: '0 0 16 16',
+            fill: 'currentColor',
+            stroke: 'none',
+            'aria-hidden': true,
+            focusable: false,
+          },
+          filled.map((d, index) => h('path', { key: index, d })),
+        )
+      }
       const paths = ICONS[props.name] ?? []
       return h(
         'svg',
@@ -845,32 +866,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function MoreMenu(props) {
-      const t = props.t
-      const items = [
-        { key: 'stageAll', label: t('action.stageAll'), run: props.onStageAll, disabled: props.hasChanges !== true },
-        { key: 'unstageAll', label: t('action.unstageAll'), run: props.onUnstageAll, disabled: props.hasStaged !== true },
-        { key: 'discardAll', label: t('action.discardAll'), run: props.onDiscardAll, disabled: props.hasChanges !== true, danger: true, separatorBefore: true },
-      ]
-      return h(
-        'div',
-        { className: 'dsc-menu compact', 'data-dsc-menu': 'more' },
-        items.map((item) => h(
-          'button',
-          {
-            key: item.key,
-            type: 'button',
-            className: 'dsc-menuRow',
-            'data-danger': item.danger === true ? 'true' : undefined,
-            'data-separator': item.separatorBefore === true ? 'true' : undefined,
-            disabled: item.disabled === true,
-            onClick: item.run,
-          },
-          h('span', { className: 'dsc-menuLabel' }, item.label),
-        )),
-      )
-    }
-
     // ── the panel ───────────────────────────────────────────────────────────
     function SourceControlPanel(props) {
       const t = typeof props.t === 'function' ? props.t : fallbackTranslate()
@@ -892,7 +887,6 @@ window.__ModuleLoader__.load({
       const [commitsOpen, setCommitsOpen] = useState(true)
       const [splitRatio, setSplitRatio] = useState(readSplitRatio)
       const [resizing, setResizing] = useState(false)
-      const [menu, setMenu] = useState(null)
       /** Worktree being viewed; null = the one the session runs in. */
       const [worktreeView, setWorktreeView] = useState(null)
 
@@ -1037,24 +1031,6 @@ window.__ModuleLoader__.load({
         return () => clearTimeout(timer)
       }, [error])
 
-      useEffect(() => {
-        if (menu === null) return undefined
-        const onPointerDown = (event) => {
-          const target = event.target
-          if (target instanceof Element && target.closest('[data-dsc-menu]') !== null) return
-          setMenu(null)
-        }
-        const onKeyDown = (event) => {
-          if (event.key === 'Escape') setMenu(null)
-        }
-        document.addEventListener('mousedown', onPointerDown)
-        document.addEventListener('keydown', onKeyDown)
-        return () => {
-          document.removeEventListener('mousedown', onPointerDown)
-          document.removeEventListener('keydown', onKeyDown)
-        }
-      }, [menu])
-
       const runOperation = useCallback(async (op, payload, options) => {
         if (busyRef.current) return null
         const target = options?.root ?? repo
@@ -1080,8 +1056,6 @@ window.__ModuleLoader__.load({
       const changes = Array.isArray(status?.changes) ? status.changes : []
       const staged = Array.isArray(status?.staged) ? status.staged : []
       const conflicts = Array.isArray(status?.conflicts) ? status.conflicts : []
-      const hasChanges = changes.length > 0 || conflicts.length > 0
-      const hasStaged = staged.length > 0
 
       const openDiff = useCallback(async (file, isStaged) => {
         setView({ kind: 'diff', file, staged: isStaged })
@@ -1291,7 +1265,6 @@ window.__ModuleLoader__.load({
 
       const openWorktree = (entry) => {
         if (entry.prunable === true) return
-        setMenu(null)
         const target = typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path
         // Clicking the working tree the session already runs in clears the
         // selection instead of marking it as a separate target.
@@ -1322,7 +1295,7 @@ window.__ModuleLoader__.load({
             title: t('worktrees.open') + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
-          h(Glyph, { name: 'branch', size: 12 }),
+          h(Glyph, { name: 'worktree', size: 13 }),
           h('span', { className: 'dsc-wtName' }, isRoot ? folder.toUpperCase() : folder),
           h('span', { className: 'dsc-wtBranch' }, branch),
         )
@@ -1348,26 +1321,6 @@ window.__ModuleLoader__.load({
           worktreeView === null
             ? null
             : h('span', { className: 'dsc-wtScope', title: worktreeView.path }, t('worktrees.scope')),
-          h('span', { className: 'dsc-flex' }),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn',
-            title: t('action.more'),
-            'aria-label': t('action.more'),
-            'data-dsc-menu': 'trigger-more',
-            'aria-expanded': menu === 'more',
-            onClick: () => setMenu(menu === 'more' ? null : 'more'),
-          }, h(Glyph, { name: 'more', size: 15 })),
-          menu === 'more'
-            ? h(MoreMenu, {
-              t,
-              hasChanges,
-              hasStaged,
-              onStageAll: () => { setMenu(null); stageAll() },
-              onUnstageAll: () => { setMenu(null); unstageAll() },
-              onDiscardAll: () => { setMenu(null); discardAll() },
-            })
-            : null,
         )
         : null
 
@@ -1702,14 +1655,6 @@ window.__ModuleLoader__.load({
 .dsc-statusBar{flex:none;padding:5px 12px;font-size:11px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dsc-statusBar[data-tone="info"]{color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-statusBar[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dsc-menu{position:absolute;top:100%;left:0;z-index:40;min-width:220px;margin-top:4px;padding:6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-overlay,#fff);box-shadow:0 6px 24px rgba(0,0,0,.14);color:var(--dsw-alias-label-primary,#1f2328)}
-.dsc-menu.compact{right:0;left:auto;min-width:180px}
-.dsc-menuRow{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:none;background:transparent;border-radius:var(--dsw-radius-sm,4px);color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer}
-.dsc-menuRow:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-.dsc-menuRow:disabled{opacity:.45;cursor:default}
-.dsc-menuRow[data-danger="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dsc-menuRow[data-separator="true"]{margin-top:4px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));padding-top:6px;border-radius:0}
-.dsc-menuLabel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
 `
 

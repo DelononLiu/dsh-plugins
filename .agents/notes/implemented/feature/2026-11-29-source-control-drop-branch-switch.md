@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-1. **分支行改为只读展示**：行首**只显示工作区 / 当前查看工作树的目录名（大写）**；当前分支、领先/落后计数与完整路径收进悬停提示；不再可点击、不显示展开箭头，也**去掉分支图标**（这一行表示工作目录，图标暗示的是分支）。右侧保留「更多操作」⋯。
+1. **分支行改为只读展示**：行首**只显示工作区 / 当前查看工作树的目录名（大写）**；当前分支、领先/落后计数与完整路径收进悬停提示；不再可点击、不显示展开箭头，也**去掉分支图标**（这一行表示工作目录，图标暗示的是分支）。（「更多操作」⋯ 菜单也已在 2026-11-29 的整理中移除，见 [drop-top-menu](2026-11-29-source-control-drop-top-menu.md)。）
 2. **删除分支菜单 UI**：移除 `BranchMenu`（本地分支列表、`data-current` 勾选、新建分支输入框与「创建并切换」按钮）、`branchDraft` 状态、`checkoutBranch` / `createBranch` 回调，以及只服务于它的 `action.switchBranch` / `action.newBranch` / `action.createBranch` 文案与「分支菜单」样式（`.dsc-menuHead` / `.dsc-menuList` / `.dsc-menuCheck` / `.dsc-menuEmpty` / `.dsc-menuForm` / `.dsc-input`）。
 3. **宿主操作保留**：`/op` 的 `checkout` / `createBranch` 分支不动，后续若要恢复（例如限定"只切换当前查看的工作树"）可直接复用。
 4. 文档 `README.md` / `docs/DETAIL.md` 同步为"分支只读，切换/新建请用终端或 agent"。
