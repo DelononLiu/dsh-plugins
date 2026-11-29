@@ -56,10 +56,6 @@ window.__ModuleLoader__.load({
       'action.back': '返回列表',
       'action.init': '初始化仓库',
       'action.cancel': '取消',
-      'commit.placeholder': '消息（按 Ctrl+Enter 提交）',
-      'commit.button': '提交',
-      'commit.amend': '修正上次提交',
-      'commit.hint': '暂存更改后即可提交',
       'changes.unstaged': '更改',
       'changes.staged': '暂存的更改',
       'changes.conflicts': '合并冲突',
@@ -77,6 +73,7 @@ window.__ModuleLoader__.load({
       'commits.title': '提交记录',
       'commits.empty': '还没有提交',
       'commits.error': '读取提交历史失败',
+      'commits.staleHost': '宿主端插件未更新：重启一次 DeepSeek Harness 后即可加载提交记录',
       'commits.more': '加载更多',
       'commits.open': '查看提交详情',
       'commits.toggle': '展开或折叠提交记录',
@@ -90,7 +87,6 @@ window.__ModuleLoader__.load({
       'empty.notRepo.body': '当前工作区尚未初始化 Git。',
       'empty.gitMissing.title': 'Git 不可用',
       'empty.gitMissing.body': '未在系统中找到 git 命令。',
-      'error.emptyMessage': '请输入提交信息',
       'error.operationFailed': '操作失败',
       'error.readStatus': '读取 Git 状态失败',
       'confirm.discard': '放弃 {path} 的更改？此操作不可撤销。',
@@ -124,10 +120,6 @@ window.__ModuleLoader__.load({
       'action.back': 'Back to changes',
       'action.init': 'Initialize repository',
       'action.cancel': 'Cancel',
-      'commit.placeholder': 'Message (Ctrl+Enter to commit)',
-      'commit.button': 'Commit',
-      'commit.amend': 'Amend last commit',
-      'commit.hint': 'Stage changes to commit',
       'changes.unstaged': 'Changes',
       'changes.staged': 'Staged changes',
       'changes.conflicts': 'Merge conflicts',
@@ -145,6 +137,7 @@ window.__ModuleLoader__.load({
       'commits.title': 'Commits',
       'commits.empty': 'No commits yet',
       'commits.error': 'Could not read commit history',
+      'commits.staleHost': 'Host plugin is stale: restart DeepSeek Harness once to load commits',
       'commits.more': 'Load more',
       'commits.open': 'Show commit details',
       'commits.toggle': 'Expand or collapse commits',
@@ -158,7 +151,6 @@ window.__ModuleLoader__.load({
       'empty.notRepo.body': 'The current workspace has no Git repository yet.',
       'empty.gitMissing.title': 'Git is unavailable',
       'empty.gitMissing.body': 'The git command was not found on this machine.',
-      'error.emptyMessage': 'Enter a commit message',
       'error.operationFailed': 'Operation failed',
       'error.readStatus': 'Could not read Git status',
       'confirm.discard': 'Discard changes in {path}? This cannot be undone.',
@@ -269,6 +261,19 @@ window.__ModuleLoader__.load({
     // ── helpers ─────────────────────────────────────────────────────────────
     function messageOf(error) {
       return error instanceof Error ? error.message : String(error)
+    }
+
+    /**
+     * The Host is running an older copy of this plugin: the client bundle was
+     * refreshed but the process never loaded the `/commits` route, so it answers
+     * the 404 fallback (`error: 'not found'`). Worth naming, because a raw
+     * "not found" reads like a workspace bug.
+     *
+     * @param {string} text
+     * @returns {boolean}
+     */
+    function isStaleHostError(text) {
+      return text === 'not found' || text === 'HTTP 404'
     }
 
     function selectActiveCwd(state) {
@@ -838,8 +843,6 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState('')
       const [notice, setNotice] = useState('')
-      const [draft, setDraft] = useState('')
-      const [amend, setAmend] = useState(false)
       const [view, setView] = useState({ kind: 'list' })
       const [diffState, setDiffState] = useState({ loading: false, error: '', diff: null })
       const [commitState, setCommitState] = useState({ loading: false, error: '', detail: null, diff: null })
@@ -885,9 +888,10 @@ window.__ModuleLoader__.load({
         setCommits((previous) => ({ ...previous, loading: true, error: '' }))
         const data = await fetchCommits(target, limit)
         if (data.ok === false) {
+          const raw = typeof data.error === 'string' && data.error !== '' ? data.error : t('commits.error')
           setCommits({
             loading: false,
-            error: typeof data.error === 'string' && data.error !== '' ? data.error : t('commits.error'),
+            error: isStaleHostError(raw) ? t('commits.staleHost') : raw,
             list: [],
             hasMore: false,
           })
@@ -1029,9 +1033,10 @@ window.__ModuleLoader__.load({
         setCommitState({ loading: true, error: '', detail: null, diff: null })
         const data = await fetchCommit(repoRef.current, commit.hash)
         if (data.ok === false) {
+          const raw = typeof data.error === 'string' && data.error !== '' ? data.error : t('commitDetail.missing')
           setCommitState({
             loading: false,
-            error: typeof data.error === 'string' && data.error !== '' ? data.error : t('commitDetail.missing'),
+            error: isStaleHostError(raw) ? t('commits.staleHost') : raw,
             detail: null,
             diff: null,
           })
@@ -1075,20 +1080,6 @@ window.__ModuleLoader__.load({
         runOperation('discard', { tracked, untracked })
       }, [changes, runOperation, t])
 
-      const commit = useCallback(async () => {
-        const message = draft.trim()
-        if (message === '') {
-          setError(t('error.emptyMessage'))
-          return
-        }
-        const data = await runOperation('commit', { message, amend })
-        if (data !== null) {
-          setDraft('')
-          setAmend(false)
-          closeDiff()
-        }
-      }, [draft, amend, runOperation, closeDiff, t])
-
       const checkoutBranch = useCallback((branch) => {
         setMenu(null)
         setBranchDraft('')
@@ -1104,13 +1095,6 @@ window.__ModuleLoader__.load({
           setBranchDraft('')
         }
       }, [branchDraft, runOperation])
-
-      const onTextareaKeyDown = useCallback((event) => {
-        if ((event.ctrlKey || event.metaKey) && (event.key === 'Enter' || event.key === 'NumpadEnter')) {
-          event.preventDefault()
-          commit()
-        }
-      }, [commit])
 
       const panelClass = 'dsc-root' + (busy ? ' busy' : '')
       const styleTag = h('style', null, CSS)
@@ -1210,45 +1194,6 @@ window.__ModuleLoader__.load({
               onCreate: createBranch,
             })
             : null,
-        )
-        : null
-
-      const commitRow = status?.isRepo === true
-        ? h(
-          'div',
-          { className: 'dsc-commit' },
-          h('textarea', {
-            className: 'dsc-textarea',
-            rows: 2,
-            placeholder: t('commit.placeholder'),
-            value: draft,
-            disabled: busy,
-            onChange: (event) => setDraft(event.target.value),
-            onKeyDown: onTextareaKeyDown,
-          }),
-          h(
-            'div',
-            { className: 'dsc-commitActions' },
-            h(
-              'label',
-              { className: 'dsc-check', title: t('commit.amend') },
-              h('input', {
-                type: 'checkbox',
-                checked: amend,
-                disabled: busy,
-                onChange: (event) => setAmend(event.target.checked),
-              }),
-              h('span', null, t('commit.amend')),
-            ),
-            h('span', { className: 'dsc-flex' }),
-            h('button', {
-              type: 'button',
-              className: 'dsc-btn primary',
-              disabled: busy || draft.trim() === '' || !hasStaged,
-              title: hasStaged ? t('commit.button') : t('commit.hint'),
-              onClick: commit,
-            }, t('commit.button')),
-          ),
         )
         : null
 
@@ -1434,7 +1379,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: panelClass, 'data-dsc-panel': PANEL_ID },
         styleTag,
-        h('div', { className: 'dsc-header' }, titleRow, syncRow, commitRow),
+        h('div', { className: 'dsc-header' }, titleRow, syncRow),
         h('div', { className: 'dsc-main' }, body),
         footer,
       )
@@ -1459,13 +1404,6 @@ window.__ModuleLoader__.load({
 .dsc-branchBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-branchName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-counter{font-size:11px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));border-radius:8px;padding:0 6px;line-height:16px}
-.dsc-commit{display:flex;flex-direction:column;gap:6px}
-.dsc-textarea{width:100%;resize:vertical;min-height:52px;max-height:160px;padding:7px 9px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font:inherit;outline:none}
-.dsc-textarea:focus{border-color:var(--dsw-alias-state-business-primary,#0969da);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary,#0969da)}
-.dsc-textarea::placeholder{color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dsc-commitActions{display:flex;align-items:center;gap:8px}
-.dsc-check{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-label-secondary,#57606a);font-size:12px;cursor:pointer;user-select:none}
-.dsc-check input{margin:0}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-btn.primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff;font-weight:500}

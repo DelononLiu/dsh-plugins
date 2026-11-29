@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Source control",
-    "description": "A VS Code-style Git panel: working-tree changes (CHANGES) on top, commit history (COMMITS) below with per-commit diffs, plus staging, commit, branches, and remote sync.",
+    "description": "A VS Code-style Git panel: working-tree changes (CHANGES) on top, commit history (COMMITS) below with per-commit diffs, plus staging, branches, and remote sync. No commit-message box in this version.",
     "detail": "docs/DETAIL.md"
   }
 }
