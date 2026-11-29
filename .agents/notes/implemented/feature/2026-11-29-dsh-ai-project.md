@@ -25,6 +25,7 @@ Status: implemented
 - **AGENTS.md 写边界例外**：允许 Agent 完成派发后只把 `turn` 改回 `human` 并追加执行记录，不改契约。
 - **AGENTS.md 只建四段**；`init` 只建 `AGENTS.md`、`tasks/`、`src/`、`tests/`，不建额外空目录，已存在不覆盖。
 - **输出纪律**：所有结果 ≤8 行；`show` 在预算内展示最多 5 条验收并用 `… 还有 N 条` 收口；固定中文（v0），locale 只服务插件管理器卡片。
+- **`/task list [turn]`**：全量列表（含已关闭），按 human → agent → closed 分组、组内按 rank 排序；每行 id/turn/推导状态/标题，可选一个过滤值（`human`/`agent`/`closed`/`all`）；超 8 行用 `… 还有 N 条` 收口。
 - **不声明 peerDependencies**：运行时只依赖注入的 `ctx`（鸭子类型），不 import 官方包；用 `engines.dsh >=0.2.2-rc.5` 表达内核要求，与同仓纯 JS 包一致。
 - **配置**：`root`（空 = 会话 cwd）、`tasksDir`（`tasks`）、`nextLimit`（3，1–10）。
 
@@ -45,5 +46,5 @@ Status: implemented
 - **Agent 交回必须追加执行记录**，否则 `turn: human` + 记录 0 会被误判为待派发；`claim` 的“记录 >0 拒绝”只能覆盖已有记录的情况，这是 v0 接受的纪律风险。
 - 命令结果文本会进 session log（`command/run` / `command/done`，非模型上下文）；`recordInput` 默认记录标题/拒绝原因，属可接受审计信息。
 - 无 UI / gate / oracle / ledger / reopen / 多 Agent 调度；远端读写、gate、看板、Client 三列视图留 v1+。
-- 验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 共 55 项通过（临时项目 + 假 ctx）；桌面 UI 安装与命令菜单验收仍需按 [DETAIL](../../../../packages/dsh-ai-project/docs/DETAIL.md) 的清单人工执行。
+- 验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 共 58 项通过（临时项目 + 假 ctx）；桌面 UI 安装与命令菜单验收仍需按 [DETAIL](../../../../packages/dsh-ai-project/docs/DETAIL.md) 的清单人工执行。
 - 新增 workspace 包需要在 `pnpm-lock.yaml` 登记 `packages/dsh-ai-project: {}`，与 `dsh-source-control` 同形。

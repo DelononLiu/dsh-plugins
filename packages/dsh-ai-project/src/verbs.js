@@ -184,6 +184,25 @@ export async function runTaskCommand(options = {}) {
         return success(task === undefined ? fmt.noNext(scan.tasks) : fmt.nextLine(task))
       }
 
+      case 'list': {
+        if (rest !== '' && /\s/u.test(rest)) {
+          return error(`/task list 只接受一个过滤值：human / agent / closed / all\n${fmt.usage()}`)
+        }
+        const filter = rest === '' ? 'all' : rest.toLowerCase()
+        const filters = fmt.LIST_FILTERS ?? ['all', 'human', 'agent', 'closed']
+        if (!filters.includes(filter)) {
+          return error(`未知过滤值 "${rest}"；可用 human / agent / closed / all\n${fmt.usage()}`)
+        }
+        const scan = await project.scanTasks(root, config.tasksDir)
+        if (!scan.dirExists) return success(fmt.noTasksDir(await project.tasksDirLabel(root, config.tasksDir)))
+        if (scan.tasks.length === 0) {
+          return success(scan.skipped > 0
+            ? fmt.listTasks({ tasks: [], filter, skipped: scan.skipped })
+            : fmt.noTasks())
+        }
+        return success(fmt.listTasks({ tasks: scan.tasks, filter, skipped: scan.skipped }))
+      }
+
       case 'init': {
         const result = await project.initProject(root, { tasksDir: config.tasksDir, projectName: rest })
         return success(fmt.initResult(result))

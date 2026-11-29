@@ -434,3 +434,81 @@ test('a symlinked directory ancestor cannot redirect task writes outside the roo
   assert.match(created.text, /逃逸项目根/u)
   await assert.rejects(access(join(outsideDir, 'tasks')))
 })
+
+test('list shows all Tasks grouped by turn with counts, titles, and filters', async t => {
+  const dir = await project(t)
+  await writeTask(dir, { id: 'task-20261129-human-a', title: 'Human A', turn: 'human', acceptance: ['x'], records: ['done'] })
+  await writeTask(dir, { id: 'task-20261129-human-b', title: 'Human B', turn: 'human' })
+  await writeTask(dir, { id: 'task-20261129-agent-a', title: 'Agent A', turn: 'agent', acceptance: ['x'] })
+  await writeTask(dir, { id: 'task-20261129-closed-a', title: 'Closed A', turn: 'closed' })
+
+  const all = await run(dir, 'list')
+  assert.equal(all.kind, 'success')
+  const lines = all.text.split('\n')
+  assert.equal(lines[0], '共 4 个 · 待你 2 · 执行中 1 · 已关闭 1')
+  const rows = lines.filter(line => line.startsWith('▸'))
+  assert.deepEqual(rows.map(row => row.match(/^▸ (\S+)\s+(\w+)\s+/u).slice(1)), [
+    ['task-20261129-human-a', 'human'],
+    ['task-20261129-human-b', 'human'],
+    ['task-20261129-agent-a', 'agent'],
+    ['task-20261129-closed-a', 'closed'],
+  ])
+  assert.match(all.text, /待判定\s+Human A/u)
+  assert.match(all.text, /待写验收\s+Human B/u)
+  assert.match(all.text, /已派发\s+Agent A/u)
+  assert.match(all.text, /已关闭\s+Closed A/u)
+
+  const human = await run(dir, 'list human')
+  assert.equal(human.text.split('\n')[0], 'human 共 2 个')
+  assert.match(human.text, /task-20261129-human-a/u)
+  assert.doesNotMatch(human.text, /task-20261129-agent-a|task-20261129-closed-a/u)
+
+  const closed = await run(dir, 'list closed')
+  assert.equal(closed.text.split('\n')[0], 'closed 共 1 个')
+  assert.match(closed.text, /task-20261129-closed-a/u)
+
+  const allAgain = await run(dir, 'list all')
+  assert.equal(allAgain.text.split('\n')[0], lines[0])
+
+  const noAgent = await run(dir, 'list agent')
+  assert.equal(noAgent.text.split('\n')[0], 'agent 共 1 个')
+})
+
+test('list validates its single optional filter and empty projects', async t => {
+  const dir = await project(t)
+  await writeTask(dir, { id: 'task-20261129-one', title: 'One', turn: 'human' })
+
+  const unknown = await run(dir, 'list doing')
+  assert.equal(unknown.kind, 'error')
+  assert.match(unknown.text, /未知过滤值 "doing"/u)
+
+  const extra = await run(dir, 'list human extra')
+  assert.equal(extra.kind, 'error')
+  assert.match(extra.text, /只接受一个过滤值/u)
+
+  const empty = await project(t)
+  await mkdir(join(empty, 'tasks'))
+  const none = await run(empty, 'list')
+  assert.equal(none.kind, 'success')
+  assert.match(none.text, /还没有 Task/u)
+
+  const missing = await project(t)
+  const missingDir = await run(missing, 'list')
+  assert.match(missingDir.text, /没有 tasks\/。先跑 \/task init/u)
+})
+
+test('list caps at eight lines and reports the remainder', async t => {
+  const dir = await project(t)
+  for (let index = 0; index < 10; index += 1) {
+    await writeTask(dir, {
+      id: `task-20261129-${String(index).padStart(2, '0')}`,
+      title: `Task ${index}`,
+      turn: 'human',
+    })
+  }
+  const result = await run(dir, 'list')
+  assert.equal(result.kind, 'success')
+  const lines = result.text.split('\n')
+  assert.equal(lines.length, 8)
+  assert.match(lines.at(-1), /^… 还有 \d+ 条$/u)
+})

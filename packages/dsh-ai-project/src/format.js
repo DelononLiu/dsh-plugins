@@ -63,6 +63,63 @@ export function overview(input) {
   return clamp(lines)
 }
 
+/** Turn values accepted by `/task list`; `all` means no filter. */
+export const LIST_FILTERS = Object.freeze(['all', 'human', 'agent', 'closed'])
+
+/**
+ * Full Task list: every Task (including closed), grouped by turn and ranked
+ * inside the group. One optional turn filter narrows the list.
+ */
+export function listTasks(input) {
+  const { tasks, filter = 'all', skipped = 0 } = input
+  const selected = filter === 'all' ? tasks : tasks.filter(task => task.turn === filter)
+  const counts = countByTurn(tasks)
+  const lines = [
+    filter === 'all'
+      ? `共 ${tasks.length} 个 · 待你 ${counts.human} · 执行中 ${counts.agent} · 已关闭 ${counts.closed}`
+      : `${filter} 共 ${selected.length} 个`,
+  ]
+  if (selected.length === 0) {
+    const extras = []
+    const duplicates = duplicateIds(tasks)
+    if (duplicates.size > 0) {
+      const examples = [...duplicates.keys()].slice(0, 2).join('、')
+      extras.push(`⚠ ${duplicates.size} 个 id 重复：${examples}${duplicates.size > 2 ? ' 等' : ''}`)
+    }
+    if (skipped > 0) extras.push(`跳过 ${skipped} 个无法解析的文件`)
+    lines.push(...extras)
+    return clamp(lines)
+  }
+
+  lines.push('')
+  const ordered = ['human', 'agent', 'closed']
+    .flatMap(turn => rank(selected.filter(task => task.turn === turn)))
+  const width = Math.min(Math.max(...ordered.map(task => task.id.length), 8), 40)
+  const extras = []
+  const duplicates = duplicateIds(tasks)
+  if (duplicates.size > 0) {
+    const examples = [...duplicates.keys()].slice(0, 2).join('、')
+    extras.push(`⚠ ${duplicates.size} 个 id 重复：${examples}${duplicates.size > 2 ? ' 等' : ''}`)
+  }
+  if (skipped > 0) extras.push(`跳过 ${skipped} 个无法解析的文件`)
+
+  const capacity = MAX_LINES - lines.length - extras.length
+  let shown = ordered.length
+  let truncated = false
+  if (ordered.length > capacity) {
+    shown = Math.max(0, capacity - 1)
+    truncated = true
+  }
+
+  for (const task of ordered.slice(0, shown)) {
+    const id = task.id.length > width ? `${task.id.slice(0, width - 1)}…` : task.id.padEnd(width)
+    lines.push(`▸ ${id}  ${task.turn.padEnd(6)} ${STATE_LABELS[taskState(task)]}  ${truncate(task.title || task.id, 40)}`)
+  }
+  if (truncated) lines.push(`… 还有 ${ordered.length - shown} 条`)
+  lines.push(...extras)
+  return clamp(lines)
+}
+
 /** One-line answer to "what do I do now". */
 export function nextLine(task) {
   return `▸ ${task.id} ${STATE_LABELS[taskState(task)]} —— ${stateHint(task)}`
@@ -148,5 +205,5 @@ export function noTasks() {
 
 /** One-line command usage. */
 export function usage() {
-  return '用法：/task [next | init [项目名] | new <标题> | show <id> | claim <id> | accept <id> | reject <id> <原因>]'
+  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | claim <id> | accept <id> | reject <id> <原因>]'
 }

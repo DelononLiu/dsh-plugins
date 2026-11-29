@@ -20,7 +20,7 @@ export const inject = ['commands', 'fs']
 const DESCRIPTION = 'Task queue in project files: define, dispatch, judge — no model calls'
 
 /** Free-form input hint; the plugin owns its own grammar after the name. */
-const INPUT_HINT = 'next | init [项目名] | new <标题> | show <id> | claim <id> | accept <id> | reject <id> <原因>'
+const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | claim <id> | accept <id> | reject <id> <原因>'
 
 /**
  * Register `/task` for every composed human-command adapter.

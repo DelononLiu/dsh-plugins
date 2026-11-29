@@ -10,6 +10,7 @@ The command is `/task`:
 | Command | Behavior |
 | --- | --- |
 | `/task` | counts + up to three actionable Tasks |
+| `/task list [turn]` | every Task (including closed), one per line; optional `human` / `agent` / `closed` filter |
 | `/task next` | the one Task the human should look at now |
 | `/task init [name]` | create `AGENTS.md`, `tasks/`, `src/`, `tests/` (never overwrites) |
 | `/task new <title>` | create a Task shell with `turn: human` |
