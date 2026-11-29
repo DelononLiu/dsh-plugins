@@ -10,12 +10,99 @@
 import { spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { isAbsolute, normalize, sep } from 'node:path'
+import { fromWslPath, toWslPath } from './paths.js'
 
 const OUTPUT_CAP = 8 * 1024 * 1024
 const MAX_UNTRACKED_LINES = 2000
 
 /** Conflict status pairs of `git status --porcelain=v1`. */
 const CONFLICT_PAIRS = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'])
+
+/** Row-configured git binary; empty means auto-detect. */
+let configuredGitPath = ''
+
+/** Cached resolution: `{ kind: 'native' | 'wsl' | 'missing', command?: string }`. */
+let gitStrategy = null
+
+/**
+ * Apply the row's `gitPath` setting and forget the cached resolution.
+ *
+ * @param {{ gitPath?: string }} [settings]
+ */
+export function configureGit(settings) {
+  const value = settings?.gitPath
+  configuredGitPath = typeof value === 'string' ? value.trim() : ''
+  gitStrategy = null
+}
+
+/**
+ * Decide how git runs: a native binary when Windows has one, otherwise the
+ * WSL distribution's git with paths translated. Resolution is cached for the
+ * process; a row config change resets it through `configureGit`.
+ *
+ * @returns {{ kind: 'native' | 'wsl' | 'missing', command?: string }}
+ */
+export function resolveGitStrategy() {
+  if (gitStrategy !== null) return gitStrategy
+  if (configuredGitPath !== '') {
+    gitStrategy = { kind: 'native', command: configuredGitPath }
+    return gitStrategy
+  }
+  const native = findExecutable('git')
+  if (native !== null) {
+    gitStrategy = { kind: 'native', command: native }
+    return gitStrategy
+  }
+  const wsl = findWsl()
+  if (wsl !== null) {
+    gitStrategy = { kind: 'wsl', command: wsl }
+    return gitStrategy
+  }
+  gitStrategy = { kind: 'missing' }
+  return gitStrategy
+}
+
+/**
+ * Find an executable on PATH.
+ *
+ * @param {string} name
+ * @returns {string | null}
+ */
+function findExecutable(name) {
+  const pathValue = process.env.PATH ?? ''
+  const separator = process.platform === 'win32' ? ';' : ':'
+  const extensions = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']
+  for (const dir of pathValue.split(separator)) {
+    if (dir === '') continue
+    for (const extension of extensions) {
+      const candidate = dir.replace(/[\\/]+$/u, '') + (process.platform === 'win32' ? '\\' : '/') + name + extension
+      try {
+        if (statSync(candidate).isFile()) return candidate
+      } catch {
+        // not here
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Locate `wsl.exe` for the fallback strategy.
+ *
+ * @returns {string | null}
+ */
+function findWsl() {
+  if (process.platform !== 'win32') return null
+  const root = process.env.SystemRoot ?? 'C:\\Windows'
+  for (const candidate of [root + '\\System32\\wsl.exe', root + '\\Sysnative\\wsl.exe']) {
+    try {
+      if (statSync(candidate).isFile()) return candidate
+    } catch {
+      // not here
+    }
+  }
+  return null
+}
 
 /**
  * Run one git command.
@@ -27,11 +114,25 @@ const CONFLICT_PAIRS = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'])
  */
 export function runGit(cwd, args, options = {}) {
   const timeoutMs = options.timeoutMs ?? 30000
+  const strategy = resolveGitStrategy()
+  if (strategy.kind === 'missing') {
+    return Promise.resolve({
+      code: -1,
+      stdout: '',
+      stderr: '找不到 git：Windows 未安装 Git，WSL 也不可用',
+      timedOut: false,
+      failed: true,
+      missing: true,
+    })
+  }
+  const command = strategy.command
+  const commandArgs = strategy.kind === 'wsl' ? ['-e', 'git', '-C', toWslPath(cwd), ...args] : args
+  const spawnCwd = strategy.kind === 'wsl' ? (process.env.SystemRoot ?? 'C:\\Windows') : cwd
   return new Promise((resolvePromise) => {
     let child
     try {
-      child = spawn('git', args, {
-        cwd,
+      child = spawn(command, commandArgs, {
+        cwd: spawnCwd,
         windowsHide: true,
         env: {
           ...process.env,
@@ -128,7 +229,8 @@ export async function readStatus(cwd, timeoutMs) {
   if (inside.code !== 0) {
     return { ok: true, status: { isRepo: false, git: true, cwd } }
   }
-  const root = inside.stdout.trim()
+  const insideRoot = inside.stdout.trim()
+  const root = resolveGitStrategy().kind === 'wsl' ? fromWslPath(insideRoot, cwd) : insideRoot
 
   const [branch, head, aheadBehind, porcelain, branches] = await Promise.all([
     runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { timeoutMs }),

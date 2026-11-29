@@ -7,6 +7,10 @@
     - id: source-control
       name: 'dsh-source-control'
       config:
+        # Optional absolute path to a git binary; empty means auto-detect: a
+        # native git on PATH first, otherwise the WSL distribution's git with
+        # Windows <-> POSIX paths translated.
+        gitPath: ''
         # Longest a single git invocation may run; fetch/pull/push can be slow.
         timeoutMs: 120000
         # Cap for one diff response so a huge file never floods the browser.

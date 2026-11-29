@@ -8,6 +8,7 @@
  * @module dsh-source-control
  */
 import { createRoute } from './src/route.js'
+import { configureGit } from './src/git.js'
 
 /** Cordis plugin name. */
 export const name = 'dsh-source-control'
@@ -17,6 +18,7 @@ export const inject = ['webServer']
 
 /** Defaults for a row that omits config. */
 const DEFAULT_CONFIG = {
+  gitPath: '',
   timeoutMs: 120000,
   maxDiffBytes: 1048576,
 }
@@ -29,6 +31,7 @@ const DEFAULT_CONFIG = {
  */
 export function apply(ctx, rawConfig) {
   const config = { ...DEFAULT_CONFIG, ...(rawConfig ?? {}) }
+  configureGit(config)
   ctx.effect(
     () => ctx.webServer.register(createRoute(config)),
     'dsh-source-control: source control routes',
