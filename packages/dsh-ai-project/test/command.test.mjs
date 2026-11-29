@@ -51,15 +51,18 @@ test('/task_list and /task_show mirror the /task verbs without dispatching', asy
 })
 
 test('normalizeConfig clamps limit and fills defaults', () => {
-  assert.deepEqual(normalizeConfig(undefined), { root: '', tasksDir: 'tasks', nextLimit: 3, dispatchMode: 'session' })
+  assert.deepEqual(normalizeConfig(undefined), {
+    root: '', tasksDir: 'tasks', nextLimit: 3, dispatchMode: 'subagent', subagentProvider: 'spawn',
+  })
   assert.deepEqual(normalizeConfig({ root: '  ', tasksDir: '  ', nextLimit: 0 }), {
-    root: '', tasksDir: 'tasks', nextLimit: 3, dispatchMode: 'session',
+    root: '', tasksDir: 'tasks', nextLimit: 3, dispatchMode: 'subagent', subagentProvider: 'spawn',
   })
   assert.equal(normalizeConfig({ nextLimit: 99 }).nextLimit, 10)
   assert.equal(normalizeConfig({ nextLimit: '5' }).nextLimit, 5)
   assert.equal(normalizeConfig({ nextLimit: 'abc' }).nextLimit, 3)
     assert.equal(normalizeConfig({ dispatchMode: 'current' }).dispatchMode, 'current')
   assert.equal(normalizeConfig({ dispatchMode: 'SESSION' }).dispatchMode, 'session')
+  assert.equal(normalizeConfig({ dispatchMode: 'subagent', subagentProvider: 'fork' }).subagentProvider, 'fork')
 })
 
 test('no session cwd and no configured root is an error, not process.cwd()', async () => {

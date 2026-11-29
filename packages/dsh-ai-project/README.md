@@ -4,9 +4,10 @@ A human workflow command face for AI-native projects: define a Task as a file,
 dispatch it, then judge it. State lives **only** in the Task file's `turn`
 field; `/task` never calls a model, never runs a command, and its output is
 rendered by the composer instead of entering the model history. `dispatchMode`
-controls `start`: `session` (default) creates a Task-owned session in the current
-workspace and starts it without switching the UI; `current` injects into the
-calling session; `off` only flips `turn`.
+controls `start`: `subagent` (default) runs the Task in a one-shot child Agent and
+posts its result back to the calling session; `session` creates a Task-owned
+normal session without switching the UI; `current` injects into the calling
+session; `off` only flips `turn`.
 
 The command is `/task`:
 
@@ -20,7 +21,7 @@ The command is `/task`:
 | `/task init [name]` | create `AGENTS.md`, `tasks/`, `src/`, `tests/` (never overwrites) |
 | `/task new <title>` | create a Task shell with `turn: human` |
 | `/task show <id>` | contract summary, status, execution-record count |
-| `/task start <id>` | `human → agent`, only with a non-empty acceptance contract; per `dispatchMode`, creates/starts a Task-owned session, injects into this session, or only flips `turn` |
+| `/task start <id>` | `human → agent`, only with a non-empty acceptance contract; per `dispatchMode`, runs a subagent and posts its result back, creates/starts a Task-owned session, injects into this session, or only flips `turn` |
 | `/task accept <id>` | `human → closed` |
 | `/task reject <id> <reason>` | append a dated review section, `human → agent` |
 
@@ -48,7 +49,7 @@ register any UI, page, or sidebar entry.
   composed `ctx.fs` cannot reach the project, it reports the filesystem error.
   Remote mounts therefore require `dsh-remote-dev` **0.5.0+**; an older/absent
   bridge leaves the mount as a local mirror.
-- **Model visibility is explicit.** Command results never enter model history. `start` dispatches the Task contract according to `dispatchMode`; when the Host `tools` service is present, two model-facing tools (`task_list`, `task_show`) expose the queue on demand. Every other verb is file/UI-only.
+- **Model visibility is explicit.** Command results never enter model history. `start` dispatches the Task contract according to `dispatchMode`; in `subagent` mode the child's result is posted back as a plugin-sourced `<task_result>` message. When the Host `tools` service is present, two model-facing tools (`task_list`, `task_show`) expose the queue on demand. Every other verb is file/UI-only.
 - **No execution.** v0 never runs `verify` or any other command; gates,
   oracles, ledgers, and a board/UI are v1+.
 - **Output is Chinese.** The command surface is fixed Chinese text in v0;
@@ -122,7 +123,8 @@ The bundle row (`cordis.patch.yml`) exposes:
 | `root` | `''` | Empty = the session workspace (`agent.session.header.cwd`). Absolute path pins every session to one project. Relative paths resolve against the session workspace. |
 | `tasksDir` | `tasks` | Task directory relative to the project root; must stay inside it. |
 | `nextLimit` | `3` | Candidates rendered by `/task` (clamped to 1–10). |
-| `dispatchMode` | `session` | `session`: create/start a Task-owned session in the current workspace (no UI switch, `session` recorded in the Task); `current`: inject into the calling session; `off`: only flip `turn`. |
+| `dispatchMode` | `subagent` | `subagent`: run a one-shot child Agent and post `<task_result>` back to the calling session; `session`: create/start a Task-owned normal session (no UI switch); `current`: inject into the calling session; `off`: only flip `turn`. |
+| `subagentProvider` | `spawn` | `ctx.subagents` provider used by `subagent` mode. |
 
 The plugin does not fall back to `process.cwd()`: when neither a session
 workspace nor `root` exists, `/task` returns an error instead of writing into

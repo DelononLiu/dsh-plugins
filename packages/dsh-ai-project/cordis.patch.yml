@@ -16,6 +16,9 @@
         tasksDir: tasks
         # Candidates shown by `/task` (1–10).
         nextLimit: 3
-        # session = create/start a Task-owned session in the current workspace
-        # (no UI switch); current = inject into this session; off = turn only.
-        dispatchMode: session
+        # subagent = one-shot child Agent; its result is posted back to this
+        # session. session = Task-owned normal session (no UI switch);
+        # current = inject into this session; off = turn only.
+        dispatchMode: subagent
+        # ctx.subagents provider used by subagent mode.
+        subagentProvider: spawn

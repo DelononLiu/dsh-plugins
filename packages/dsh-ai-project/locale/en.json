@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "AI project task queue",
-    "description": "/task command face: define the acceptance contract in a file, dispatch it, then judge it. Command results stay out of the model; start can dispatch a Task, and task_list/task_show tools expose the queue on demand.",
+    "description": "/task command face: define the acceptance contract in a file, dispatch it, then judge it. Command results stay out of the model; start runs a Task in a subagent and posts its result back; task_list/task_show tools expose the queue on demand.",
     "detail": "docs/DETAIL.md"
   }
 }

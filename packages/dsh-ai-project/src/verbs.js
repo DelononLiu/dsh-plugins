@@ -17,14 +17,15 @@ export const DEFAULT_CONFIG = Object.freeze({
   root: '',
   tasksDir: DEFAULT_TASKS_DIR,
   nextLimit: 3,
-  dispatchMode: 'session',
+  dispatchMode: 'subagent',
+  subagentProvider: 'spawn',
 })
 
 /**
  * Validate and normalize the loader row's config block.
  *
  * @param {unknown} raw - the row's `config` value.
- * @returns {{ root: string, tasksDir: string, nextLimit: number, dispatchMode: string }}
+ * @returns {{ root: string, tasksDir: string, nextLimit: number, dispatchMode: string, subagentProvider: string }}
  */
 export function normalizeConfig(raw) {
   const source = raw !== null && typeof raw === 'object' ? raw : {}
@@ -34,10 +35,12 @@ export function normalizeConfig(raw) {
   const limit = Number(source.nextLimit)
   const nextLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 10) : DEFAULT_CONFIG.nextLimit
   const rawMode = typeof source.dispatchMode === 'string' ? source.dispatchMode.trim().toLowerCase() : ''
-  const dispatchMode = ['session', 'current', 'off'].includes(rawMode)
+  const dispatchMode = ['subagent', 'session', 'current', 'off'].includes(rawMode)
     ? rawMode
     : DEFAULT_CONFIG.dispatchMode
-  return Object.freeze({ root, tasksDir, nextLimit, dispatchMode })
+  const rawProvider = typeof source.subagentProvider === 'string' ? source.subagentProvider.trim() : ''
+  const subagentProvider = rawProvider === '' ? DEFAULT_CONFIG.subagentProvider : rawProvider
+  return Object.freeze({ root, tasksDir, nextLimit, dispatchMode, subagentProvider })
 }
 
 /** Build a success result. */
@@ -280,9 +283,11 @@ export async function runTaskCommand(options = {}) {
         }
         const next = warning !== undefined
           ? `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`
-          : dispatched?.mode === 'session'
-            ? `已在会话 “${dispatched.title ?? dispatched.sessionId}” 中启动；需要时从侧栏打开`
-            : typeof dispatch === 'function'
+          : dispatched?.mode === 'subagent'
+            ? `已在子 Agent “${dispatched.title ?? dispatched.sessionId}” 中启动；完成后结果会回到当前会话`
+            : dispatched?.mode === 'session'
+              ? `已在会话 “${dispatched.title ?? dispatched.sessionId}” 中启动；需要时从侧栏打开`
+              : typeof dispatch === 'function'
               ? '已把任务作为消息派发给 agent，等它把 turn 改回 human'
               : `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`
         return success(fmt.moved(task, 'human', 'agent', {

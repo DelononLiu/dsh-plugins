@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "AI 项目任务队列",
-    "description": "/task 命令面：先用文件定义验收契约，再派发、判定；命令结果不进模型；start 可按配置派发任务，task_list/task_show 工具供模型按需读取队列。",
+    "description": "/task 命令面：先用文件定义验收契约，再派发、判定；命令结果不进模型；start 默认启动子 Agent 并回传结果；task_list/task_show 工具供模型按需读取队列。",
     "detail": "docs/DETAIL.md"
   }
 }

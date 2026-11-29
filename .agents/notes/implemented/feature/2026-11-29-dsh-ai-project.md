@@ -29,7 +29,7 @@ Status: implemented
 - **直接命令**：`/task_list [turn]` / `/task_show <id>` 是 `/task list` / `/task show` 的独立命令入口，复用 `runTaskCommand`；不调模型。
 - **模型工具**：Host `tools` 服务存在时注册 `task_list`（全量/按 turn 过滤/limit）与 `task_show`（按 id 返回完整 Task 文件）；只在模型调用时进上下文，与 `/task` 共用 `ctx.fs` 世界。
 - **v4 source**：派发消息的 `source.kind` 用 `plugin:dsh-ai-project`，不再用 `{kind:'plugin', plugin:...}`——v4 只接受 producer-owned kind，裸 `plugin` 会在本轮开始时报 `format v4 message requires a producer-owned source kind`。
-- **start 模型派发**：`dispatchMode` 默认 `session`：在当前 workspace 创建/复用 Task 专属会话（`sessionController.create` + 当前 `agentPreset`，remote 会话继承 remote-ssh），把 id/标题/文件路径/验收契约拼成 plugin-sourced user message 用 `agent.followup` 起一轮，并把 `session: session-...` 写回 Task；**不自动切 UI**。`current` 注入当前会话，`off` 只改 turn。派发失败不回滚 turn，命令返回成功 + `⚠ 模型派发失败…`。命令结果文本本身仍不进模型。
+- **start 模型派发**：`dispatchMode` 默认 `subagent`：用 `ctx.subagents.start(subagentProvider, {parent, prompt, signal, label})` 起 one-shot 子 Agent；`await run.result` 后 dispose，把 `<task_result>`（final output + stopReason）用 plugin-sourced message `followup` 回父会话。父会话关闭时只留 Task 文件。以下是 `session` 模式：在当前 workspace 创建/复用 Task 专属会话（`sessionController.create` + 当前 `agentPreset`，remote 会话继承 remote-ssh），把 id/标题/文件路径/验收契约拼成 plugin-sourced user message 用 `agent.followup` 起一轮，并把 `session: session-...` 写回 Task；**不自动切 UI**。`current` 注入当前会话，`off` 只改 turn。派发失败不回滚 turn，命令返回成功 + `⚠ 模型派发失败…`。命令结果文本本身仍不进模型。
 - **不声明 peerDependencies**：运行时只依赖注入的 `ctx`（鸭子类型），不 import 官方包；用 `engines.dsh >=0.2.2-rc.5` 表达内核要求，与同仓纯 JS 包一致。
 - **配置**：`root`（空 = 会话 cwd）、`tasksDir`（`tasks`）、`nextLimit`（3，1–10）。
 
@@ -51,5 +51,5 @@ Status: implemented
 - **Agent 交回必须追加执行记录**，否则 `turn: human` + 记录 0 会被误判为待派发；`start` 的“记录 >0 拒绝”只能覆盖已有记录的情况，这是 v0 接受的纪律风险。
 - 命令结果文本会进 session log（`command/run` / `command/done`，非模型上下文）；`recordInput` 默认记录标题/拒绝原因，属可接受审计信息。
 - 无 UI / gate / oracle / ledger / reopen / 多 Agent 调度；远端读写、gate、看板、Client 三列视图留 v1+。
-- 验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 共 71 项通过（临时项目 + 假 ctx）；桌面 UI 安装与命令菜单验收仍需按 [DETAIL](../../../../packages/dsh-ai-project/docs/DETAIL.md) 的清单人工执行。
+- 验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 共 75 项通过（临时项目 + 假 ctx）；桌面 UI 安装与命令菜单验收仍需按 [DETAIL](../../../../packages/dsh-ai-project/docs/DETAIL.md) 的清单人工执行。
 - 新增 workspace 包需要在 `pnpm-lock.yaml` 登记 `packages/dsh-ai-project: {}`，与 `dsh-source-control` 同形。

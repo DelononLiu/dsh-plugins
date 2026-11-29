@@ -28,6 +28,76 @@ const DESCRIPTION = 'Task queue in project files: define, dispatch, judge'
 /** Free-form input hint; the plugin owns its own grammar after the name. */
 const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | start <id> | accept <id> | reject <id> <原因>'
 
+/** Flatten the final assistant blocks of a subagent result. */
+function resultText(result) {
+  const text = (result?.output ?? [])
+    .filter(block => block?.type === 'text' && typeof block.text === 'string')
+    .map(block => block.text)
+    .join('\n')
+    .trim()
+  return text === '' ? (result?.diagnostic ?? '') : text
+}
+
+/** Tell the parent session that its Task subagent settled. */
+async function notifyTaskResult(parent, task, runId, result) {
+  if (parent === undefined || typeof parent.followup !== 'function') return
+  const body = resultText(result).slice(0, 8000)
+  const failed = result?.stopReason !== 'completed'
+  const text = [
+    `<task_result id="${task.id}" session="${runId}" stop="${String(result?.stopReason ?? 'unknown')}">`,
+    `任务：${task.title}`,
+    failed ? '子 Agent 未正常完成。' : '子 Agent 已完成，等待人判定。',
+    ...(body === '' ? [] : ['', body]),
+    '',
+    `请用 /task show ${task.id} 核对；如果 turn 仍是 agent，先补执行记录/改回 human，再 accept 或 reject。`,
+    '</task_result>',
+  ].join('\n')
+  try {
+    parent.followup({
+      id: randomUUID(),
+      role: 'user',
+      content: [{ type: 'text', text }],
+      source: { kind: 'plugin:dsh-ai-project' },
+    })
+  } catch {
+    // The parent may have been closed while the child ran; the Task file still
+    // carries the durable hand-back for the next open.
+  }
+}
+
+/**
+ * Start a one-shot subagent for this Task. The parent receives a plugin message
+ * with the run result when it settles; no separate normal session is created.
+ */
+async function startTaskSubagent(ctx, invocation, task, config) {
+  const parent = invocation?.agent
+  if (parent === undefined || typeof parent.followup !== 'function') {
+    throw new Error('当前命令没有所属会话')
+  }
+  const subagents = readService(ctx, 'subagents')
+  if (subagents === undefined || typeof subagents.start !== 'function') {
+    throw new Error('Host subagents 服务不可用，无法启动子 Agent')
+  }
+  const title = `[task] ${task.title}`.slice(0, 80)
+  const run = await subagents.start(config.subagentProvider, {
+    parent,
+    prompt: [{ type: 'text', text: dispatchText(task) }],
+    signal: new AbortController().signal,
+    label: title,
+  })
+  void (async () => {
+    let result
+    try {
+      result = await run.result
+    } catch (error) {
+      result = { output: [], stopReason: 'error', diagnostic: error instanceof Error ? error.message : String(error) }
+    }
+    try { await run.dispose() } catch { /* disposal is best-effort */ }
+    await notifyTaskResult(parent, task, run.id, result)
+  })()
+  return { mode: 'subagent', sessionId: run.id, title }
+}
+
 /** Build the plugin-sourced model message for one started Task. */
 function dispatchMessage(task) {
   return {
@@ -137,9 +207,11 @@ export function apply(ctx, rawConfig) {
     try {
       const dispatch = config.dispatchMode === 'off'
         ? undefined
-        : config.dispatchMode === 'session'
-          ? task => startTaskSession(ctx, invocation, task)
-          : task => {
+        : config.dispatchMode === 'subagent'
+          ? task => startTaskSubagent(ctx, invocation, task, config)
+          : config.dispatchMode === 'session'
+            ? task => startTaskSession(ctx, invocation, task)
+            : task => {
             const agent = invocation?.agent
             if (agent === undefined || typeof agent.followup !== 'function') {
               throw new Error('当前会话没有可用的 agent.followup')

@@ -1,10 +1,10 @@
 {
   "name": "dsh-ai-project",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "index.js",
-  "description": "Human workflow command face and model tools for AI-native projects: /task keeps state in tasks/*.md; start can create a Task-owned session, and task_list/task_show expose the queue to the model.",
+  "description": "Human workflow command face and model tools for AI-native projects: /task keeps state in tasks/*.md; start runs a Task in a subagent and posts its result back, and task_list/task_show expose the queue to the model.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
