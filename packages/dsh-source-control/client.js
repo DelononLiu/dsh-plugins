@@ -50,9 +50,6 @@ window.__ModuleLoader__.load({
       'action.stageAll': '全部暂存',
       'action.unstageAll': '全部取消暂存',
       'action.discardAll': '放弃所有更改',
-      'action.switchBranch': '切换分支',
-      'action.newBranch': '新建分支',
-      'action.createBranch': '创建并切换',
       'action.back': '返回列表',
       'action.init': '初始化仓库',
       'action.cancel': '取消',
@@ -63,8 +60,6 @@ window.__ModuleLoader__.load({
       'changes.trackedHint': '工作区干净',
       'branch.detached': '分离 HEAD',
       'branch.noHead': '尚无提交',
-      'branch.ahead': '领先 {count}',
-      'branch.behind': '落后 {count}',
       'diff.staged': '已暂存',
       'diff.working': '工作区',
       'diff.empty': '没有可显示的差异',
@@ -79,9 +74,8 @@ window.__ModuleLoader__.load({
       'commits.toggle': '展开或折叠提交记录',
       'split.label': '拖动调整改动区与提交历史区的高度',
       'worktrees.label': '工作树',
-      'worktrees.current': '当前',
       'worktrees.open': '点击查看该工作树',
-      'worktrees.viewing': '正在查看',
+      'worktrees.scope': '工作树',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -119,9 +113,6 @@ window.__ModuleLoader__.load({
       'action.stageAll': 'Stage all changes',
       'action.unstageAll': 'Unstage all changes',
       'action.discardAll': 'Discard all changes',
-      'action.switchBranch': 'Switch branch',
-      'action.newBranch': 'Create branch',
-      'action.createBranch': 'Create and switch',
       'action.back': 'Back to changes',
       'action.init': 'Initialize repository',
       'action.cancel': 'Cancel',
@@ -132,8 +123,6 @@ window.__ModuleLoader__.load({
       'changes.trackedHint': 'Working tree clean',
       'branch.detached': 'Detached HEAD',
       'branch.noHead': 'No commits yet',
-      'branch.ahead': '{count} ahead',
-      'branch.behind': '{count} behind',
       'diff.staged': 'Staged',
       'diff.working': 'Working tree',
       'diff.empty': 'No diff to display',
@@ -148,9 +137,8 @@ window.__ModuleLoader__.load({
       'commits.toggle': 'Expand or collapse commits',
       'split.label': 'Drag to resize the changes and commits areas',
       'worktrees.label': 'Worktrees',
-      'worktrees.current': 'Current',
       'worktrees.open': 'Open this worktree',
-      'worktrees.viewing': 'Viewing',
+      'worktrees.scope': 'Worktree',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -356,7 +344,7 @@ window.__ModuleLoader__.load({
     }
 
     function baseName(path) {
-      const parts = String(path).split('/')
+      const parts = String(path).split(/[\\/]/u)
       return parts[parts.length - 1]
     }
 
@@ -857,44 +845,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function BranchMenu(props) {
-      const t = props.t
-      return h(
-        'div',
-        { className: 'dsc-menu', 'data-dsc-menu': 'branch' },
-        h('div', { className: 'dsc-menuHead' }, t('action.switchBranch')),
-        h(
-          'div',
-          { className: 'dsc-menuList' },
-          props.branches.map((branch) => h('button', {
-            key: branch,
-            type: 'button',
-            className: 'dsc-menuRow',
-            'data-current': branch === props.current ? 'true' : undefined,
-            onClick: () => props.onCheckout(branch),
-          }, h('span', { className: 'dsc-menuLabel' }, branch), branch === props.current ? h('span', { className: 'dsc-menuCheck' }, '✓') : null)),
-          props.branches.length === 0 ? h('div', { className: 'dsc-menuEmpty' }, t('branch.noHead')) : null,
-        ),
-        h(
-          'div',
-          { className: 'dsc-menuForm' },
-          h('input', {
-            className: 'dsc-input',
-            placeholder: t('action.newBranch'),
-            value: props.draft,
-            onChange: (event) => props.onDraft(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                props.onCreate()
-              }
-            },
-          }),
-          h('button', { type: 'button', className: 'dsc-btn', disabled: props.draft.trim() === '', onClick: props.onCreate }, t('action.createBranch')),
-        ),
-      )
-    }
-
     function MoreMenu(props) {
       const t = props.t
       const items = [
@@ -943,7 +893,6 @@ window.__ModuleLoader__.load({
       const [splitRatio, setSplitRatio] = useState(readSplitRatio)
       const [resizing, setResizing] = useState(false)
       const [menu, setMenu] = useState(null)
-      const [branchDraft, setBranchDraft] = useState('')
       /** Worktree being viewed; null = the one the session runs in. */
       const [worktreeView, setWorktreeView] = useState(null)
 
@@ -1131,7 +1080,6 @@ window.__ModuleLoader__.load({
       const changes = Array.isArray(status?.changes) ? status.changes : []
       const staged = Array.isArray(status?.staged) ? status.staged : []
       const conflicts = Array.isArray(status?.conflicts) ? status.conflicts : []
-      const branches = Array.isArray(status?.branches) ? status.branches : []
       const hasChanges = changes.length > 0 || conflicts.length > 0
       const hasStaged = staged.length > 0
 
@@ -1291,22 +1239,6 @@ window.__ModuleLoader__.load({
         runOperation('discard', { tracked, untracked })
       }, [changes, runOperation, t])
 
-      const checkoutBranch = useCallback((branch) => {
-        setMenu(null)
-        setBranchDraft('')
-        runOperation('checkout', { branch })
-      }, [runOperation])
-
-      const createBranch = useCallback(() => {
-        const name = branchDraft.trim()
-        if (name === '') return
-        const data = runOperation('createBranch', { name })
-        if (data !== null) {
-          setMenu(null)
-          setBranchDraft('')
-        }
-      }, [branchDraft, runOperation])
-
       const panelClass = 'dsc-root' + (busy ? ' busy' : '') + (resizing ? ' resizing' : '')
       const styleTag = h('style', null, CSS)
 
@@ -1316,6 +1248,22 @@ window.__ModuleLoader__.load({
           ? status.branch
           : (status.head !== null && status.head !== undefined ? 'HEAD ' + status.head : t('branch.noHead')))
         : ''
+
+      // The top row names the working tree by its directory (upper case, like
+      // VS Code's repository header). Branch, ahead and behind live in the
+      // tooltip: the row is a directory header, not a branch label.
+      const workspaceLabel = (() => {
+        const directory = worktreeView === null ? baseName(cwd) : baseName(worktreeView.path)
+        return directory === '' ? branchLabel : directory.toUpperCase()
+      })()
+      const workspaceHint = (() => {
+        const counts = [
+          (status?.ahead ?? 0) > 0 ? '↑' + String(status.ahead) : '',
+          (status?.behind ?? 0) > 0 ? '↓' + String(status.behind) : '',
+        ].filter((part) => part !== '').join(' ')
+        const path = worktreeView === null ? cwd : worktreeView.path
+        return path + (branchLabel === '' ? '' : ' · ' + branchLabel) + (counts === '' ? '' : ' · ' + counts)
+      })()
 
       // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
       // in-panel title row exists for the root-scoped `main` panel only.
@@ -1335,14 +1283,14 @@ window.__ModuleLoader__.load({
       // linked worktree, the primary gets its own root row so the hierarchy
       // still reads "main → worktrees" instead of nesting main under a feature.
       const worktreeList = status?.isRepo === true && Array.isArray(status.worktrees) ? status.worktrees : []
-      const primaryWorktree = worktreeList.find((entry) => entry.primary === true) ?? null
-      // `current` is what `/status` was asked for — i.e. the worktree on screen.
-      const currentWorktree = worktreeList.find((entry) => entry.current === true) ?? null
-      const worktreeRoot = primaryWorktree
-      const worktreeChildren = worktreeList.filter((entry) => entry !== worktreeRoot)
+      // The worktree on screen is represented by the branch row above; listing it
+      // again in the tree would show the same branch twice (the "two main rows"
+      // report). Every other worktree stays clickable — the primary row is how
+      // you get back from a linked worktree.
+      const visibleWorktrees = worktreeList.filter((entry) => entry.current !== true)
 
       const openWorktree = (entry) => {
-        if (entry.current === true || entry.prunable === true) return
+        if (entry.prunable === true) return
         setMenu(null)
         const target = typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path
         // Clicking the working tree the session already runs in clears the
@@ -1354,59 +1302,52 @@ window.__ModuleLoader__.load({
         setWorktreeView({ path: entry.path, cwd: entry.cwd, branch: entry.branch })
       }
 
-      const renderWorktreeRow = (entry, isRoot) => {
-        const label = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
-        const active = entry.current === true
+      const renderWorktreeRow = (entry) => {
+        const isRoot = entry.primary === true
+        const folder = baseName(entry.path)
+        const branch = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
+        // VS Code's Repositories view names a working tree by its folder and
+        // shows the branch afterwards; the root (primary) folder is upper-cased
+        // as the repo header. The tab row above is the primary label, this row
+        // is the "go back / switch" entry.
         return h(
           'button',
           {
-            key: (isRoot ? 'root:' : 'wt:') + entry.path + '\n' + label,
+            key: entry.path + '\n' + branch,
             type: 'button',
             className: 'dsc-wtRow',
             'data-root': isRoot ? 'true' : undefined,
             'data-prunable': entry.prunable === true ? 'true' : undefined,
-            'data-active': active ? 'true' : undefined,
-            'aria-current': active ? 'true' : undefined,
             disabled: entry.prunable === true,
-            title: active
-              ? t('worktrees.viewing') + '\n' + label + '\n' + entry.path
-              : t('worktrees.open') + '\n' + label + '\n' + entry.path,
+            title: t('worktrees.open') + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
           h(Glyph, { name: 'branch', size: 12 }),
-          h('span', { className: 'dsc-wtBranch' }, label),
-          h('span', { className: 'dsc-wtPath' }, baseName(entry.path)),
-          active ? h('span', { className: 'dsc-wtCheck', 'aria-hidden': true }, '✓') : null,
+          h('span', { className: 'dsc-wtName' }, isRoot ? folder.toUpperCase() : folder),
+          h('span', { className: 'dsc-wtBranch' }, branch),
         )
       }
 
-      const worktreeRows = worktreeList.length < 2
+      const worktreeRows = visibleWorktrees.length === 0
         ? null
         : h(
           'div',
           { className: 'dsc-worktrees', 'aria-label': t('worktrees.label') },
-          worktreeRoot === null ? null : renderWorktreeRow(worktreeRoot, true),
-          worktreeChildren.map((entry) => renderWorktreeRow(entry, false)),
+          visibleWorktrees.map((entry) => renderWorktreeRow(entry)),
         )
 
       const syncRow = status?.isRepo === true
         ? h(
           'div',
           { className: 'dsc-repoRow' },
-          h('button', {
-            type: 'button',
-            className: 'dsc-branchBtn',
-            title: t('action.switchBranch'),
-            'data-dsc-menu': 'trigger-branch',
-            'aria-expanded': menu === 'branch',
-            onClick: () => setMenu(menu === 'branch' ? null : 'branch'),
-          }, h(Glyph, { name: 'branch', size: 14 }), h('span', { className: 'dsc-branchName' }, branchLabel), h(Glyph, { name: 'chevron', size: 12 })),
-          (status.ahead ?? 0) > 0
-            ? h('span', { className: 'dsc-counter', title: t('branch.ahead', { count: status.ahead }) }, '↑' + String(status.ahead))
-            : null,
-          (status.behind ?? 0) > 0
-            ? h('span', { className: 'dsc-counter', title: t('branch.behind', { count: status.behind }) }, '↓' + String(status.behind))
-            : null,
+          h('span', {
+            className: 'dsc-branchDisplay',
+            title: workspaceHint,
+          },
+          h('span', { className: 'dsc-wsName' }, workspaceLabel)),
+          worktreeView === null
+            ? null
+            : h('span', { className: 'dsc-wtScope', title: worktreeView.path }, t('worktrees.scope')),
           h('span', { className: 'dsc-flex' }),
           h('button', {
             type: 'button',
@@ -1425,17 +1366,6 @@ window.__ModuleLoader__.load({
               onStageAll: () => { setMenu(null); stageAll() },
               onUnstageAll: () => { setMenu(null); unstageAll() },
               onDiscardAll: () => { setMenu(null); discardAll() },
-            })
-            : null,
-          menu === 'branch'
-            ? h(BranchMenu, {
-              t,
-              branches,
-              current: status.branch ?? '',
-              draft: branchDraft,
-              onDraft: setBranchDraft,
-              onCheckout: checkoutBranch,
-              onCreate: createBranch,
             })
             : null,
         )
@@ -1680,18 +1610,15 @@ window.__ModuleLoader__.load({
 .dsc-wtRow svg{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-wtRow[data-prunable="true"]{opacity:.5;cursor:default}
 .dsc-wtRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-.dsc-wtRow[data-active="true"]{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));box-shadow:inset 2px 0 0 var(--dsw-alias-state-business-primary,#0969da);font-weight:600;color:var(--dsw-alias-label-primary,#1f2328);cursor:default}
-.dsc-wtCheck{flex:none;margin-left:auto;color:var(--dsw-alias-state-business-primary,#0969da);font-size:11px}
-.dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-wtScope{display:inline-flex;align-items:center;height:18px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:1;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-secondary,#57606a);font-size:11px;font-weight:600;letter-spacing:.04em}
 .dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
-.dsc-wtBranch{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsc-wtPath{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
+.dsc-wtName{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-wtBranch{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
 .dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
-.dsc-branchBtn{display:inline-flex;align-items:center;gap:4px;max-width:240px;padding:3px 6px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer;font:inherit;min-width:0}
-.dsc-branchBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-.dsc-branchName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsc-counter{font-size:11px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));border-radius:8px;padding:0 6px;line-height:16px}
+.dsc-branchDisplay{display:inline-flex;align-items:baseline;gap:6px;max-width:240px;padding:3px 6px;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0}
+.dsc-wsName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.02em}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-btn.primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff;font-weight:500}
@@ -1777,20 +1704,12 @@ window.__ModuleLoader__.load({
 .dsc-statusBar[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
 .dsc-menu{position:absolute;top:100%;left:0;z-index:40;min-width:220px;margin-top:4px;padding:6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-overlay,#fff);box-shadow:0 6px 24px rgba(0,0,0,.14);color:var(--dsw-alias-label-primary,#1f2328)}
 .dsc-menu.compact{right:0;left:auto;min-width:180px}
-.dsc-menuHead{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,#57606a);padding:2px 6px 6px}
-.dsc-menuList{max-height:240px;overflow-y:auto;display:flex;flex-direction:column}
-.dsc-menuForm{display:flex;gap:6px;padding:6px 4px 2px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin-top:4px}
-.dsc-input{flex:1;min-width:0;height:26px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;outline:none}
-.dsc-input:focus{border-color:var(--dsw-alias-state-business-primary,#0969da)}
 .dsc-menuRow{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:none;background:transparent;border-radius:var(--dsw-radius-sm,4px);color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer}
 .dsc-menuRow:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-menuRow:disabled{opacity:.45;cursor:default}
 .dsc-menuRow[data-danger="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
 .dsc-menuRow[data-separator="true"]{margin-top:4px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));padding-top:6px;border-radius:0}
-.dsc-menuRow[data-current="true"]{font-weight:600}
 .dsc-menuLabel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsc-menuCheck{color:var(--dsw-alias-state-business-primary,#0969da)}
-.dsc-menuEmpty{padding:6px 8px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
 .dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
 `
 

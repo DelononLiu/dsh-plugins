@@ -27,14 +27,23 @@ commits are made from the terminal or by an agent.
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
+- The top row is read-only and shows only the working tree's directory name
+  (upper case), with branch and ahead/behind moved into its tooltip and no
+  branch glyph — a directory is not a branch. Switching or creating branches is
+  not offered
+  (with worktrees around it is ambiguous which working tree the switch would
+  hit — use the terminal or an agent); `checkout` / `createBranch` stay
+  available on the Host for later.
 - Worktrees: `/status` also runs `git worktree list --porcelain`, and the panel
   indents linked worktrees under the branch row (the current one is represented
   by that row; from a linked-worktree session the primary becomes a root row).
   A single-worktree repository renders nothing extra. Each row also exposes the
-  host-resolvable `cwd`: the tree lists every worktree (primary as the root
-  row), clicking one reloads CHANGES/COMMITS/diffs and routes operations there,
-  and the viewed row is highlighted (accent + ✓) while the primary row stays
-  clickable to go back. No create/delete/open actions yet.
+  host-resolvable `cwd`: the tree lists every worktree except the one on
+  screen (the branch row represents it), clicking one reloads
+  CHANGES/COMMITS/diffs and routes operations there. Each row names the worktree by
+  its folder first and shows the branch after it; the primary row upper-cases
+  the folder (VS Code Repositories style) and stays clickable to go back. A
+  small "Worktree" badge marks that the panel is looking at a linked one. No create/delete/open actions yet.
 
 ## Remote workspaces
 
