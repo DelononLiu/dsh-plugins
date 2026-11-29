@@ -1,7 +1,9 @@
 # dsh 团队发行包 · 架构设计
 
 > 状态：已收敛（2026-08，讨论确认）
-> 定位：DSH（DeepSeek Harness）是内核，本仓库产出**面向团队的发行包**——内核 + 自研核心插件 + 社区聚合插件 + 版本锁，一条命令/一次 clone 得到可用团队环境。
+> 定位：DSH（DeepSeek Harness）是内核，本仓库产出**插件**（`packages/`），能力经插件组合扩展。
+>
+> **2026-11-29 整理**：仓库收敛为**插件 monorepo**。`profiles/` 模板、`presets/`、`agent-inst1/` 与版本锁（`dsh.lock.json`）已删除，依赖它们的 `pnpm kernel:check`（`scripts/check-kernel-version.mjs`）与 `scripts/release/bump.mjs` 一并移除。本文中涉及发行包模板、版本锁、以及已移出本仓库的 console/user 等包的段落保留为**历史存档**，不再代表现行实现；现行约定以 [AGENTS.md](../AGENTS.md) 与 `packages/*` 为准。
 
 ---
 
@@ -186,7 +188,9 @@ dsh-console 通信面（传输底座：实例发现/心跳/事件总线/实例�
 
 ---
 
-## 4. 版本矩阵（发行包的版本锁）
+## 4. 版本矩阵（发行包的版本锁）——已移除（2026-11-29）
+
+> 现状：模板与版本锁已删除；内核版本不再由仓库锁定，各包在 `engines` / `peerDependencies` 声明兼容范围。以下为历史设计。
 
 发行包 = 内核 rc.x + 自研插件 x.y + 社区插件 a.b 的**锁定组合**。
 
@@ -194,11 +198,11 @@ dsh-console 通信面（传输底座：实例发现/心跳/事件总线/实例�
 - 升级路径：跟随 DSH rc 整体 bump，不散装升级。
 - 部署/升级 = 版本矩阵整体推进，console 协调所有主机/实例。
 - 分发形态（已确认）：**完整 profile 模板**（git clone 现成 profile 目录直接用），模板即实例种子。
-- 落地形式：`profiles/master/dsh.lock.json`（版本锁 schema 已定稿：schemaVersion/id/name/version/kernel/bundles/vendored，见 §9）。边界语义：`kernel` = CLI 入口（@deepseek-ai/dsh）版本；`bundles` = profile 组件（含官方内置 base/web-app 与自研插件）；`vendored` = 社区插件锁定。
+- 落地形式（已删除）：`profiles/master/dsh.lock.json`（版本锁 schema 已定稿：schemaVersion/id/name/version/kernel/bundles/vendored，见 §9）。边界语义：`kernel` = CLI 入口（@deepseek-ai/dsh）版本；`bundles` = profile 组件（含官方内置 base/web-app 与自研插件）；`vendored` = 社区插件锁定。
 - **新版本发现（2026-10-01 落地，只报告不升级）**：开发侧 `scripts/check-kernel-version.mjs`（`pnpm kernel:check`；`--check` = 闸门：有新版本或仓库内漂移 → 退出 1，检测失败退出 2 而不冒充"没有新版本"）；管理端 console「版本」页签展示官方 npm dist-tags 与本机 runtime 池最高版本的差异（`checkKernelUpdate` @Remote，TTL 缓存，失败只报错）。发现的版本要进池仍需**人工导入**（导入 = 认领本机已有的官方安装、版本号须完全对上，不代为下载——自动装+导入见 §9）；实例页「升级」对话框从池内选目标版本（默认最新）。两者打通见 §9。
 - **实例版本 = 运行时自报（2026-10-04 修正）**：**版本是运行时属性，不是磁盘布局属性**。实例在自己的进程内解析正在跑的内核版本（`packages/dsh-console/src/kernel-version.ts`：`@deepseek-ai/dsh/package.json` 模块解析 → `process.argv[1]`（先解析软链，兼容 `node_modules/.bin/dsh`）→ `process.execPath` 推 npm 前缀，三级依序，都拿不到留空不编造），经通信面暴露（`GET /api/channel/identity`；worker 注册载荷亦携带），落进 `InstanceIdentity.version`；管理端探测该端点取得自报值。**磁盘 runtime 池软链（`currentRuntimeVersion`）只作离线兜底**（实例离线、探测拿不到时读 profile 软链，落 `runtimeVersion`）。UI 顺序 = `version ?? runtimeVersion ?? '—'`。旧表述"只有引用池的新布局实例才有版本"作废——全局/自带安装的实例没有池软链，只按磁盘猜会恒空（真机实测：3082 跑全局安装 dsh，池软链不存在 → 版本恒 `—`）。
 
-### Profile 矩阵（四个模板）
+### Profile 矩阵（四个模板，2026-11-29 已删除）
 
 | profile | 用途 | bundles 内容 |
 | --- | --- | --- |
@@ -219,7 +223,7 @@ dsh-console 通信面（传输底座：实例发现/心跳/事件总线/实例�
 | web4 | `~/.dsh-web4` | web4 | 3084 | instance（`DSH_CHANNEL_ID=web4`） |
 | daemon | `~/.dsh`（与 web **同 home 的另一个 profile**） | daemon | 控制口 3089（无 web） | 总控主机守护 `host-master`（`hostId: 'master'`；管理端启动时自启；多机经 hub/worker 出站拉取，broker 已退场） |
 
-profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名>`，`dsh --profile <名>` 即 boot 之）；web2/3/4 内容同源 web 全家桶，目录各归各实例，可逐实例补丁/升级。实例模板（`profiles/master|dev|explorer|minimal`）是**另一层命名**（模板 = 创建时快照），勿混。
+profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名>`，`dsh --profile <名>` 即 boot 之）；web2/3/4 内容同源 web 全家桶，目录各归各实例，可逐实例补丁/升级。实例模板（`profiles/master|dev|explorer|minimal`，2026-11-29 已删除）曾是**另一层命名**（模板 = 创建时快照）——现在实例只保留各自 home 下的 profile 目录。
 
 实例矩阵权威源 = 管理端 web（3080 的 `dsh-console.launch` 配置）；quick-nav/console 从 `DSH_CONSOLE_ADDR` 拉实例表（实例清单权威源 = 注册表 `~/.dsh-home/registry.json`）。
 
@@ -362,7 +366,7 @@ profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名
 - [x] ~~通道鉴权细节~~（已定 2026-08）：agent↔console 用**实例令牌**（bootstrap 注入，32 hex）+ 操作级鉴权；令牌与用户会话分离；浏览器端走网关 cookie（WS 无法带 Authorization 的解法）
 - [x] ~~事件总线传输与投递语义~~（已定 2026-08）：**at-least-once + UUID 幂等去重 + 7 天 TTL + 指数退避**；事件三平面分类 control（request/ack）/ task（幂等）/ session（仅显式共享）——参考 dsh-weave（dsh-agent-relay 曾作蓝本，submodule 已移除——channel 已自研实现）
 - [x] ~~权限模型细节~~（已定 2026-08）：角色 admin/member/guest；shared 实例 owner 授权（可访问/只读）；操作分级（查看 member+ / 控制 owner·admin / 部署·主机管理 admin）——参考 dsh-passwords
-- [x] ~~版本矩阵落地格式~~（已定 2026-08）：dsh.lock.json 定稿 schema（schemaVersion/id/name/version/kernel/bundles/vendored）——参考 Plugin Pack Schema v1
+- [x] ~~版本矩阵落地格式~~（已定 2026-08；**2026-11-29 随模板删除作废**）：dsh.lock.json 定稿 schema（schemaVersion/id/name/version/kernel/bundles/vendored）——参考 Plugin Pack Schema v1
 - [x] ~~局域网内的发现方式~~（**否决** 2026-08）：不做局域网自动发现（mDNS 广播）——实例发现 = **agent 主动注册 + console 已知地址列表**（主机登记时手配地址）
 - [x] ~~实例档案共享契约载体~~（已定 2026-08，最终表述）：**不提"契约"概念**——插件协作模式：dsh-console 通信面提供实例服务（类型+发现/状态），dsh-console 管理面提供管理服务（扩展类型+生命周期），nav 消费 dsh-console、console-ui 消费 console（`import type` + `ctx.remote`）
 - [x] ~~升级回滚策略~~（已定 2026-08）：升级前快照（bundles+lock+patch）→ patch 校验（失败默认回滚/管理员确认可跳过）→ 滚动重启 → 心跳确认 → 失败自动回滚，**保留 3 份**——参考 dsh-update-checker

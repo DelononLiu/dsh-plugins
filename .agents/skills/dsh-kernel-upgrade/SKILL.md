@@ -34,7 +34,7 @@ git worktree add -b "feat/upgrade-$VER" "../dsh-plugins-feat-upgrade-$VER"
 
 按官方实际 API 迁移（**以目标版源码为准，不猜**）：
 
-1. **版本 bump**：各 package.json 官方依赖 + profiles/master/dsh.lock.json（kernel/bundles）→ 目标版。
+1. **版本 bump**：各 package.json 官方依赖 → 目标版（发行包模板与 `dsh.lock.json` 已于 2026-11-29 删除，不再有 lock bump）。
 2. **核心包移除/改名**（如 dsh-client-runtime 移除）：
    - client 插件 `ClientContext` 从被移除包 → `@deepseek-ai/cordis` 的 `Context`（官方同款）。
    - `dsh.client.inject` 换按需服务（用 slots→ui-renderer、remote→api-remotes、settingsScope→ui-settings、sessions→api-session-controller）。

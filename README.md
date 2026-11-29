@@ -1,38 +1,33 @@
-# dsh-plugins · dsh 团队发行包
+# dsh-plugins · DSH 插件 monorepo
 
-DSH（DeepSeek Harness）是内核，本仓库产出**面向团队的发行包**：内核 + 自研核心插件（系统 → 管理组件 → UI）+ 社区聚合插件 + 版本锁。
+DSH（DeepSeek Harness）是内核，本仓库只产出自研插件（`packages/`）：能力全部经插件组合扩展，不再维护发行包 profile 模板、agent preset 源与版本锁（2026-11-29 移除）。
 
-## 分层与插件
+## 插件
 
 | 层 | 插件 | 职责 |
 | --- | --- | --- |
-| 业务 app | dst-agent-teams（vendored）· 全家桶功能应用 | 多 Agent 协作编排 / 任务看板 / SSH / Git 图谱等重业务逻辑应用 |
-| UI | dsh-focus-session · dsh-show-me · dsh-quick-nav（保留但不加载） | 会话关注区（置顶+活跃+胶囊标签）/ 消息内复杂内容呈现（约定围栏 → 图）/ 实例导航（不在任何 profile 中）/ console UI 并入 dsh-console |
-| 管理组件 | dsh-console（内置通信面；+社区 dsh-update-checker/dsh-prometheus） | 主机/实例档案、生命周期、部署编排、inbox/投递、总览 · 通信（发现/心跳、事件总线、鉴权、控制指令） |
-| 系统 | dsh-user · 认证网关（社区）· LLM 记忆（社区 dsh-memento） | 身份模型（侧边栏用户徽标/登出）· 登录认证 · 跨会话记忆 |
-| 适配层（执行面） | dsh-wsl-bridge · dsh-ssh-bridge（已导入，**未启用**） | 把会话的工具世界切到 WSL / 远程主机（常驻 bash、文件工具、挂载点、会话自动切换） |
-| 内核 | deepseek-harness（rc 锁定） | 官方内核 + 内置插件 |
+| UI | dsh-focus-session · dsh-show-me · dsh-quick-nav（保留但不加载） | 侧栏关注区（置顶 / 活跃 / 标签）· 消息内复杂内容呈现（约定围栏 → 图）· 实例导航（不在任何 profile 中加载） |
+| 适配层（执行面） | dsh-remote-dev | WSL / SSH 统一设备模型：设置页「远程开发」、右栏远程文件浏览、常驻 shell 与 `rd_*` 执行工具、Remote SSH 会话模式 |
+| 源码管理 | dsh-source-control | VS Code 风格 Source Control 面板：CHANGES 在上、COMMITS 在下（可拖动分区），右侧边栏标签页 + 输入框分支按钮 |
 
 ## 仓库结构
 
 ```
-packages/   自研家族（发布 npm，dsh-* 前缀；含两个未启用的执行面桥包：dsh-wsl-bridge / dsh-ssh-bridge）
-vendored/   社区插件清单（npm 安装 + lock 锁版本；dst-* 标记第三方）
-profiles/   发行包 profile 模板（git clone 即用）：web=开发+正式 / web2=单插件测试 / web3=多插件测试，各含 dsh.lock.json 版本锁
-presets/    团队自定义 agent preset 源（orchestrator 等，见下方「Agent preset」）
-scripts/    bootstrap（SSH 引导装最小 agent）+ release（版本矩阵 bump）
-docs/       架构文档
+packages/   自研插件（TS 包：dsh-focus-session / dsh-show-me / dsh-quick-nav；纯 ESM JS：dsh-remote-dev / dsh-source-control）
+vendored/   社区插件聚合位（当前无成员；见 Vendoring policy）
+scripts/    运维与闸门脚本（bootstrap / dsh-profile.sh / dsh-registry.mjs / verify-kernel-upgrade.sh / verify-skills.sh / tests）
+docs/       architecture.md（spec，含开放问题 §9）· community-reference.md · research/
+.agents/    Agent Notes（一决策一文档）+ Skills（自研流程/检查 skills）
 ```
 
-## Agent preset
+## 已移除（2026-11-29）
 
-Agent preset 定义 agent 会话的工具/提示词组合，属于内核概念（官方
-`dsh-agent-presets`）。本仓库 `presets/<id>/` 版本化管理团队自定义 preset；
-**安装 = 把目录铺到目标环境的 `$DSH_HOME/.agent-presets/<id>/`**（user root，
-被自动扫描，无需任何配置），删除目录即卸载。现含：
+- `profiles/`（发行包 profile 模板）、`presets/`（团队 agent preset 源）、`agent-inst1/`（bootstrap 生成的示例 agent profile）
+- 依赖模板版本锁的脚本与测试：`scripts/check-kernel-version.mjs`（`pnpm kernel:check`）、`scripts/release/bump.mjs`、`scripts/tests/profiles-templates.test.mjs`、`kernel-version` / `release` 测试
 
-| preset | 中文名 | 说明 |
-| --- | --- | --- |
-| presets/orchestrator/ | 调度模式 | 主模型作为编排者：分析需求、拆解任务、派发子代理执行并验收，循环迭代直至完成（基于官方 standard 派生，见 `.agents/notes/implemented/feature/`） |
+内核版本不再由仓库模板锁定；各包在 `engines` / `peerDependencies` 里声明兼容范围，安装与升级按实例运行时处理。
 
-详见 [docs/architecture.md](docs/architecture.md)。
+## 约定
+
+- 构建 / 测试 / 开发期接入 / 提交规则见 [AGENTS.md](AGENTS.md)
+- 架构与决策见 [docs/architecture.md](docs/architecture.md) 与 [.agents/notes/](.agents/notes/)

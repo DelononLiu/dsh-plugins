@@ -28,12 +28,11 @@ Do not enact the plan until I confirm we have reached a shared understanding.
 ```sh
 grep -rn '"@deepseek-ai/[^"]*": "0\.' packages/*/package.json | grep -v '\^'   # 精确锁 = 升级时必须逐条核对
 grep -rn '"@deepseek-ai/' packages/*/package.json | sort | head -40            # 带文件名：哪个包依赖什么
-grep -rn '"kernel"' profiles/*/dsh.lock.json                                  # 基线权威源（模板锁，不是 package.json 的推测）
+grep -rn '"@deepseek-ai/dsh"' packages/*/package.json                        # 仓库侧的内核版本声明（模板锁已删除，2026-11-29）
 ```
 
-判读：上一条命令要**逐 profile 比对**——不同 profile 锁的内核版本可能不一致（实见 `profiles/explorer`
-仍是 `0.1.1-rc.2` 而 web/web2 是 `0.1.2-rc.1`）。不一致 = 那个实例上的"正确行为"标准与别的实例不同，
-任何跨实例判据（健康/版本/兼容）都要先解决它。
+判读：仓库不再有 `profiles/*/dsh.lock.json`（发行包模板已删除），内核基线看各包 `package.json` 的官方依赖范围；
+不同包声明不一致 = 它们对内核行为的要求不同，跨包判据（构建/兼容）要先把范围收敛。
 
 已知破面（0.1.2-rc.1 → 0.1.3-alpha.1）：session 格式 v2 自动迁移、`agentLoop` 转 async、flock 会话锁——
 见 `../../../docs/research/2026-09-05-kernel-0.1.3-session-breaking-impact.md`。
@@ -74,16 +73,16 @@ web3 3083 / web4 3084 / daemon headless）？端口从哪来？
 # 换成实际包名——写 <pkg> 会被 shell 当重定向，命令静默失败（stdout 空、退出码 0，看着像 clean）
 grep -rn 'DSH_HOME\|process\.env\.DSH_\|dshHome' packages/dsh-console/src | head -30
 grep -rn 'roleDataRoot\|homedir()' packages/*/src | head -20        # 无 DSH_HOME 时 fallback ~/.dsh = 直接踩 3080 红线
-grep -rn 'webserver' profiles/*/cordis.patch.yml scripts/dsh-profile.sh | head -20   # 端口权威源只在这里
-ls -1 profiles/                                                     # 模板清单（master/dev/explorer/minimal 四个）
+grep -rn 'webserver' scripts/dsh-profile.sh | head -20              # 端口权威源在实例 home（见下），仓库模板已删除
+ls -1 ~/.dsh-home/instance-*/profiles/ 2>/dev/null | head -20       # 实例 profile 清单（仓库不再有 profiles/ 模板）
 grep -n 'port?: number' -B3 packages/*/src/index.ts | head -20      # 配置里到底有没有 port 字段（有字段 ≠ 被填过）
 ```
 
 判读：
 - 端口**必须**从目标实例自己的 `$DSH_HOME/profiles/$PROFILE/cordis.patch.yml` 的 `webserver.port` 读
   （与 `scripts/dsh-profile.sh` 同源）。**用 addr 反解端口就是"猜"**，与配置不一致时必须报黄，不能给假绿灯。
-- **仓库模板 ≠ 实例运行配置**：真正生效的是 `~/.dsh-<名>/profiles/<名>/cordis.patch.yml`（3080 禁令下**只读不改**）。
-  模板里只有 web2 带 `webserver.port`，别据此断言"web3 没有端口"。
+- **实例运行配置才是权威**：真正生效的是 `~/.dsh-<名>/profiles/<名>/cordis.patch.yml`（3080 禁令下**只读不改**）。
+  仓库的 `profiles/` 模板已于 2026-11-29 删除，别再拿仓库模板推断实例端口。
 - **字段存在 ≠ 被填过**：`LaunchSpec.port`（`packages/dsh-console/src/index.ts`）确实是可选字段，
   但管理端 launch 矩阵里一条都没填、端口只活在 `addr` 字符串里 → **不能反解 addr**；
   正解是填 `port` 字段并保留 `addr` 兜底。
@@ -93,7 +92,7 @@ grep -n 'port?: number' -B3 packages/*/src/index.ts | head -20      # 配置里�
 是否需要触碰正式 web（`~/.dsh/profiles/web`）的配置或端口？
 
 ```sh
-grep -rn 'role: console' profiles/*/cordis.patch.yml     # 哪个模板是总控（3080）；其余是测试场
+grep -rn 'role: console' ~/.dsh*/profiles/*/cordis.patch.yml 2>/dev/null | head   # 哪个实例是总控（3080）；其余是测试场
 ```
 
 需要碰 3080 就停下问：实现与验证一律走独立 `DSH_HOME` + 独立端口；"部署到 3080"必须是用户手动执行的独立动作。
@@ -172,7 +171,7 @@ grep -rn '测试' docs/architecture.md AGENTS.md | grep -E '[0-9]+ 测试'   # �
 形态约定做，并把这个判断写成决策。
 
 ```sh
-TAG=dsh-v0.1.2-rc.1     # 换成 profiles/*/dsh.lock.json 里的 kernel 版本（基线，不是官方 HEAD）
+TAG=dsh-v0.1.7-rc.2     # 换成各包 package.json 声明的内核版本（模板锁已删除，不是官方 HEAD）
 ls /home/long2015/Code/deepseek-harness/packages/client/ | grep '^ui-'   # 官方组件清单；别加 | head——会截掉 ui-* 全部条目
 # 官方状态圆点组件（四态 done/warning/ongoing/error）：先确认基线里就有，别凭空升内核
 git -C /home/long2015/Code/deepseek-harness show "$TAG:packages/client/ui-primitives/src/StateDot.tsx" | head -20
@@ -215,11 +214,12 @@ grep -n '机械检查' -A 20 .agents/skills/dsh-pre-push-checks/SKILL.md   # 仓
 问"装依赖"与"profile 根入口"落在哪一步。
 
 ```sh
-TPL=dev                                       # ← 换成目标模板名
-ls -1 "profiles/$TPL/"                          # 应只有 package.json/cordis.patch.yml/dsh.lock.json
+PROFILE=dev                                   # ← 换成目标实例名
+ls -1 ~/.dsh-实例名/profiles/"$PROFILE"/        # 实例目录：package.json / cordis.patch.yml / cordis.yml，跑起来后还有 node_modules
 ls -1 ~/.dsh-home/instance-*/profiles/*/ 2>/dev/null | head -20   # 实例目录里该有 node_modules 与 cordis.yml
 ```
-判读：实例目录缺 node_modules 或 cordis.yml = 创建流程漏了最后一步（实测踩过：建出来的实例起不来）。
+判读：实例目录缺 node_modules 或 cordis.yml = 创建流程漏了最后一步（实测踩过：建起来的实例起不来）。
+仓库已无 `profiles/` 模板（2026-11-29 删除）——实例由各自 DSH_HOME 维护，模板三件套的说法作废。
 
 ### 15. 乐观日志：宣告成功前有没有等真实事件？
 
@@ -239,7 +239,7 @@ grep -rn "frame.method.split\|namespace !== " packages/*/src/*.ts | head
 ### 17. 包管理器协议差异
 
 ```sh
-grep -rn '"link:' profiles/*/package.json | head
+grep -rn '"link:' packages/*/package.json ~/.dsh*/profiles/*/package.json 2>/dev/null | head
 ```
 判读：`link:` 是 pnpm 专有协议，npm 直接报 `EUNSUPPORTEDPROTOCOL`；跨包管理器要落成 `file:`（实测踩过）。
 

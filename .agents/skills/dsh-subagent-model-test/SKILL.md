@@ -84,7 +84,7 @@ llm-pi-ai:
           contextWindow: <n>
 ```
 
-repo 侧种子同步：仅当该 env 的 profile 模板受控时改 `profiles/<env>/cordis.patch.yml` 的 `llm-pi-ai` 段（dev = repo + 运行时双处同步；**不动 master、explorer、worktree**——用户口径）。改完**必须开新会话**才能派（ACL 快照机制）。
+配置同步：仓库的 profile 模板已于 2026-11-29 删除，只改目标实例 runtime 的 `~/.dsh-<env>/profiles/<env>/cordis.patch.yml` 的 `llm-pi-ai` 段（**不动正式 web 3080**——用户口径）。改完**必须开新会话**才能派（ACL 快照机制）。
 
 ## 4. 已知实测快照（2026-09-06，会过期——以现跑为准）
 

@@ -6,8 +6,7 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "kernel:check": "node scripts/check-kernel-version.mjs"
+    "test": "pnpm -r test"
   },
   "packageManager": "pnpm@9.15.0",
   "license": "MIT",

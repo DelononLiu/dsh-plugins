@@ -4,18 +4,16 @@
 
 ## 仓库定位
 
-DSH（DeepSeek Harness）是内核，本仓库产出**面向团队的发行包**：自研核心插件（分层：系统/管理组件/UI）+ 社区聚合插件（vendored）+ 版本锁。
+DSH（DeepSeek Harness）是内核，本仓库是**插件 monorepo**：能力全部经 `packages/` 下的自研插件扩展（分 UI / 适配层等），社区能力按需 vendored；不再维护发行包 profile 模板、agent preset 源与版本锁（2026-11-29 移除）。
 
-核心价值 = **自定义化**：开箱即用是默认值，可自定义是核心能力，贯穿两层——实例（personal，类型可扩展）、UI（插件组合，不自建布局层；**不做换肤，皮肤中心否决**）、发行包（profile 模板 + cordis.patch.yml 覆盖层）。
+核心价值 = **自定义化**：开箱即用是默认值，可自定义是核心能力，贯穿两层——实例（personal，类型可扩展）、UI（插件组合，不自建布局层；**不做换肤，皮肤中心否决**）。
 
 ## 仓库布局
 
 ```
-packages/   自研家族（packages/<plugin>/：package.json + tsconfig*.json + src/；例外：执行面适配层 packages/dsh-wsl-bridge、packages/dsh-ssh-bridge 为纯 ESM JS、无构建步骤、**未启用**；远程开发 packages/dsh-remote-dev（设备模型 + 设置页 + 右栏文件浏览，纯 ESM JS，执行面待补、目标替代两个桥）；另有 packages/typert-protocol = 官方同名包的**构建期源码镜像**，不是插件、标记 private、不进任何 profile）
+packages/   自研插件（当前：dsh-focus-session · dsh-show-me · dsh-quick-nav（保留不加载）为 TS 包；dsh-remote-dev · dsh-source-control 为纯 ESM JS、无构建步骤，test 用 node --test）
 vendored/   社区插件清单（npm 安装 + lock 锁版本；见 Vendoring policy）
-profiles/   实例模板（master=开发+正式全家桶 / dev=管理端 console 组合 / explorer=核心组合 / minimal=官方默认），各含 package.json + cordis.patch.yml + dsh.lock.json；创建实例时选模板（模板 = 创建时快照，见 console 实例模型 note）
-presets/    团队自定义 agent preset 源（<id>/{agent.cordis.yml,preset.yml}），安装=铺到目标环境 $DSH_HOME/.agent-presets/<id>/
-scripts/    bootstrap（SSH 引导装最小 agent）+ release（版本矩阵 bump）+ 运维与闸门脚本（dsh-profile.sh 实例启停 · dsh-registry.mjs 实例注册表 · check-kernel-version.mjs 内核新版本检测 · verify-skills.sh · verify-kernel-upgrade.sh · tests/ 自测）
+scripts/    bootstrap（SSH 引导装最小 agent）+ 运维与闸门脚本（dsh-profile.sh 实例启停 · dsh-registry.mjs 实例注册表 · verify-skills.sh · verify-kernel-upgrade.sh · tests/ 自测）
 docs/       architecture.md（spec，含开放问题 §9）· community-reference.md（分层社区调研）· research/
 .agents/    Agent Notes（一决策一文档，见 .agents/notes/README.md）+ Skills（自研流程/检查 skills + vendored 官方 harness / mattpocock，清单与来源见 .agents/skills/README.md；`scripts/verify-skills.sh` 是 skills 自身的机械闸门：frontmatter / 内联命令块语法 / 尖括号占位符位置（重定向风险） / 相对链接可解析；结论层另需真故障功能测试——`scripts/tests/skills-functional.test.sh`（可断言的现场与判据）+ `scripts/tests/fixtures/skills-fn/`（GROUND-TRUTH 对照，需模型照 skill 实跑，不可 CI））
 ```
@@ -27,12 +25,10 @@ pnpm install      # workspace 安装
 pnpm build        # pnpm -r build（各包 tsc）
 pnpm typecheck    # pnpm -r typecheck
 pnpm test         # pnpm -r test
-pnpm kernel:check # 内核新版本检测（报告；`--check` = 闸门：有新版本或仓库内漂移 → 退出 1）
 ```
 
-各包统一脚本：build（tsc -p tsconfig.build.json）/ typecheck（tsc --noEmit）/ test（vitest run）。
-例外：两个执行面桥包（`dsh-wsl-bridge` / `dsh-ssh-bridge`）是纯 JS，无 build/typecheck，test 用 `node --test`——见 [导入 note](.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
-开发期接入 profile：`dsh plugin --profile web add <本地包路径>`（linked 安装），改代码后重新 build。
+各包脚本以各自 package.json 为准：TS 包 build（tsc -p tsconfig.build.json）/ typecheck（tsc --noEmit）/ test（vitest run）；纯 ESM JS 包（dsh-remote-dev / dsh-source-control）无 build/typecheck，test 用 `node --test`。
+开发期接入：`dsh plugin --profile <实例profile> add <本地包路径>`（linked 安装），改代码后重新 build 或刷新页面。
 
 ## 分层与依赖纪律（最高优先级）
 
