@@ -32,7 +32,8 @@ export function normalizeConfig(raw) {
   const tasksDir = rawTasksDir === '' ? DEFAULT_CONFIG.tasksDir : rawTasksDir
   const limit = Number(source.nextLimit)
   const nextLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 10) : DEFAULT_CONFIG.nextLimit
-  return Object.freeze({ root, tasksDir, nextLimit })
+  const dispatch = source.dispatch !== false
+  return Object.freeze({ root, tasksDir, nextLimit, dispatch })
 }
 
 /** Build a success result. */
@@ -159,6 +160,7 @@ export async function runTaskCommand(options = {}) {
     cwd,
     now = () => new Date(),
     fs,
+    dispatch,
     model = defaultModel,
     format: fmt = defaultFormat,
   } = options
@@ -245,8 +247,19 @@ export async function runTaskCommand(options = {}) {
         }
         const relPath = project.relativePath(root, task.target)
         await project.writeTask(found.tasksDir, task, project.setTurn(task.raw, 'agent'))
+        let warning
+        if (typeof dispatch === 'function') {
+          try {
+            dispatch({ id: task.id, title: task.title, relPath, acceptance: task.acceptance })
+          } catch (caught) {
+            warning = `模型派发失败：${caught instanceof Error ? caught.message : String(caught)}`
+          }
+        }
         return success(fmt.moved(task, 'human', 'agent', {
-          next: `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`,
+          next: warning === undefined && typeof dispatch === 'function'
+            ? '已把任务作为消息派发给 agent，等它把 turn 改回 human'
+            : `让 agent 读 ${relPath}；完成后把 turn 改回 human 并追加「执行记录」`,
+          ...(warning === undefined ? {} : { warning }),
         }))
       }
 

@@ -16,3 +16,6 @@
         tasksDir: tasks
         # Candidates shown by `/task` (1–10).
         nextLimit: 3
+        # claim writes the Task contract as a plugin-sourced user message and
+        # starts a model turn; false keeps claim file-only.
+        dispatch: true

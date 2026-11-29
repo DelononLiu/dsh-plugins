@@ -23,9 +23,9 @@ test('apply registers exactly one /task command and disposes it', () => {
 })
 
 test('normalizeConfig clamps limit and fills defaults', () => {
-  assert.deepEqual(normalizeConfig(undefined), { root: '', tasksDir: 'tasks', nextLimit: 3 })
+  assert.deepEqual(normalizeConfig(undefined), { root: '', tasksDir: 'tasks', nextLimit: 3, dispatch: true })
   assert.deepEqual(normalizeConfig({ root: '  ', tasksDir: '  ', nextLimit: 0 }), {
-    root: '', tasksDir: 'tasks', nextLimit: 3,
+    root: '', tasksDir: 'tasks', nextLimit: 3, dispatch: true,
   })
   assert.equal(normalizeConfig({ nextLimit: 99 }).nextLimit, 10)
   assert.equal(normalizeConfig({ nextLimit: '5' }).nextLimit, 5)
@@ -511,4 +511,74 @@ test('list caps at eight lines and reports the remainder', async t => {
   const lines = result.text.split('\n')
   assert.equal(lines.length, 8)
   assert.match(lines.at(-1), /^… 还有 \d+ 条$/u)
+})
+
+test('claim dispatches the Task contract to the model when configured', async t => {
+  const dir = await project(t)
+  const id = 'task-20261129-dispatch'
+  await writeTask(dir, { id, title: 'Dispatch me', turn: 'human', acceptance: ['one', 'two'] })
+  let dispatched
+  const result = await run(dir, `claim ${id}`, {
+    config: { dispatch: true },
+    dispatch: task => { dispatched = task },
+  })
+  assert.equal(result.kind, 'success')
+  assert.equal(dispatched.id, id)
+  assert.deepEqual(dispatched.acceptance, ['one', 'two'])
+  assert.equal(dispatched.relPath, `tasks/${id}.md`)
+  assert.match(result.text, /已把任务作为消息派发给 agent/u)
+  assert.match(await taskFile(dir, id), /^turn: agent$/mu)
+})
+
+test('claim keeps the turn when dispatch fails and reports the failure', async t => {
+  const dir = await project(t)
+  const id = 'task-20261129-dispatch-fail'
+  await writeTask(dir, { id, title: 'Fail dispatch', turn: 'human', acceptance: ['one'] })
+  const result = await run(dir, `claim ${id}`, {
+    config: { dispatch: true },
+    dispatch: () => { throw new Error('no agent') },
+  })
+  assert.equal(result.kind, 'success')
+  assert.match(result.text, /⚠ 模型派发失败：no agent/u)
+  assert.match(result.text, /让 agent 读 tasks\/task-20261129-dispatch-fail\.md/u)
+  assert.match(await taskFile(dir, id), /^turn: agent$/mu)
+})
+
+test('the command handler sends a plugin-sourced message and wakes the agent', async t => {
+  const dir = await project(t)
+  const id = 'task-20261129-handler-dispatch'
+  await writeTask(dir, { id, title: 'Handler dispatch', turn: 'human', acceptance: ['accept one'] })
+  const app = boot({ root: dir, dispatch: true })
+  let message
+  const agent = {
+    session: { header: { cwd: dir } },
+    followup(input) { message = input },
+  }
+  const result = await invoke(app.definitions[0], { agent, rawInput: `claim ${id}` })
+  assert.equal(result.kind, 'success')
+  assert.equal(message.role, 'user')
+  assert.equal(message.source.kind, 'plugin')
+  assert.equal(message.source.plugin, 'dsh-ai-project')
+  assert.equal(typeof message.id, 'string')
+  assert.match(message.content[0].text, new RegExp(`<task_dispatch id="${id}">`, 'u'))
+  assert.match(message.content[0].text, /验收契约：/u)
+  assert.match(message.content[0].text, /accept one/u)
+  assert.match(message.content[0].text, /turn 从 agent 改回 human/u)
+  assert.match(await taskFile(dir, id), /^turn: agent$/mu)
+})
+
+test('dispatch false keeps claim local-only and does not call followup', async t => {
+  const dir = await project(t)
+  const id = 'task-20261129-no-dispatch'
+  await writeTask(dir, { id, title: 'No dispatch', turn: 'human', acceptance: ['one'] })
+  const app = boot({ root: dir, dispatch: false })
+  let called = false
+  const agent = {
+    session: { header: { cwd: dir } },
+    followup() { called = true },
+  }
+  const result = await invoke(app.definitions[0], { agent, rawInput: `claim ${id}` })
+  assert.equal(result.kind, 'success')
+  assert.equal(called, false)
+  assert.match(result.text, /让 agent 读/u)
 })

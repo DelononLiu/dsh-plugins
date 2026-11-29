@@ -26,6 +26,7 @@ Status: implemented
 - **AGENTS.md 只建四段**；`init` 只建 `AGENTS.md`、`tasks/`、`src/`、`tests/`，不建额外空目录，已存在不覆盖。
 - **输出纪律**：所有结果 ≤8 行；`show` 在预算内展示最多 5 条验收并用 `… 还有 N 条` 收口；固定中文（v0），locale 只服务插件管理器卡片。
 - **`/task list [turn]`**：全量列表（含已关闭），按 human → agent → closed 分组、组内按 rank 排序；每行 id/turn/推导状态/标题，可选一个过滤值（`human`/`agent`/`closed`/`all`）；超 8 行用 `… 还有 N 条` 收口。
+- **claim 模型派发**：`dispatch` 默认 true。`claim` 写完 `turn: agent` 后，把 id/标题/文件路径/验收契约拼成一条 `source: {kind:'plugin', plugin:'dsh-ai-project'}` 的 user message，用 `agent.followup` 起一轮；失败不回滚 turn，命令返回成功 + `⚠ 模型派发失败…`；`dispatch: false` 退回只改文件。命令结果文本本身仍不进模型。
 - **不声明 peerDependencies**：运行时只依赖注入的 `ctx`（鸭子类型），不 import 官方包；用 `engines.dsh >=0.2.2-rc.5` 表达内核要求，与同仓纯 JS 包一致。
 - **配置**：`root`（空 = 会话 cwd）、`tasksDir`（`tasks`）、`nextLimit`（3，1–10）。
 
@@ -42,9 +43,10 @@ Status: implemented
 ## Consequences
 
 - **本地与 remote-dev 会话行为一致**：文件操作由会话的 `ctx.fs` 决定；remote 写入依赖 [remote-dev composite fs bridge](2026-11-29-remote-dev-session-world.md)，bridge 未就绪时会明确报文件系统错误。插件不再有本地-only 限制。
+- **claim 会花 token**：`dispatch: true` 时 `claim` 起一轮模型；这是有意的“派发”动作。其余命令仍零 token；命令结果依旧只由 UI 渲染。
 - 目录创建通过 `.gitkeep` 物化（`ctx.fs` 没有 mkdir 操作）；`init` 仍只建声明的四项。
 - **Agent 交回必须追加执行记录**，否则 `turn: human` + 记录 0 会被误判为待派发；`claim` 的“记录 >0 拒绝”只能覆盖已有记录的情况，这是 v0 接受的纪律风险。
 - 命令结果文本会进 session log（`command/run` / `command/done`，非模型上下文）；`recordInput` 默认记录标题/拒绝原因，属可接受审计信息。
 - 无 UI / gate / oracle / ledger / reopen / 多 Agent 调度；远端读写、gate、看板、Client 三列视图留 v1+。
-- 验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 共 58 项通过（临时项目 + 假 ctx）；桌面 UI 安装与命令菜单验收仍需按 [DETAIL](../../../../packages/dsh-ai-project/docs/DETAIL.md) 的清单人工执行。
+- 验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 共 62 项通过（临时项目 + 假 ctx）；桌面 UI 安装与命令菜单验收仍需按 [DETAIL](../../../../packages/dsh-ai-project/docs/DETAIL.md) 的清单人工执行。
 - 新增 workspace 包需要在 `pnpm-lock.yaml` 登记 `packages/dsh-ai-project: {}`，与 `dsh-source-control` 同形。

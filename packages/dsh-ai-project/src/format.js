@@ -164,12 +164,33 @@ export function created(task, relPath) {
   ])
 }
 
+/** Render the model-visible dispatch message for one claimed Task. */
+export function dispatchText(task) {
+  const acceptance = task.acceptance.length === 0
+    ? '（无验收条目）'
+    : task.acceptance.map((item, index) => `${index + 1}. ${item}`).join('\n')
+  return [
+    `<task_dispatch id="${task.id}">`,
+    `任务：${task.title}`,
+    `文件：${task.relPath}`,
+    '验收契约：',
+    acceptance,
+    '</task_dispatch>',
+    '',
+    '请执行该 Task。完成后：',
+    '1. 把该文件 frontmatter 的 turn 从 agent 改回 human；',
+    '2. 在 ## 执行记录 追加改动文件、验证命令与结果；',
+    '3. 不要修改上面的契约。',
+  ].join('\n')
+}
+
 /** Confirmation of a turn transition. */
 export function moved(task, from, to, options = {}) {
   const lines = [`▸ ${task.id}  turn: ${from} → ${to}${options.suffix ?? ''}`]
   if (options.relPath !== undefined) lines.push(`位置：${options.relPath}`)
   if (options.reason !== undefined) lines.push(`原因：${truncate(options.reason, 80)}`)
   if (options.next !== undefined) lines.push(`下一步：${options.next}`)
+  if (options.warning !== undefined) lines.push(`⚠ ${truncate(options.warning, 100)}`)
   return clamp(lines)
 }
 

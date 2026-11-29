@@ -1,10 +1,10 @@
 {
   "name": "dsh-ai-project",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "main": "index.js",
-  "description": "Human workflow command face for AI-native projects: a deterministic /task queue whose state lives in tasks/*.md and never enters the model.",
+  "description": "Human workflow command face for AI-native projects: a deterministic /task queue whose state lives in tasks/*.md; claim can dispatch the contract to the agent.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",

@@ -42,6 +42,7 @@ export function run(dir, rawInput, options = {}) {
     config: { root: dir, tasksDir: 'tasks', nextLimit: 3, ...options.config },
     now: options.now ?? NOW,
     fs: createLocalFs(),
+    dispatch: options.dispatch,
   })
 }
 
