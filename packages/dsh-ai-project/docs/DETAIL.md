@@ -1,0 +1,115 @@
+# AI 项目任务队列（dsh-ai-project）
+
+把 AI 原生代码工程的**人侧工作流**做成一个命令面：`/task`。任务队列是项目里的文件，状态只看 `turn` 字段；命令只读写文件，不调用模型、不执行外部命令。输入框直接渲染结果，不进入模型历史。
+
+## 功能
+
+- **概览**：`/task` 输出「待你 / 执行中 / 已关闭」计数，以及最多 3 个可操作 Task（按优先级、创建日期、id 排序）；命令行首 `▸` 标出可操作对象。
+- **下一件事**：`/task next` 只回答“我现在干什么”，并给出一行可执行的下一步提示。
+- **初始化**：`/task init [项目名]` 建最小骨架——`AGENTS.md`、`tasks/`、`src/`、`tests/`；缺什么补什么，已存在的绝不覆盖，并汇报哪些已存在。不创建 `oracles/`、`ledger/`、`docs/` 之类额外空目录。
+- **建壳**：`/task new <标题>` 生成 `task-YYYYMMDD-<slug>.md`（中文标题退化为 `task-YYYYMMDD-HHmm`，重名追加 `-2`），`turn: human`，契约各节留空待填。
+- **查看**：`/task show <id>` 显示标题、turn、优先级、验收条数、产出条数、执行记录条数，以及前 5 条验收。全文不超过 8 行。
+- **派发**：`/task claim <id>` 只接受 `human → agent`，且要求验收契约非空、执行记录为 0（已有记录的 Task 视为待判定，不会被再次派发）。
+- **判定**：`/task accept <id>` 只接受 `human → closed`；`/task reject <id> <原因>` 追加一段带时间的 `## 评审意见（…）`，并把 `turn` 改回 `agent`。
+- **id 匹配**：完整 id、整串前缀、任一段前缀、`-<段>` 后缀、粘贴的 `tasks/<id>.md` 路径均可；多命中一律报错并列出候选，绝不猜。
+
+## 使用
+
+1. 在本地工作区新建会话，`/task init` 生成骨架。
+2. `/task new <标题>`，编辑 `tasks/<id>.md` 的「目标 / 验收契约 / 约束 / 产出物」。
+3. 补完验收后 `/task claim <id>`，把 `tasks/<id>.md` 与执行要求告诉 Agent。
+4. Agent 完成后：把 frontmatter 的 `turn` 从 `agent` 改回 `human`，并在 `## 执行记录` 追加一条记录（改完不要再动契约）。
+5. `/task` 看到「待判定」，用 `/task show <id>` 核对证据，然后 `/task accept <id>` 或 `/task reject <id> <原因>`。
+6. 被拒绝的 Task 回到 `agent`；Agent 修完后重复第 4 步。
+
+### 状态从哪来
+
+`turn` 是唯一持久状态：`human` / `agent` / `closed`。界面上的五个标签是只读推导，不写回文件：
+
+| 文件事实 | 显示 |
+| --- | --- |
+| `turn: human` 且验收为空 | 待写验收 |
+| `turn: human` 且有验收、执行记录 0 | 待派发 |
+| `turn: human` 且有执行记录 | 待判定 |
+| `turn: agent` | 已派发 |
+| `turn: closed` | 已关闭 |
+
+因此 **Agent 交回时必须追加执行记录**；只改 `turn` 不写记录，会被误判为“待派发”，且 `claim` 可能再次接受它。`/task init` 生成的 AGENTS.md 已把这条写成边界。
+
+## 数据契约
+
+```
+<projectRoot>/
+├── AGENTS.md        # 由 /task init 生成；只写边界
+├── tasks/           # 人写；一个 Task 一个 md，扁平
+├── src/             # Agent 主写
+└── tests/           # Agent 自测
+```
+
+Task 文件：
+
+```markdown
+---
+id: task-20261129-add-login
+title: 增加账号密码登录接口
+turn: human
+priority: P2
+created_at: 2026-11-29
+related: [req-045]
+---
+
+## 目标
+…
+
+## 验收契约
+1. POST /api/login 接受 username / password（判定：api-test: login_ok）
+
+## 约束
+…
+
+## 产出物
+…
+
+## 执行记录
+<!-- Agent 完成工作后追加记录，并把 frontmatter 的 turn 改回 human -->
+```
+
+- 必填：`id`、`title`、`turn`、`created_at`。
+- 可选：`priority`（P0–P3，仅影响排序）、`related`（自由字符串）。
+- 旧字段 `status` 只读映射（pending/ready→human、running→agent、review→human、done→closed），`show` 会提示补 `turn`；插件不会静默改写。
+- 未知字段原样保留；`setField` 只替换目标行，不重写整个 frontmatter。
+- 只解析 YAML 子集：标量、单双引号、行内列表；块标量/锚点/多行值不支持，未知行原样保留。
+- 非 UTF-8、含 NUL、超过 1 MiB、或 realpath 逃出项目根的 `.md` 会被跳过，概览里计一行“跳过 N 个无法解析的文件”。
+- `id` 重复的 Task 不能按 id 操作（会报错列文件）；概览会警告。
+
+## 配置
+
+bundle 行（`cordis.patch.yml`）：
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `root` | `''` | 空 = 跟随会话工作目录（`agent.session.header.cwd`）。绝对路径把该 profile 固定到一个项目；相对路径相对会话工作目录解析。 |
+| `tasksDir` | `tasks` | Task 目录，必须在项目根内。 |
+| `nextLimit` | `3` | `/task` 展示的候选数（1–10）。 |
+
+## 边界与限制
+
+- **只在宿主可直接访问的本地工作区可用。** 在 `dsh-remote-dev` 挂载（`~/.dsh-remote-dev/<device>/…`）或旧 `.dsh-ssh` 镜像里，命令 handler 跑在 Host，写入只会落进本地空镜像，远端项目看不到。插件检测到挂载标记会直接报错，不创建任何文件。真正的远端读写留给 v1，由 remote-dev 暴露服务。
+- 会话没有工作目录且未配置 `root` 时直接报错；**不会**回退 `process.cwd()`（桌面端那是应用目录）。
+- 不做 gate / oracle / ledger / 看板 / Client UI / 多 Agent 调度；v0 不执行任何外部命令。
+- 命令输出固定中文（v0）；插件管理器的标题/描述走 `locale/{en,zh}.json`。
+- 写操作是“stat 复核 + 临时文件 + rename”，可发现明显的外部改动，但不是锁；并发写仍可能互相覆盖。
+- 所有输出硬上限 8 行；`show` 在行数预算内展示验收条目并用 `… 还有 N 条` 收口。
+- `recordInput` 采用内核默认：`/task new` 的标题、`/task reject` 的原因会记入 session log（可审计，不进模型）。
+
+## 排错
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| `没有 tasks/。先跑 /task init` | 项目根正确，但还没初始化。`/task init`。 |
+| `当前工作区在 remote-dev 挂载路径下…` | 远程工作区；换本地工作区，或把配置 `root` 指向宿主可访问的真实路径。 |
+| `无法确定项目根…` | 会话没有 cwd 且配置 `root` 为空；在 bundle 行里设绝对 `root`。 |
+| `文件已被改动，重试` | 扫描后文件被外部修改；重新执行命令。 |
+| `id 不唯一…` | 两个文件声明了同一 `id`；修正 frontmatter，或按报错里的文件名处理。 |
+| `验收契约为空，不能派发` | 先补 `## 验收契约` 的编号条目，再 `claim`。 |
+| `已有执行记录…` | Task 看起来已交回待判定；用 `accept` / `reject`，不要重复派发。 |

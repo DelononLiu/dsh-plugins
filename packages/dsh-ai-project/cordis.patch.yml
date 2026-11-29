@@ -1,0 +1,18 @@
+# Bundle layer for dsh-ai-project.
+#
+# One Host row: the `/task` command face. There is deliberately no Client half
+# in v0 and no preset row — the command registry is global to the profile, so
+# `/task` is available in every session that has a project workspace.
+- insert:
+    - id: ai-project
+      name: 'dsh-ai-project'
+      config:
+        # Empty = use the session workspace (agent.session.header.cwd).
+        # Set an absolute path to pin every session of this profile to one
+        # project. Never set it to a dsh-remote-dev mount path: the host would
+        # only write the empty local mirror.
+        root: ''
+        # Task directory relative to the project root; must stay inside it.
+        tasksDir: tasks
+        # Candidates shown by `/task` (1–10).
+        nextLimit: 3
