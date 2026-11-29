@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, normalize } from 'node:path'
@@ -43,16 +44,24 @@ function base64(value) {
 }
 
 function makeRunner() {
+  const state = { exists: true, directory: false, content: 'hello', size: 12, mtime: 1700000000 }
   const calls = []
   const runner = {
     calls,
+    state,
     async runDevice(device, script, options) {
       calls.push({ device, script, options })
       if (script.includes('__RD_LSTAT__')) {
-        return { ok: true, code: 0, stdout: '__RD_LSTAT__file\t12\t1700000000\n', stderr: '' }
+        return { ok: true, code: 0, stdout: '__RD_LSTAT__file\t' + String(state.size) + '\t' + String(state.mtime) + '\n', stderr: '' }
       }
       if (script.includes('__RD_STAT__')) {
-        return { ok: true, code: 0, stdout: '__RD_STAT__12\t1700000000\n', stderr: '' }
+        if (state.exists !== true) return { ok: false, code: 3, stdout: '', stderr: '' }
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: (state.directory ? '__RD_DIR__1\n' : '') + '__RD_STAT__' + String(state.size) + '\t' + String(state.mtime) + '\n',
+        }
       }
       if (script.includes('__RD_ENTRY__')) {
         return {
@@ -68,7 +77,21 @@ function makeRunner() {
         }
       }
       if (script.includes('__RD_SIZE__')) {
-        return { ok: true, code: 0, stdout: '__RD_SIZE__5\n' + base64('hello') + '\n', stderr: '' }
+        if (state.exists !== true) return { ok: false, code: 3, stdout: '', stderr: '' }
+        return { ok: true, code: 0, stdout: '__RD_SIZE__' + String(state.size) + '\n' + base64(state.content) + '\n', stderr: '' }
+      }
+      if (script.includes('mktemp') || script.includes('mv -fT')) {
+        const text = Buffer.from(String(options?.input ?? ''), 'base64').toString('utf8')
+        state.content = text
+        state.size = Buffer.byteLength(text, 'utf8')
+        state.exists = true
+        state.mtime += 1
+        return {
+          ok: true,
+          code: 0,
+          stdout: createHash('sha256').update(text, 'utf8').digest('hex') + '\n',
+          stderr: '',
+        }
       }
       return { ok: true, code: 0, stdout: '', stderr: '' }
     },
@@ -174,11 +197,62 @@ test('local targets still delegate every operation', async t => {
   assert.deepEqual(chunks, ['local'])
 })
 
-test('remote writes fail closed in this read-only phase; local writes delegate', async t => {
+test('remote writeText updates content and reports a new version', async t => {
   const f = await fixture(t)
   const remote = await f.base.resolve(f.mount + '/tasks/a.md', { cwd: f.mount })
-  await assert.rejects(f.base.writeText(remote, 'x'), error => error.code === 'FS_IO_ERROR')
-  await assert.rejects(f.base.editText(remote, { oldString: 'a', newString: 'b' }), error => error.code === 'FS_IO_ERROR')
+  const outcome = await f.base.writeText(remote, 'hello world')
+  assert.equal(outcome.operation, 'update')
+  assert.equal(outcome.before, 'hello')
+  assert.equal(outcome.after, 'hello world')
+  assert.equal(outcome.version, '11:1700000001')
+
+  const missing = await f.base.resolve(f.mount + '/tasks/new.md', { cwd: f.mount })
+  f.runner.state.exists = false
+  const created = await f.base.writeText(missing, 'new', { kind: 'createIfAbsent' })
+  assert.equal(created.operation, 'create')
+  assert.equal(created.before, null)
+  assert.equal(created.after, 'new')
+})
+
+test('remote writeText honors createIfAbsent and replaceIfVersion guards', async t => {
+  const f = await fixture(t)
+  const remote = await f.base.resolve(f.mount + '/tasks/a.md', { cwd: f.mount })
+  await assert.rejects(
+    f.base.writeText(remote, 'x', { kind: 'createIfAbsent' }),
+    error => error.code === 'FS_NOT_OBSERVED',
+  )
+  await assert.rejects(
+    f.base.writeText(remote, 'x', { kind: 'replaceIfVersion', version: '0:0' }),
+    error => error.code === 'FS_STALE_VERSION',
+  )
+})
+
+test('remote editText replaces literal text and reports before/after', async t => {
+  const f = await fixture(t)
+  const remote = await f.base.resolve(f.mount + '/tasks/a.md', { cwd: f.mount })
+  const outcome = await f.base.editText(remote, { oldString: 'hello', newString: 'hi', replaceAll: false })
+  assert.equal(outcome.before, 'hello')
+  assert.equal(outcome.after, 'hi')
+  assert.equal(outcome.version, '2:1700000001')
+  assert.equal(f.runner.state.content, 'hi')
+})
+
+test('remote editText reports missing and ambiguous matches', async t => {
+  const f = await fixture(t)
+  const remote = await f.base.resolve(f.mount + '/tasks/a.md', { cwd: f.mount })
+  await assert.rejects(
+    f.base.editText(remote, { oldString: 'nope', newString: 'x', replaceAll: false }),
+    error => error.code === 'FS_EDIT_NOT_FOUND',
+  )
+  f.runner.state.content = 'aaa'
+  await assert.rejects(
+    f.base.editText(remote, { oldString: 'a', newString: 'b', replaceAll: false }),
+    error => error.code === 'FS_AMBIGUOUS_EDIT',
+  )
+})
+
+test('local writes still delegate to the host provider', async t => {
+  const f = await fixture(t)
   await f.base.writeText(f.base.localTarget, 'x')
   assert.equal(f.base.calls.at(-1)[0], 'writeText')
 })

@@ -109,6 +109,22 @@ watching still observes the local mirror (refresh the panel after external
 changes), and the Files panel search/byte reads are served by the remote device
 with the limits described in [docs/DETAIL.md](docs/DETAIL.md).
 
+## Project filesystem (`ctx.fs`) follows the session
+
+For a session whose workspace is a remote-dev mount, the host filesystem
+service is a **composite**: paths under a device mount and targets carrying a
+`remote-dev:<device>:<path>` key are served by that device; every other path
+delegates to the original local provider unchanged. `resolve` uses the caller's
+cwd (the session workspace), so relative paths, POSIX-absolute remote paths and
+host mount paths all name the same remote tree. Reads, listings, atomic writes
+and literal edits are covered; writes use the kernel's version/intent guards
+and a remote temp-file + rename.
+
+This is what lets **host-side** consumers — including the `/task` command face
+of `dsh-ai-project` and the official source-control/search plugins — act on the
+remote project instead of the empty local mirror. The protocol remains a
+transport detail; a local workspace takes the untouched local path.
+
 ## Transports
 
 An SSH device reaches its host through one of two transports, chosen by the

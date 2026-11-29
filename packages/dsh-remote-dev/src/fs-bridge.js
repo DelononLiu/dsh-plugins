@@ -18,8 +18,10 @@
  * @module dsh-remote-dev/fs-bridge
  */
 
+import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { isAbsolute, normalize } from 'node:path'
+import { writeText as writeRemoteText } from './fsops.js'
 import { patchPrototypeMethod } from './patch.js'
 import { mountOptionsOf } from './world-paths.js'
 import { deviceIdOfMount, mountToRemote, normalizeRemote, remoteToMount } from './mount.js'
@@ -180,11 +182,42 @@ async function readRemoteBytes(deps, device, remotePath, maxBytes) {
 
 /** Map the kernel's `FsInfo` from one parsed stat result. */
 function statInfo(info) {
+  const version = String(info.size) + ':' + String(info.mtime)
   return {
-    version: String(info.size) + ':' + String(info.mtime),
+    version,
     type: info.directory ? 'directory' : 'file',
     ...(info.directory ? {} : { size: info.size }),
   }
+}
+
+/** Hex sha256 of one UTF-8 text. */
+function sha256(text) {
+  return createHash('sha256').update(String(text), 'utf8').digest('hex')
+}
+
+/** Honor an abort before a remote mutation. */
+function throwIfAborted(signal) {
+  if (signal?.aborted === true) throw fsError('FS_ABORTED', 'remote filesystem operation aborted')
+}
+
+/** The runner adapter `fsops.writeText` expects. */
+function runFor(deps, device) {
+  return (script, options) => deps.runner.runDevice(device, script, {
+    timeoutMs: options?.timeoutMs,
+    input: options?.input,
+  })
+}
+
+/** Stat one remote path, returning undefined when absent. */
+async function statRemote(deps, device, remotePath) {
+  const result = await runScript(deps, device, buildStatScript(remotePath), deps.config.fileTimeoutMs)
+  if (result.ok !== true) {
+    if (result.code === 3) return undefined
+    throw fsError('FS_IO_ERROR', 'cannot stat "' + remotePath + '": ' + detail(result))
+  }
+  const info = parseStat(result.stdout)
+  if (info === null) throw fsError('FS_IO_ERROR', 'cannot stat "' + remotePath + '": unrecognized output')
+  return info
 }
 
 /**
@@ -312,16 +345,104 @@ export function installFsBridge(logger, service, deps) {
       return original.call(this, hostPath)
     }),
 
-    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, ...rest) {
+    patchPrototypeMethod(service, 'writeText', original => async function writeText(target, content, expected, signal) {
       const remote = remoteOf(target)
-      if (remote === undefined) return original.call(this, target, ...rest)
-      throw fsError('FS_IO_ERROR', 'remote writes are not implemented in this phase: ' + remote.remotePath)
+      if (remote === undefined) return original.call(this, target, content, expected, signal)
+      throwIfAborted(signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const current = await statRemote(deps, device, remote.remotePath)
+      if (expected?.kind === 'createIfAbsent' && current !== undefined) {
+        throw fsError('FS_NOT_OBSERVED', 'cannot create "' + remote.remotePath + '": target already exists')
+      }
+      if (expected?.kind === 'replaceIfVersion'
+        && (current === undefined || statInfo(current).version !== expected.version)) {
+        throw fsError('FS_STALE_VERSION', 'cannot write "' + remote.remotePath + '": version changed')
+      }
+      if (current !== undefined && current.directory) {
+        throw fsError('FS_NOT_REGULAR_FILE', 'cannot write "' + remote.remotePath + '": target is a directory')
+      }
+
+      let before = null
+      if (current !== undefined) {
+        try {
+          before = (await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)).text
+        } catch {
+          // A binary/oversized prior file is not a contextual diff basis; the
+          // write itself is still allowed and remains atomic.
+        }
+      }
+      const text = String(content)
+      let written
+      try {
+        written = await writeRemoteText(runFor(deps, device), {
+          path: remote.remotePath,
+          text,
+          expectedSha256: before === null ? '' : sha256(before),
+          timeoutMs: deps.config.fileTimeoutMs,
+        })
+      } catch (error) {
+        throw fsError('FS_IO_ERROR', String(error?.message ?? error))
+      }
+      if (written.ok !== true) {
+        throw fsError('FS_STALE_VERSION', 'cannot write "' + remote.remotePath + '": content changed')
+      }
+      throwIfAborted(signal)
+      const after = await statRemote(deps, device, remote.remotePath)
+      if (after === undefined) throw fsError('FS_IO_ERROR', 'write completed but "' + remote.remotePath + '" is absent')
+      return {
+        operation: current === undefined ? 'create' : 'update',
+        version: statInfo(after).version,
+        before,
+        after: text,
+      }
     }),
 
-    patchPrototypeMethod(service, 'editText', original => async function editText(target, ...rest) {
+    patchPrototypeMethod(service, 'editText', original => async function editText(target, edit, expected, signal) {
       const remote = remoteOf(target)
-      if (remote === undefined) return original.call(this, target, ...rest)
-      throw fsError('FS_IO_ERROR', 'remote edits are not implemented in this phase: ' + remote.remotePath)
+      if (remote === undefined) return original.call(this, target, edit, expected, signal)
+      throwIfAborted(signal)
+      const device = await deviceFor(deps, remote.deviceId)
+      const current = await statRemote(deps, device, remote.remotePath)
+      if (current === undefined) throw fsError('FS_NOT_FOUND', 'cannot edit "' + remote.remotePath + '": not found')
+      if (current.directory) {
+        throw fsError('FS_NOT_REGULAR_FILE', 'cannot edit "' + remote.remotePath + '": target is a directory')
+      }
+      if (expected?.version !== undefined && statInfo(current).version !== expected.version) {
+        throw fsError('FS_STALE_VERSION', 'cannot edit "' + remote.remotePath + '": version changed')
+      }
+      const before = (await readRemoteText(deps, device, remote.remotePath, deps.config.maxFileBytes)).text
+      const oldString = String(edit?.oldString ?? '')
+      const newString = String(edit?.newString ?? '')
+      if (oldString === '') throw fsError('FS_EDIT_NOT_FOUND', 'cannot edit: oldString must not be empty')
+      const occurrences = before.split(oldString).length - 1
+      if (occurrences === 0) {
+        throw fsError('FS_EDIT_NOT_FOUND', 'cannot edit "' + remote.remotePath + '": oldString was not found')
+      }
+      if (occurrences > 1 && edit?.replaceAll !== true) {
+        throw fsError('FS_AMBIGUOUS_EDIT', 'cannot edit "' + remote.remotePath + '": oldString matched '
+          + String(occurrences) + ' times')
+      }
+      const after = edit?.replaceAll === true
+        ? before.split(oldString).join(newString)
+        : before.replace(oldString, () => newString)
+      let written
+      try {
+        written = await writeRemoteText(runFor(deps, device), {
+          path: remote.remotePath,
+          text: after,
+          expectedSha256: sha256(before),
+          timeoutMs: deps.config.fileTimeoutMs,
+        })
+      } catch (error) {
+        throw fsError('FS_IO_ERROR', String(error?.message ?? error))
+      }
+      if (written.ok !== true) {
+        throw fsError('FS_STALE_VERSION', 'cannot edit "' + remote.remotePath + '": content changed')
+      }
+      throwIfAborted(signal)
+      const updated = await statRemote(deps, device, remote.remotePath)
+      if (updated === undefined) throw fsError('FS_IO_ERROR', 'edit completed but "' + remote.remotePath + '" is absent')
+      return { version: statInfo(updated).version, before, after }
     }),
   ]
 
