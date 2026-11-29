@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "源代码管理",
-    "description": "类似 VS Code 的 Git 面板：查看工作区改动、暂存与提交、切换分支、查看差异，并与远端同步。",
+    "description": "VS Code 风格的 Git 面板：上半部分是改动（CHANGES，暂存/提交/分支），下半部分是提交历史（COMMITS，点击查看提交 diff），并支持与远端同步。",
     "detail": "docs/DETAIL.md"
   }
 }

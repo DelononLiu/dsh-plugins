@@ -21,6 +21,18 @@ const MAX_UNTRACKED_LINES = 2000
 /** Conflict status pairs of `git status --porcelain=v1`. */
 const CONFLICT_PAIRS = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'])
 
+/** Field separator used by the log/show formats below (never a git output byte). */
+const FIELD = '\u001f'
+
+/** One `git log` record per line: hash, short hash, author, email, author time, refs, subject. */
+const LOG_FORMAT = ['%H', '%h', '%an', '%ae', '%at', '%D', '%s'].join('%x1f')
+
+/** `git show -s` record: hash, short hash, author, email, author time, committer, commit time, parents, subject, body. */
+const COMMIT_FORMAT = ['%H', '%h', '%an', '%ae', '%at', '%cn', '%ct', '%P', '%s', '%b'].join('%x1f')
+
+/** `git log` rejection meaning "the branch has no commits yet": an empty history, not an error. */
+const EMPTY_HISTORY = /does not have any commits yet|unknown revision|bad revision|ambiguous argument 'HEAD'/iu
+
 /** Row-configured git binary; empty means auto-detect. */
 let configuredGitPath = ''
 
@@ -322,6 +334,140 @@ export async function readBranch(cwd, timeoutMs) {
       detached: branch.code !== 0,
     },
   }
+}
+
+/**
+ * Read the commit history of the current branch, newest first.
+ *
+ * One extra record is requested so the panel can tell "this is all" from
+ * "there is more" without a second git call.
+ *
+ * @param {string} root repository root.
+ * @param {{limit?: number, timeoutMs?: number}} [options]
+ * @returns {Promise<{ok: true, commits: object[], hasMore: boolean} | {ok: false, error: string}>}
+ */
+export async function readCommits(root, options = {}) {
+  const timeoutMs = options.timeoutMs ?? 30000
+  const limit = clampCommitLimit(options.limit)
+  const result = await runGit(
+    root,
+    ['log', '-n', String(limit + 1), '--no-color', '--format=' + LOG_FORMAT],
+    { timeoutMs },
+  )
+  if (result.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(result.stderr) }
+  if (result.code !== 0) {
+    if (EMPTY_HISTORY.test(result.stderr)) return { ok: true, commits: [], hasMore: false }
+    return { ok: false, error: trimDetail(result.stderr) || '读取提交历史失败' }
+  }
+  const commits = parseCommitLog(result.stdout)
+  return { ok: true, commits: commits.slice(0, limit), hasMore: commits.length > limit }
+}
+
+/**
+ * Read one commit with its unified diff, for the commit detail view.
+ *
+ * @param {string} root repository root.
+ * @param {string} hash full or abbreviated commit hash.
+ * @param {{timeoutMs?: number, maxBytes?: number}} [options]
+ * @returns {Promise<{ok: true, commit: object, patch: string} | {ok: false, error: string}>}
+ */
+export async function readCommitDetail(root, hash, options = {}) {
+  const ref = typeof hash === 'string' ? hash.trim() : ''
+  if (!/^[0-9a-f]{4,40}$/iu.test(ref)) return { ok: false, error: '提交哈希无效' }
+  const timeoutMs = options.timeoutMs ?? 30000
+  const maxBytes = options.maxBytes ?? 1048576
+
+  const meta = await runGit(
+    root,
+    ['show', '-s', '--no-color', '--shortstat', '--format=' + COMMIT_FORMAT, ref],
+    { timeoutMs },
+  )
+  if (meta.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(meta.stderr) }
+  if (meta.code !== 0) return { ok: false, error: trimDetail(meta.stderr) || '读取提交失败' }
+  const commit = parseCommitMeta(meta.stdout)
+  if (commit === null) return { ok: false, error: '无法解析提交信息' }
+
+  const patch = await runGit(
+    root,
+    ['show', '--no-color', '--no-ext-diff', '--unified=3', '--format=', '--patch', ref],
+    { timeoutMs },
+  )
+  if (patch.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(patch.stderr) }
+  if (patch.code !== 0) return { ok: false, error: trimDetail(patch.stderr) || '读取提交差异失败' }
+  return { ok: true, commit, patch: truncate(patch.stdout, maxBytes) }
+}
+
+/**
+ * Parse the `LOG_FORMAT` stream of `readCommits`.
+ *
+ * @param {string} text
+ * @returns {object[]}
+ */
+export function parseCommitLog(text) {
+  const commits = []
+  for (const line of String(text ?? '').split('\n')) {
+    if (line === '') continue
+    const parts = line.split(FIELD)
+    if (parts.length < 7) continue
+    const [hash, shortHash, author, email, at, refs, subject] = parts
+    if (!/^[0-9a-f]{7,40}$/iu.test(hash)) continue
+    const time = Number(at)
+    commits.push({
+      hash,
+      shortHash,
+      author,
+      email,
+      time: Number.isFinite(time) ? time * 1000 : 0,
+      refs: String(refs ?? '').split(',').map((ref) => ref.trim()).filter((ref) => ref !== ''),
+      subject: subject === '' ? '(无提交信息)' : subject,
+    })
+  }
+  return commits
+}
+
+/**
+ * Parse the `COMMIT_FORMAT` + `--shortstat` output of `readCommitDetail`.
+ *
+ * @param {string} text
+ * @returns {object|null}
+ */
+export function parseCommitMeta(text) {
+  const lines = String(text ?? '').split('\n')
+  const parts = (lines[0] ?? '').split(FIELD)
+  if (parts.length < 10) return null
+  const [hash, shortHash, author, email, at, committer, ct, parents, subject, ...bodyParts] = parts
+  if (!/^[0-9a-f]{7,40}$/iu.test(hash)) return null
+  const rest = [bodyParts.join(FIELD), ...lines.slice(1)].join('\n')
+  const statMatch = /(?:^|\n)[ \t]*\d+ files? changed[^\n]*\n?$/u.exec(rest)
+  const stat = statMatch === null ? '' : statMatch[0].trim()
+  const body = (statMatch === null ? rest : rest.slice(0, statMatch.index)).trim()
+  const authorTime = Number(at)
+  const commitTime = Number(ct)
+  return {
+    hash,
+    shortHash,
+    author,
+    email,
+    time: Number.isFinite(authorTime) ? authorTime * 1000 : 0,
+    committer,
+    commitTime: Number.isFinite(commitTime) ? commitTime * 1000 : 0,
+    parents: String(parents ?? '').split(' ').filter((parent) => parent !== ''),
+    subject: subject === '' ? '(无提交信息)' : subject,
+    body,
+    stat,
+  }
+}
+
+/**
+ * Clamp the requested history length to something a narrow panel can render.
+ *
+ * @param {unknown} value
+ * @returns {number}
+ */
+export function clampCommitLimit(value) {
+  const parsed = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10)
+  if (!Number.isFinite(parsed) || parsed <= 0) return 50
+  return Math.min(Math.max(Math.trunc(parsed), 1), 200)
 }
 
 /**

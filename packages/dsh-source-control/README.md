@@ -1,14 +1,18 @@
 # dsh-source-control
 
-VS Code-style Source Control for DeepSeek Harness: working-tree changes,
-staging, commit, branches, inline diffs, and remote sync — as a right-Sidebar
-tab opened from a branch button in the composer's input row, and as a left-sidebar panel.
+VS Code-style Source Control for DeepSeek Harness: working-tree changes on top,
+commit history (COMMITS) below, plus staging, commit, branches, inline diffs,
+and remote sync — as a right-Sidebar tab opened from a branch button in the
+composer's input row, and as a left-sidebar panel.
 
 - Host half (`index.js`, `src/`) registers loopback-only routes under
-  `/api/dsh-source-control` and runs the system `git`; for a `dsh-remote-dev`
+  `/api/dsh-source-control` (`/status`, `/branch`, `/diff`, `/commits`,
+  `/commit`, `/op`) and runs the system `git`; for a `dsh-remote-dev`
   mount workspace it maps the mirror path back to the device and runs git over
   the device protocol instead (see **Remote workspaces** below).
-- Client half (`client.js`) registers three seats:
+- Client half (`client.js`) renders the panel as two stacked regions — CHANGES
+  (staging groups) above COMMITS (history, click a commit for its metadata and
+  unified diff) — and registers three seats:
   - `sidebar.panellist` entry + the `main` panel with the same id (the original
     full-width view);
   - a right-Sidebar tab type (`kind: 'source-control'`, registered through
@@ -28,7 +32,8 @@ button handle that case: `src/remote-git.js` recognizes the mount path, reads th
 device profiles from `$DSH_HOME/remote-dev/devices.json`, and runs git on the
 device — `ssh <host> -- '<git …>'` for SSH devices, `wsl.exe [-d distro] -e git
 -C <path> …` for WSL devices. Status, diffs (including untracked files read over
-the device), staging, commit, branches, fetch/pull/push and discard all work
-that way; the branch button shows the remote repository's branch.
+the device), staging, commit, branches, commit history and commit details,
+fetch/pull/push and discard all work that way; the branch button shows the
+remote repository's branch.
 
 See [docs/DETAIL.md](docs/DETAIL.md) for the feature list and limitations.

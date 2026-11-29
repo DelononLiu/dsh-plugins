@@ -74,6 +74,16 @@ window.__ModuleLoader__.load({
       'diff.empty': '没有可显示的差异',
       'diff.loading': '正在读取差异…',
       'diff.truncated': '差异过大，已截断',
+      'commits.title': '提交记录',
+      'commits.empty': '还没有提交',
+      'commits.error': '读取提交历史失败',
+      'commits.more': '加载更多',
+      'commits.open': '查看提交详情',
+      'commits.toggle': '展开或折叠提交记录',
+      'commitDetail.loading': '正在读取提交…',
+      'commitDetail.author': '作者',
+      'commitDetail.committed': '提交时间',
+      'commitDetail.missing': '找不到该提交',
       'empty.noWorkspace.title': '没有活动工作区',
       'empty.noWorkspace.body': '选择一个会话后即可查看其工作区的 Git 状态。',
       'empty.notRepo.title': '不是 Git 仓库',
@@ -132,6 +142,16 @@ window.__ModuleLoader__.load({
       'diff.empty': 'No diff to display',
       'diff.loading': 'Reading diff…',
       'diff.truncated': 'Diff too large, truncated',
+      'commits.title': 'Commits',
+      'commits.empty': 'No commits yet',
+      'commits.error': 'Could not read commit history',
+      'commits.more': 'Load more',
+      'commits.open': 'Show commit details',
+      'commits.toggle': 'Expand or collapse commits',
+      'commitDetail.loading': 'Reading commit…',
+      'commitDetail.author': 'Author',
+      'commitDetail.committed': 'Committed',
+      'commitDetail.missing': 'Commit not found',
       'empty.noWorkspace.title': 'No active workspace',
       'empty.noWorkspace.body': 'Select a session to inspect the Git state of its workspace.',
       'empty.notRepo.title': 'Not a Git repository',
@@ -231,6 +251,12 @@ window.__ModuleLoader__.load({
 
     const fetchStatus = (cwd) => requestJson(API + '/status?' + new URLSearchParams({ cwd }).toString())
     const fetchBranch = (cwd) => requestJson(API + '/branch?' + new URLSearchParams({ cwd }).toString())
+    const fetchCommits = (cwd, limit) => requestJson(
+      API + '/commits?' + new URLSearchParams({ cwd, limit: String(limit) }).toString(),
+    )
+    const fetchCommit = (cwd, hash) => requestJson(
+      API + '/commit?' + new URLSearchParams({ cwd, hash }).toString(),
+    )
     const fetchDiff = (cwd, path, staged) => requestJson(
       API + '/diff?' + new URLSearchParams({ cwd, path, staged: staged === true ? '1' : '0' }).toString(),
     )
@@ -301,6 +327,82 @@ window.__ModuleLoader__.load({
         if (out.length >= MAX_DIFF_LINES) break
       }
       return out
+    }
+
+    /** `Intl.RelativeTimeFormat` in the page language, built once. */
+    let relativeFormatter = null
+
+    function pageLanguage() {
+      try {
+        return document.documentElement.lang || navigator.language || 'en'
+      } catch {
+        return 'en'
+      }
+    }
+
+    const RELATIVE_UNITS = [
+      ['year', 31536000000],
+      ['month', 2592000000],
+      ['week', 604800000],
+      ['day', 86400000],
+      ['hour', 3600000],
+      ['minute', 60000],
+      ['second', 1000],
+    ]
+
+    /**
+     * Relative time for a commit timestamp ("2 小时前"), using the page locale.
+     *
+     * @param {number} time epoch milliseconds.
+     * @returns {string}
+     */
+    function relativeTime(time) {
+      if (!Number.isFinite(time) || time <= 0) return ''
+      const delta = time - Date.now()
+      const magnitude = Math.abs(delta)
+      let unit = RELATIVE_UNITS[RELATIVE_UNITS.length - 1]
+      for (const candidate of RELATIVE_UNITS) {
+        if (magnitude >= candidate[1]) {
+          unit = candidate
+          break
+        }
+      }
+      const count = Math.round(delta / unit[1])
+      try {
+        if (relativeFormatter === null) relativeFormatter = new Intl.RelativeTimeFormat(pageLanguage(), { numeric: 'auto' })
+        return relativeFormatter.format(count, unit[0])
+      } catch {
+        return String(Math.abs(count)) + ' ' + unit[0] + (Math.abs(count) === 1 ? '' : 's')
+      }
+    }
+
+    /**
+     * Absolute timestamp for the commit detail header.
+     *
+     * @param {number} time epoch milliseconds.
+     * @returns {string}
+     */
+    function absoluteTime(time) {
+      if (!Number.isFinite(time) || time <= 0) return ''
+      try {
+        return new Date(time).toLocaleString(pageLanguage())
+      } catch {
+        return new Date(time).toISOString()
+      }
+    }
+
+    /**
+     * Shorten one `git log %D` decoration for the narrow panel.
+     *
+     * @param {string} ref
+     * @returns {{ label: string, head: boolean }}
+     */
+    function decorateRef(ref) {
+      const text = String(ref)
+      const head = text.startsWith('HEAD -> ') || text === 'HEAD'
+      let label = text.replace(/^HEAD -> /u, '')
+      label = label.replace(/^tag: /u, '')
+      return { label, head }
     }
 
     // ── components ──────────────────────────────────────────────────────────
@@ -525,6 +627,113 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** One row of the COMMITS list: dot, subject, tip ref, short hash, relative time. */
+    function CommitRow(props) {
+      const t = props.t
+      const commit = props.commit
+      const refs = Array.isArray(commit.refs) ? commit.refs.map(decorateRef).slice(0, 1) : []
+      return h(
+        'div',
+        {
+          className: 'dsc-commitRow',
+          role: 'button',
+          tabIndex: 0,
+          title: t('commits.open') + '\n' + commit.subject + '\n' + commit.shortHash + ' · ' + commit.author,
+          onClick: () => props.onOpen(commit),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              props.onOpen(commit)
+            }
+          },
+        },
+        h('span', { className: 'dsc-commitDot' }),
+        h('span', { className: 'dsc-commitSubject' }, commit.subject),
+        refs.map((ref) => h('span', {
+          key: 'ref',
+          className: 'dsc-ref',
+          'data-head': ref.head ? 'true' : undefined,
+          title: ref.label,
+        }, ref.label)),
+        h('span', { className: 'dsc-commitHash' }, commit.shortHash),
+        h('span', { className: 'dsc-commitTime' }, relativeTime(commit.time)),
+      )
+    }
+
+    /** The COMMITS block: collapsible header, list, and a load-more row. */
+    function CommitsSection(props) {
+      const t = props.t
+      const commits = props.commits
+      const open = props.open === true
+      const toggle = () => props.onToggle(!open)
+      const count = commits.list.length + (commits.hasMore ? '+' : '')
+      let content
+      if (commits.loading && commits.list.length === 0) {
+        content = h('div', { className: 'dsc-commitsEmpty' }, t('loading'))
+      } else if (commits.error !== '') {
+        content = h('div', { className: 'dsc-commitsEmpty', 'data-error': 'true' }, commits.error)
+      } else if (commits.list.length === 0) {
+        content = h('div', { className: 'dsc-commitsEmpty' }, t('commits.empty'))
+      } else {
+        content = commits.list.map((commit) => h(CommitRow, {
+          key: commit.hash,
+          t,
+          commit,
+          onOpen: props.onOpen,
+        }))
+      }
+      return h(
+        'div',
+        { className: 'dsc-commitsRegion', 'data-open': open ? 'true' : 'false' },
+        h(
+          'div',
+          {
+            className: 'dsc-sectionHead dsc-commitsHead',
+            role: 'button',
+            tabIndex: 0,
+            title: t('commits.toggle'),
+            'aria-expanded': open,
+            onClick: toggle,
+            onKeyDown: (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                toggle()
+              }
+            },
+          },
+          h('span', { className: 'dsc-chevron' }, h(Glyph, { name: 'chevron', size: 12 })),
+          h('span', { className: 'dsc-sectionTitle' }, t('commits.title')),
+          h('span', { className: 'dsc-count' }, count),
+          h('span', { className: 'dsc-flex' }),
+          h('button', {
+            type: 'button',
+            className: 'dsc-iconBtn small',
+            title: t('action.refresh'),
+            'aria-label': t('action.refresh'),
+            onClick: (event) => {
+              event.stopPropagation()
+              props.onRefresh()
+            },
+          }, h(Glyph, { name: 'refresh', size: 14 })),
+        ),
+        open
+          ? h(
+            'div',
+            { className: 'dsc-commitList' },
+            content,
+            commits.hasMore
+              ? h('button', {
+                type: 'button',
+                className: 'dsc-loadMore',
+                disabled: commits.loading,
+                onClick: props.onMore,
+              }, t('commits.more'))
+              : null,
+          )
+          : null,
+      )
+    }
+
     function DiffPane(props) {
       const t = props.t
       const state = props.state
@@ -633,6 +842,10 @@ window.__ModuleLoader__.load({
       const [amend, setAmend] = useState(false)
       const [view, setView] = useState({ kind: 'list' })
       const [diffState, setDiffState] = useState({ loading: false, error: '', diff: null })
+      const [commitState, setCommitState] = useState({ loading: false, error: '', detail: null, diff: null })
+      const [commits, setCommits] = useState({ loading: false, error: '', list: [], hasMore: false })
+      const [commitsLimit, setCommitsLimit] = useState(50)
+      const [commitsOpen, setCommitsOpen] = useState(true)
       const [menu, setMenu] = useState(null)
       const [branchDraft, setBranchDraft] = useState('')
 
@@ -641,6 +854,10 @@ window.__ModuleLoader__.load({
       cwdRef.current = cwd
 
       const repo = typeof status?.root === 'string' && status.root !== '' ? status.root : cwd
+      const repoRef = useRef(repo)
+      repoRef.current = repo
+      /** `repo + branch + head` of the history currently shown: a cheap cache key. */
+      const commitsSignatureRef = useRef('')
 
       const refresh = useCallback(async () => {
         const target = cwdRef.current
@@ -655,6 +872,51 @@ window.__ModuleLoader__.load({
         }
         setStatus(data.status)
       }, [t])
+
+      /** Identity of the history the COMMITS list shows. */
+      const historySignature = (root, shape) => String(root) + '\n' + String(shape?.branch ?? '') + '\n' + String(shape?.head ?? '')
+
+      const loadCommits = useCallback(async (limit) => {
+        const target = repoRef.current
+        if (target === '') {
+          setCommits({ loading: false, error: '', list: [], hasMore: false })
+          return
+        }
+        setCommits((previous) => ({ ...previous, loading: true, error: '' }))
+        const data = await fetchCommits(target, limit)
+        if (data.ok === false) {
+          setCommits({
+            loading: false,
+            error: typeof data.error === 'string' && data.error !== '' ? data.error : t('commits.error'),
+            list: [],
+            hasMore: false,
+          })
+          return
+        }
+        setCommits({
+          loading: false,
+          error: '',
+          list: Array.isArray(data.commits) ? data.commits : [],
+          hasMore: data.hasMore === true,
+        })
+      }, [t])
+
+      // History loads when the repository, branch, or HEAD changes — not on
+      // every 4-second status tick, because `git log` is a real git call.
+      useEffect(() => {
+        if (status === null) return
+        if (status.isRepo !== true) {
+          commitsSignatureRef.current = ''
+          setCommits((previous) => (previous.list.length === 0 && previous.error === '' && !previous.loading
+            ? previous
+            : { loading: false, error: '', list: [], hasMore: false }))
+          return
+        }
+        const signature = historySignature(repo, status)
+        if (commitsSignatureRef.current === signature) return
+        commitsSignatureRef.current = signature
+        loadCommits(commitsLimit)
+      }, [status, repo, commitsLimit, loadCommits])
 
       useEffect(() => {
         let disposed = false
@@ -747,7 +1009,42 @@ window.__ModuleLoader__.load({
       const closeDiff = useCallback(() => {
         setView({ kind: 'list' })
         setDiffState({ loading: false, error: '', diff: null })
+        setCommitState({ loading: false, error: '', detail: null, diff: null })
       }, [])
+
+      /** Manual history refresh: drop the cache key, then let the next status tick reload. */
+      const reloadCommits = useCallback(() => {
+        commitsSignatureRef.current = ''
+        refresh()
+      }, [refresh])
+
+      const loadMoreCommits = useCallback(() => {
+        const next = commitsLimit + 50
+        setCommitsLimit(next)
+        loadCommits(next)
+      }, [commitsLimit, loadCommits])
+
+      const openCommit = useCallback(async (commit) => {
+        setView({ kind: 'commit', commit })
+        setCommitState({ loading: true, error: '', detail: null, diff: null })
+        const data = await fetchCommit(repoRef.current, commit.hash)
+        if (data.ok === false) {
+          setCommitState({
+            loading: false,
+            error: typeof data.error === 'string' && data.error !== '' ? data.error : t('commitDetail.missing'),
+            detail: null,
+            diff: null,
+          })
+          return
+        }
+        const patch = typeof data.patch === 'string' ? data.patch : ''
+        setCommitState({
+          loading: false,
+          error: '',
+          detail: data.commit ?? null,
+          diff: { patch, empty: patch === '' },
+        })
+      }, [t])
 
       const stageFile = useCallback((file) => { runOperation('stage', { paths: [file.path] }) }, [runOperation])
       const unstageFile = useCallback((file) => { runOperation('unstage', { paths: [file.path] }) }, [runOperation])
@@ -997,6 +1294,37 @@ window.__ModuleLoader__.load({
             onClick: () => runOperation('init', {}, { root: cwd }),
           }, t('action.init')),
         )
+      } else if (view.kind === 'commit') {
+        const detail = commitState.detail ?? view.commit
+        const when = detail.commitTime ?? detail.time
+        body = h(
+          'div',
+          { className: 'dsc-commitView' },
+          h(
+            'div',
+            { className: 'dsc-diffHeader' },
+            h('button', {
+              type: 'button',
+              className: 'dsc-iconBtn',
+              title: t('action.back'),
+              'aria-label': t('action.back'),
+              onClick: closeDiff,
+            }, h(Glyph, { name: 'chevronLeft', size: 15 })),
+            h('span', { className: 'dsc-diffPath' }, detail.shortHash),
+            h('span', { className: 'dsc-commitHeaderSubject', title: detail.subject }, detail.subject),
+          ),
+          h(
+            'div',
+            { className: 'dsc-commitMeta' },
+            h('div', { className: 'dsc-commitMetaLine' }, t('commitDetail.author') + ' · ' + detail.author + (detail.email === undefined || detail.email === '' ? '' : ' <' + detail.email + '>')),
+            h('div', { className: 'dsc-commitMetaLine' }, t('commitDetail.committed') + ' · ' + absoluteTime(when) + (relativeTime(when) === '' ? '' : ' · ' + relativeTime(when))),
+            typeof detail.stat === 'string' && detail.stat !== '' ? h('div', { className: 'dsc-commitMetaLine' }, detail.stat) : null,
+            typeof detail.body === 'string' && detail.body !== '' ? h('pre', { className: 'dsc-commitBody' }, detail.body) : null,
+          ),
+          commitState.loading
+            ? h('div', { className: 'dsc-diffBody' }, h('div', { className: 'dsc-placeholder' }, t('commitDetail.loading')))
+            : h(DiffPane, { t, state: commitState }),
+        )
       } else if (view.kind === 'diff') {
         body = h(
           'div',
@@ -1078,10 +1406,23 @@ window.__ModuleLoader__.load({
         const nothing = changes.length === 0 && staged.length === 0 && conflicts.length === 0
         body = h(
           'div',
-          { className: 'dsc-scroll' },
-          nothing
-            ? h('div', { className: 'dsc-emptyState inline' }, h('div', { className: 'dsc-emptyText' }, t('changes.none')))
-            : sections,
+          { className: 'dsc-split' },
+          h(
+            'div',
+            { className: 'dsc-changesRegion' },
+            nothing
+              ? h('div', { className: 'dsc-emptyState inline' }, h('div', { className: 'dsc-emptyText' }, t('changes.none')))
+              : sections,
+          ),
+          h(CommitsSection, {
+            t,
+            commits,
+            open: commitsOpen,
+            onToggle: setCommitsOpen,
+            onOpen: openCommit,
+            onMore: loadMoreCommits,
+            onRefresh: reloadCommits,
+          }),
         )
       }
 
@@ -1131,7 +1472,34 @@ window.__ModuleLoader__.load({
 .dsc-btn.primary:hover:not(:disabled){filter:brightness(1.05);background:var(--dsw-alias-state-business-primary,#0969da)}
 .dsc-btn:disabled{opacity:.5;cursor:default}
 .dsc-main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.dsc-scroll{flex:1;min-height:0;overflow-y:auto;padding:6px 8px 16px}
+.dsc-split{flex:1;min-height:0;display:flex;flex-direction:column}
+.dsc-changesRegion{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px 12px}
+.dsc-commitsRegion{flex:0 0 auto;display:flex;flex-direction:column;min-height:0;max-height:46%;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dsc-commitsHead{padding:5px 8px;cursor:pointer;user-select:none;flex:none}
+.dsc-commitsHead:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}
+.dsc-chevron{display:inline-flex;color:var(--dsw-alias-label-tertiary,#8c959f);transition:transform .12s ease}
+.dsc-commitsHead[data-open="false"] .dsc-chevron{transform:rotate(-90deg)}
+@media (prefers-reduced-motion:reduce){.dsc-chevron{transition:none}}
+.dsc-commitList{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 8px}
+.dsc-commitsEmpty{padding:8px 4px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-commitsEmpty[data-error="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-commitRow{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 6px;border-radius:var(--dsw-radius-sm,4px);cursor:pointer;min-height:24px}
+.dsc-commitRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.dsc-commitRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+.dsc-commitDot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-business-primary,#0969da);opacity:.6}
+.dsc-commitSubject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-commitHash{flex:none;font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-commitTime{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap}
+.dsc-ref{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-ref[data-head="true"]{color:var(--dsw-alias-state-business-primary,#0969da);border-color:currentColor}
+.dsc-loadMore{display:block;width:100%;margin-top:2px;padding:4px 8px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-state-business-primary,#0969da);font:inherit;font-size:12px;cursor:pointer}
+.dsc-loadMore:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.dsc-loadMore:disabled{opacity:.5;cursor:default}
+.dsc-commitView{flex:1;min-height:0;display:flex;flex-direction:column}
+.dsc-commitHeaderSubject{flex:1;min-width:0;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-commitMeta{flex:none;max-height:38%;overflow-y:auto;padding:6px 12px;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-commitMetaLine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-commitBody{margin:4px 0 0;font:inherit;font-size:12px;white-space:pre-wrap;color:var(--dsw-alias-label-primary,#1f2328)}
 .dsc-section{margin-top:6px}
 .dsc-sectionHead{display:flex;align-items:center;gap:6px;padding:4px 4px;border-radius:var(--dsw-radius-sm,4px);cursor:default}
 .dsc-sectionHead:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}

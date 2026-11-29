@@ -7,7 +7,9 @@
  *
  * @module dsh-source-control/route
  */
-import { isWorkspacePath, readBranch, readDiff, readStatus, runOperation, safeRelativePath } from './git.js'
+import {
+  isWorkspacePath, readBranch, readCommitDetail, readCommits, readDiff, readStatus, runOperation, safeRelativePath,
+} from './git.js'
 
 /** All routes live under one prefix the Host webserver can own. */
 export const ROUTE_PATH = '/api/dsh-source-control'
@@ -70,6 +72,41 @@ async function handle(req, res, config) {
       return
     }
     writeJson(res, 200, await readBranch(cwd, config.timeoutMs))
+    return
+  }
+
+  if (path === ROUTE_PATH + '/commits') {
+    if (req.method !== 'GET') {
+      writeJson(res, 405, { ok: false, error: 'method not allowed' })
+      return
+    }
+    const cwd = url.searchParams.get('cwd') ?? ''
+    if (!isWorkspacePath(cwd)) {
+      writeJson(res, 400, { ok: false, error: '仓库目录不存在' })
+      return
+    }
+    const limit = url.searchParams.get('limit')
+    writeJson(res, 200, await readCommits(cwd, {
+      limit: limit === null ? undefined : Number(limit),
+      timeoutMs: config.timeoutMs,
+    }))
+    return
+  }
+
+  if (path === ROUTE_PATH + '/commit') {
+    if (req.method !== 'GET') {
+      writeJson(res, 405, { ok: false, error: 'method not allowed' })
+      return
+    }
+    const cwd = url.searchParams.get('cwd') ?? ''
+    if (!isWorkspacePath(cwd)) {
+      writeJson(res, 400, { ok: false, error: '仓库目录不存在' })
+      return
+    }
+    writeJson(res, 200, await readCommitDetail(cwd, url.searchParams.get('hash') ?? '', {
+      timeoutMs: config.timeoutMs,
+      maxBytes: config.maxDiffBytes,
+    }))
     return
   }
 
