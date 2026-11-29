@@ -14,7 +14,7 @@ import { normalizeConfig, runTaskCommand } from './src/verbs.js'
 export const name = 'dsh-ai-project'
 
 /** The command registry must exist before `apply` runs. */
-export const inject = ['commands']
+export const inject = ['commands', 'fs']
 
 /** Shared description shown in the slash-command menu. */
 const DESCRIPTION = 'Task queue in project files: define, dispatch, judge — no model calls'
@@ -38,6 +38,7 @@ export function apply(ctx, rawConfig) {
         rawInput: invocation?.rawInput ?? '',
         cwd,
         config,
+        fs: ctx.fs,
       })
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : String(caught)

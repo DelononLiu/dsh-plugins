@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { access, mkdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { scanTasks, writeTask as rewriteTask, MAX_TASK_BYTES } from '../src/project.js'
+import { resolveRoot, scanTasks, writeTask as rewriteTask, MAX_TASK_BYTES } from '../src/project.js'
 import { normalizeConfig, runTaskCommand } from '../src/verbs.js'
 import { boot, invoke, project, run, writeTask } from './helpers.mjs'
+import { createLocalFs } from './local-fs.mjs'
 
 async function taskFile(dir, id, tasksDir = 'tasks') {
   return readFile(join(dir, tasksDir, `${id}.md`), 'utf8')
@@ -32,17 +33,17 @@ test('normalizeConfig clamps limit and fills defaults', () => {
 })
 
 test('no session cwd and no configured root is an error, not process.cwd()', async () => {
-  const result = await runTaskCommand({ rawInput: '', config: { root: '' } })
+  const result = await runTaskCommand({ rawInput: '', config: { root: '' }, fs: createLocalFs() })
   assert.equal(result.kind, 'error')
   assert.match(result.text, /无法确定项目根/u)
 })
 
 test('missing root and non-directory root are reported', async t => {
   const dir = await project(t)
-  const missing = await runTaskCommand({ rawInput: '', cwd: dir, config: { root: join(dir, 'nope') } })
+  const missing = await runTaskCommand({ rawInput: '', cwd: dir, config: { root: join(dir, 'nope') }, fs: createLocalFs() })
   assert.match(missing.text, /项目根不存在/u)
   await writeFile(join(dir, 'file'), 'x')
-  const notDir = await runTaskCommand({ rawInput: '', cwd: dir, config: { root: join(dir, 'file') } })
+  const notDir = await runTaskCommand({ rawInput: '', cwd: dir, config: { root: join(dir, 'file') }, fs: createLocalFs() })
   assert.match(notDir.text, /项目根不是目录/u)
 })
 
@@ -268,12 +269,14 @@ test('stale Task writes are refused after an external edit', async t => {
   const dir = await project(t)
   const id = 'task-20261129-stale'
   await writeTask(dir, { id, title: 'stale', turn: 'human', acceptance: ['x'] })
-  const scan = await scanTasks(dir, 'tasks')
+  const fs = createLocalFs()
+  const root = await resolveRoot(fs, { configRoot: dir })
+  const scan = await scanTasks(fs, root, 'tasks')
   const task = scan.tasks[0]
   const future = new Date(Date.now() + 5000)
-  await utimes(task.path, future, future)
+  await utimes(task.target.displayPath, future, future)
   await assert.rejects(
-    rewriteTask(dir, 'tasks', task, '# changed\n'),
+    rewriteTask(fs, scan.tasksDir, task, '# changed\n'),
     error => error.code === 'stale',
   )
 })
@@ -289,25 +292,6 @@ test('path escapes through tasksDir are refused', async t => {
   assert.match(absolute.text, /逃逸项目根/u)
 })
 
-test('remote-dev mount roots are refused; an explicit local root bypasses the mirror', async t => {
-  const dir = await project(t)
-  const mount = join(dir, '.dsh-remote-dev', 'rd-test')
-  const cwd = join(mount, 'home', 'me', 'proj')
-  await mkdir(cwd, { recursive: true })
-  await writeFile(join(mount, '.dsh-remote-dev.json'), JSON.stringify({ kind: 'remote-dev', deviceId: 'rd-test' }))
-
-  const refused = await runTaskCommand({ rawInput: '', cwd, config: { root: '' } })
-  assert.equal(refused.kind, 'error')
-  assert.match(refused.text, /remote-dev 挂载路径/u)
-  assert.match(refused.text, /rd-test/u)
-  await assert.rejects(access(join(cwd, 'tasks')))
-
-  const local = join(dir, 'local')
-  await mkdir(local)
-  const bypass = await runTaskCommand({ rawInput: '', cwd, config: { root: local } })
-  assert.equal(bypass.kind, 'success')
-})
-
 test('symlinked Task files that escape the root are skipped', async t => {
   const dir = await project(t)
   const tasks = join(dir, 'tasks')
@@ -316,7 +300,9 @@ test('symlinked Task files that escape the root are skipped', async t => {
   const outside = join(outsideDir, 'outside.md')
   await writeFile(outside, '---\nid: x\nturn: human\n---\n')
   await symlink(outside, join(tasks, 'link.md'))
-  const scan = await scanTasks(dir, 'tasks')
+  const fs = createLocalFs()
+  const root = await resolveRoot(fs, { configRoot: dir })
+  const scan = await scanTasks(fs, root, 'tasks')
   assert.equal(scan.tasks.length, 0)
   assert.equal(scan.skipped, 1)
 })
@@ -327,7 +313,9 @@ test('binary and oversized files are skipped and counted', async t => {
   await mkdir(tasks)
   await writeFile(join(tasks, 'binary.md'), Buffer.from([0x69, 0x00, 0x66]))
   await writeFile(join(tasks, 'large.md'), Buffer.alloc(MAX_TASK_BYTES + 1, 0x61))
-  const scan = await scanTasks(dir, 'tasks')
+  const fs = createLocalFs()
+  const root = await resolveRoot(fs, { configRoot: dir })
+  const scan = await scanTasks(fs, root, 'tasks')
   assert.equal(scan.tasks.length, 0)
   assert.equal(scan.skipped, 2)
   const overview = await run(dir, '')

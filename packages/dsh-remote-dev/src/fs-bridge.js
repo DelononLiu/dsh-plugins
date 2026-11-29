@@ -379,6 +379,7 @@ export function installFsBridge(logger, service, deps) {
           text,
           expectedSha256: before === null ? '' : sha256(before),
           timeoutMs: deps.config.fileTimeoutMs,
+          createParents: true,
         })
       } catch (error) {
         throw fsError('FS_IO_ERROR', String(error?.message ?? error))
@@ -432,6 +433,7 @@ export function installFsBridge(logger, service, deps) {
           text: after,
           expectedSha256: sha256(before),
           timeoutMs: deps.config.fileTimeoutMs,
+          createParents: true,
         })
       } catch (error) {
         throw fsError('FS_IO_ERROR', String(error?.message ?? error))

@@ -26,20 +26,20 @@ IDs accept the full id, a prefix, any dash-segment prefix, or a pasted
 Desktop only (the desktop profile is managed by the Electron app):
 
 1. **Plugins → Add plugin → 选择本地目录**, selecting this package directory.
-2. Open a **local** workspace session and type `/` — `task` appears with its
-   description. Linked installs reflect source edits after rebuilding/reloading
-   the app as needed.
+2. Open a workspace session — local, or a `dsh-remote-dev` mount — and type
+   `/`. `task` appears with its description. Linked installs reflect source
+   edits after rebuilding/reloading the app as needed.
 
 `engines.dsh` targets `>=0.2.2-rc.5`. There is no Client half: v0 does not
 register any UI, page, or sidebar entry.
 
 ## Scope and known limits (v0)
 
-- **Local workspaces only.** In a `dsh-remote-dev` mount (or a legacy
-  `.dsh-ssh` mirror) the host writes into the empty local mirror, not the
-  remote project. `/task` detects this and returns an error instead of creating
-  invisible files. Set the plugin's `root` to a host-reachable path (e.g. a
-  WSL `\\wsl.localhost\<distro>\…` path) only if that path is the real project.
+- **Files follow the session's filesystem.** `/task` reads and writes through
+  the kernel `ctx.fs` service, not `node:fs`. A local workspace uses the host
+  provider; a `dsh-remote-dev` mount is routed to the device by remote-dev's
+  composite fs bridge. The plugin contains no path/marker detection; if the
+  composed `ctx.fs` cannot reach the project, it reports the filesystem error.
 - **No execution.** v0 never runs `verify` or any other command; gates,
   oracles, ledgers, and a board/UI are v1+.
 - **Output is Chinese.** The command surface is fixed Chinese text in v0;
@@ -89,6 +89,8 @@ related: [req-045]     # optional, free-form
 
 `/task init` creates exactly those four entries and never overwrites an
 existing `AGENTS.md`; it does not scaffold `oracles/`, `ledger/`, or `docs/`.
+Directories are materialized with an ignored `.gitkeep` because the kernel
+`ctx.fs` seam has no mkdir operation; task scanning ignores dotfiles.
 
 ## Configuration
 

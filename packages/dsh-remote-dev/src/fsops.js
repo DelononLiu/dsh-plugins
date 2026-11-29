@@ -72,7 +72,7 @@ export async function readText(run, { path, maxBytes = DEFAULT_MAX_FILE_BYTES, t
  * @param {{path: string, text: string, expectedSha256?: string, timeoutMs?: number}} request
  * @returns {Promise<{ok: boolean, code?: string, current?: string, bytes: number, sha256: string}>}
  */
-export async function writeText(run, { path, text, expectedSha256 = '', timeoutMs = 30_000 }) {
+export async function writeText(run, { path, text, expectedSha256 = '', timeoutMs = 30_000, createParents = false }) {
   const target = base64Word(path)
   const expected = String(expectedSha256 ?? '')
   if (expected !== '' && !/^[0-9a-f]{64}$/u.test(expected)) {
@@ -82,6 +82,7 @@ export async function writeText(run, { path, text, expectedSha256 = '', timeoutM
     'target="$(printf %s ' + shellQuote(target) + ' | base64 -d)"',
     'case "$target" in /*) ;; *) exit 2 ;; esac',
     'dir=$(dirname -- "$target") || exit 1',
+    ...(createParents === true ? ['mkdir -p -- "$dir" || exit 1'] : []),
     '[ -d "$dir" ] || exit 3',
     't=$(mktemp "$dir/.dsh-remote-dev.XXXXXX") || exit 1',
     "trap 'rm -f -- \"$t\"' EXIT",

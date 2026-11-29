@@ -70,11 +70,13 @@ test('countOutputs and countExecutionRecords: bullets and ### headings', () => {
 })
 
 test('buildTask: falls back to the file stem and warns when id is missing', () => {
+  const target = { targetKey: '/tmp/task-20261129-manual.md', displayPath: '/tmp/task-20261129-manual.md' }
   const task = buildTask({
     text: '---\ntitle: 手写任务\nturn: human\n---\n',
     file: 'task-20261129-manual.md',
-    filePath: '/tmp/task-20261129-manual.md',
-    mtimeMs: 1,
+    target,
+    displayPath: target.displayPath,
+    version: '1:10',
     size: 10,
   })
   assert.equal(task.id, 'task-20261129-manual')
