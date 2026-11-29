@@ -81,8 +81,7 @@ window.__ModuleLoader__.load({
       'worktrees.label': '工作树',
       'worktrees.current': '当前',
       'worktrees.open': '点击查看该工作树',
-      'worktrees.viewing': '工作树',
-      'worktrees.back': '返回当前工作区',
+      'worktrees.viewing': '正在查看',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -151,8 +150,7 @@ window.__ModuleLoader__.load({
       'worktrees.label': 'Worktrees',
       'worktrees.current': 'Current',
       'worktrees.open': 'Open this worktree',
-      'worktrees.viewing': 'Worktree',
-      'worktrees.back': 'Back to the workspace worktree',
+      'worktrees.viewing': 'Viewing',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -1340,20 +1338,15 @@ window.__ModuleLoader__.load({
       const primaryWorktree = worktreeList.find((entry) => entry.primary === true) ?? null
       // `current` is what `/status` was asked for — i.e. the worktree on screen.
       const currentWorktree = worktreeList.find((entry) => entry.current === true) ?? null
-      const worktreeRoot = currentWorktree === null || currentWorktree.primary === true ? null : primaryWorktree
-      const worktreeChildren = worktreeList.filter((entry) => {
-        if (entry === worktreeRoot) return false
-        if (entry.current === true) return false
-        return true
-      })
-      const worktreeCount = worktreeChildren.length + (worktreeRoot === null ? 0 : 1)
+      const worktreeRoot = primaryWorktree
+      const worktreeChildren = worktreeList.filter((entry) => entry !== worktreeRoot)
 
       const openWorktree = (entry) => {
         if (entry.current === true || entry.prunable === true) return
         setMenu(null)
         const target = typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : entry.path
-        // Clicking the worktree the session already runs in is the same as
-        // clearing the selection (no chip for the workspace itself).
+        // Clicking the working tree the session already runs in clears the
+        // selection instead of marking it as a separate target.
         if (sameWorktreePath(target, cwdRef.current)) {
           setWorktreeView(null)
           return
@@ -1363,6 +1356,7 @@ window.__ModuleLoader__.load({
 
       const renderWorktreeRow = (entry, isRoot) => {
         const label = entry.branch ?? ('HEAD ' + (entry.head === '' ? '?' : entry.head))
+        const active = entry.current === true
         return h(
           'button',
           {
@@ -1371,17 +1365,22 @@ window.__ModuleLoader__.load({
             className: 'dsc-wtRow',
             'data-root': isRoot ? 'true' : undefined,
             'data-prunable': entry.prunable === true ? 'true' : undefined,
+            'data-active': active ? 'true' : undefined,
+            'aria-current': active ? 'true' : undefined,
             disabled: entry.prunable === true,
-            title: t('worktrees.open') + '\n' + label + '\n' + entry.path,
+            title: active
+              ? t('worktrees.viewing') + '\n' + label + '\n' + entry.path
+              : t('worktrees.open') + '\n' + label + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
           h(Glyph, { name: 'branch', size: 12 }),
           h('span', { className: 'dsc-wtBranch' }, label),
           h('span', { className: 'dsc-wtPath' }, baseName(entry.path)),
+          active ? h('span', { className: 'dsc-wtCheck', 'aria-hidden': true }, '✓') : null,
         )
       }
 
-      const worktreeRows = worktreeList.length < 2 || worktreeCount === 0
+      const worktreeRows = worktreeList.length < 2
         ? null
         : h(
           'div',
@@ -1408,18 +1407,6 @@ window.__ModuleLoader__.load({
           (status.behind ?? 0) > 0
             ? h('span', { className: 'dsc-counter', title: t('branch.behind', { count: status.behind }) }, '↓' + String(status.behind))
             : null,
-          worktreeView === null
-            ? null
-            : h('button', {
-              type: 'button',
-              className: 'dsc-wtChip',
-              title: t('worktrees.back'),
-              'aria-label': t('worktrees.back'),
-              onClick: () => setWorktreeView(null),
-            },
-            h(Glyph, { name: 'branch', size: 12 }),
-            h('span', { className: 'dsc-wtChipLabel' }, baseName(worktreeView.path)),
-            h('span', { className: 'dsc-wtChipReset', 'aria-hidden': true }, '×')),
           h('span', { className: 'dsc-flex' }),
           h('button', {
             type: 'button',
@@ -1693,11 +1680,8 @@ window.__ModuleLoader__.load({
 .dsc-wtRow svg{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-wtRow[data-prunable="true"]{opacity:.5;cursor:default}
 .dsc-wtRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-.dsc-wtChip{display:inline-flex;align-items:center;gap:4px;max-width:180px;height:20px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:11px;line-height:1;cursor:pointer}
-.dsc-wtChip:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
-.dsc-wtChip svg{flex:none;color:var(--dsw-alias-state-business-primary,#0969da)}
-.dsc-wtChipLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.dsc-wtChipReset{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dsc-wtRow[data-active="true"]{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));box-shadow:inset 2px 0 0 var(--dsw-alias-state-business-primary,#0969da);font-weight:600;color:var(--dsw-alias-label-primary,#1f2328);cursor:default}
+.dsc-wtCheck{flex:none;margin-left:auto;color:var(--dsw-alias-state-business-primary,#0969da);font-size:11px}
 .dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
