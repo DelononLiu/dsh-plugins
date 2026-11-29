@@ -23,8 +23,8 @@ import { patchPrototypeMethod } from './patch.js'
 import { base64Word, buildListScript, parseListing, remoteJoin } from './scripts.js'
 import { mountOptionsOf } from './world-paths.js'
 
-/** Label of the row injected into the home listing. */
-export const DEVICES_ENTRY_NAME = '远程设备（Remote devices）'
+/** Label of the mount-tree root when the raw hidden directory is browsed. */
+export const DEVICES_ENTRY_NAME = '远程设备'
 
 /**
  * Normalize a local path for containment checks.
@@ -81,12 +81,10 @@ export function buildMkdirScript(path) {
  * @returns {{name: string, path: string, hidden: boolean}[]}
  */
 export function crumbsForDevice(device, remotePath, options) {
-  const treeRoot = mountRoot(options)
   const root = deviceMountRoot(device.id, options)
-  const crumbs = [
-    { name: 'Remote', path: treeRoot, hidden: false },
-    { name: device.name, path: root, hidden: false },
-  ]
+  // The device is the first crumb: a synthetic "Remote" wrapper would show up in
+  // the dialog's left column for every level, which reads as a fake root.
+  const crumbs = [{ name: device.name, path: root, hidden: false }]
   let current = root
   const segments = remotePath === '/' ? [] : remotePath.slice(1).split('/')
   for (const segment of segments) {
@@ -129,7 +127,7 @@ export function treeListing(entries, options) {
   return {
     path: root,
     home: '',
-    crumbs: [{ name: 'Remote', path: root, hidden: false }],
+    crumbs: [{ name: DEVICES_ENTRY_NAME, path: root, hidden: false }],
     entries,
     truncated: false,
   }
@@ -210,14 +208,9 @@ export function patchDirectoryPicker(service, { store, runner, config, logger })
         if ((path === undefined || path === '') && Array.isArray(listing?.entries)) {
           const rows = await deviceRows(store, options)
           if (rows.length === 0) return listing
-          if (listing.entries.some((entry) => entry?.name === DEVICES_ENTRY_NAME)) return listing
-          return {
-            ...listing,
-            entries: [
-              { name: DEVICES_ENTRY_NAME, path: ensureDir(mountRoot(options)), hidden: false },
-              ...listing.entries,
-            ],
-          }
+          const names = new Set(rows.map((row) => row.name))
+          if (listing.entries.some((entry) => names.has(entry?.name))) return listing
+          return { ...listing, entries: [...rows, ...listing.entries] }
         }
         return listing
       },

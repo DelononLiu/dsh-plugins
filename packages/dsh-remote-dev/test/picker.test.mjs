@@ -76,12 +76,13 @@ function setup(t) {
   return { home, service, calls, restore, config }
 }
 
-test('home listing gains the remote-devices row', async (t) => {
+test('home listing lists the devices directly, without a wrapper row', async (t) => {
   const { home, service } = setup(t)
   const listing = await service.capability().list(undefined)
-  assert.equal(listing.entries[0].name, DEVICES_ENTRY_NAME)
-  assert.equal(listing.entries[0].path, join(home, '.dsh-remote-dev'))
-  assert.equal(listing.entries[1].name, 'documents')
+  assert.deepEqual(listing.entries.slice(0, 2).map((entry) => entry.name), ['Alpha', 'Beta'])
+  assert.equal(listing.entries[0].path, join(home, '.dsh-remote-dev', 'rd-one', 'app'))
+  assert.equal(listing.entries[2].name, 'documents')
+  assert.ok(!listing.entries.some((entry) => entry.name === DEVICES_ENTRY_NAME))
 })
 
 test('the device tree root lists enabled devices only', async (t) => {
@@ -96,9 +97,12 @@ test('a device row opens its default folder and lists it as mirrored dirs', asyn
   const { home, service, calls } = setup(t)
   const appMirror = join(home, '.dsh-remote-dev', 'rd-one', 'app')
   const treeRoot = join(home, '.dsh-remote-dev')
-  const tree = await service.capability().list(treeRoot)
+  const tree = await service.capability().list(undefined)
   const alpha = tree.entries.find((entry) => entry.name === 'Alpha')
   assert.equal(alpha.path, appMirror)
+  // The raw tree root still lists the devices for direct navigation.
+  const raw = await service.capability().list(treeRoot)
+  assert.deepEqual(raw.entries.map((entry) => entry.name), ['Alpha', 'Beta'])
   assert.ok(existsSync(appMirror))
   const listing = await service.capability().list(alpha.path)
   assert.deepEqual(listing.entries.map((entry) => entry.name), ['src'])
@@ -113,6 +117,7 @@ test('a nested level lists that remote folder and carries crumbs', async (t) => 
   assert.deepEqual(listing.entries.map((entry) => entry.name), ['index.js'])
   assert.equal(listing.crumbs.at(-1).name, 'src')
   assert.equal(listing.crumbs.at(-1).path, srcMirror)
+  assert.equal(listing.crumbs[0].name, 'Alpha')
 })
 
 test('createDirectory creates the folder remotely and mirrors it', async (t) => {
@@ -140,7 +145,7 @@ test('restoring leaves the original capability in place', async (t) => {
   const listing = await service.capability().list(undefined)
   assert.equal(listing.entries[0].name, 'documents')
   assert.equal(listing.entries.length, 1)
-  assert.ok(!listing.entries.some((entry) => entry.name === DEVICES_ENTRY_NAME))
+  assert.ok(!listing.entries.some((entry) => entry.name === 'Alpha'))
 })
 
 test('mountBrowsePicker composes the in-app backend and dialog entries', async () => {

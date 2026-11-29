@@ -66,8 +66,8 @@ session in that mode runs the standard `bash`, `read`, `write`, `edit`, `grep`
 and `glob` tools on the device named by its **mount cwd**:
 
 1. Open a remote folder as a workspace, either
-   - in the **Add workspace** dialog: click the **远程设备（Remote devices）**
-     row, pick a device, walk the remote folders and confirm; or
+   - in the **Add workspace** dialog: the home listing lists each configured
+     device by name (no wrapper row); open one and walk the remote folders; or
    - in the right-Sidebar remote file browser: navigate and click
      **Open as workspace**.
    Either path mirrors the remote level under
