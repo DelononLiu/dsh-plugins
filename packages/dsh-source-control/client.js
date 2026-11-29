@@ -7,7 +7,7 @@
  *  - `main` (keyed, key `source-control`) — the panel itself.
  *  - right Sidebar tab type `source-control` (`sidebarRightTabs` + the keyed
  *    `sidebar.right.pane.tab` body) with a guide entry, and
- *  - `conversation.composer.dock` — the branch pill under the input box that
+ *  - `conversation.input.left` — the branch button in the composer input row,
  *    opens that tab.
  *
  * All Git work happens on the Host through `/api/dsh-source-control`; this file
@@ -366,13 +366,13 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'dsc-dockRow' },
+        { className: 'dsc-inputSlot' },
         h('style', null, BUTTON_CSS),
         h(
           'button',
           {
             type: 'button',
-            className: 'dsc-branchPill',
+            className: 'dsc-inputBtn',
             title: t('panel.open'),
             'aria-label': t('panel.open'),
             'data-dsc-branch-button': 'true',
@@ -380,7 +380,7 @@ window.__ModuleLoader__.load({
             onClick: open,
           },
           h(Glyph, { name: 'branch', size: 14 }),
-          h('span', { className: 'dsc-branchPillLabel' }, branch === '' ? t('panel.title') : branch),
+          h('span', { className: 'dsc-inputBtnLabel' }, branch === '' ? t('panel.title') : branch),
         ),
       )
     }
@@ -1172,14 +1172,14 @@ window.__ModuleLoader__.load({
 .dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
 `
 
-    // Composer-dock branch pill: same metrics as the official `conversation.composer.dock`
-    // stats row (centred, tertiary label, 999px pill), so the two read as one band.
+    // Composer input-row branch control: sits in `conversation.input.left`, right
+    // of the permission ("完全权限") and plan controls, matching their metrics.
     const BUTTON_CSS = `
-.dsc-dockRow{box-sizing:border-box;display:flex;justify-content:center;min-width:0;max-width:100%;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));padding:2px 0 0}
-.dsc-branchPill{box-sizing:border-box;max-width:100%;display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border:none;border-radius:999px;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;cursor:pointer}
-.dsc-branchPill:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-secondary,#57606a)}
-.dsc-branchPill:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:1px}
-.dsc-branchPillLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dsc-inputSlot{display:inline-flex;align-items:center;min-width:0;max-width:100%}
+.dsc-inputBtn{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:26px;max-width:220px;padding:0 8px;border:.5px solid transparent;border-radius:var(--dsw-radius-md,6px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer}
+.dsc-inputBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-inputBtn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:1px}
+.dsc-inputBtnLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
 `
 
     // ── plugin ──────────────────────────────────────────────────────────────
@@ -1208,7 +1208,7 @@ window.__ModuleLoader__.load({
         ))
 
         // The right Sidebar is composition-optional: a deployment without it keeps
-        // the left panel, and a deployment with it gets the tab and the composer
+        // the left panel, and a deployment with it gets the tab and the input-row
         // branch button that opens that tab.
         ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
           scope.effect(() => scope.sidebarRightTabs.register({
@@ -1231,11 +1231,13 @@ window.__ModuleLoader__.load({
             SourceControlPanel,
           ))
 
-          scope.slots.inject('conversation.composer.dock', () => scope.slots.register(
+          // The branch control lives in the composer's input row, to the right of
+          // the permission ("完全权限") and plan controls.
+          scope.slots.inject('conversation.input.left', () => scope.slots.register(
             {
-              name: 'conversation.composer.dock',
+              name: 'conversation.input.left',
               id: PANEL_ID,
-              order: 20,
+              order: -100,
               locale: NS,
               inject: () => ({ openSourceControl: () => scope.sidebarRight.openTab(TAB_KIND) }),
             },
