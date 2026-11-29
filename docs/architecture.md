@@ -256,14 +256,13 @@ profile 目录名 = 实例名（各实例在自家 home 的 `profiles/<实例名
 
 | 插件 | 层 | 职责 | 状态 |
 | --- | --- | --- | --- |
-| dsh-wsl-bridge | 适配层·执行面 | WSL 执行面：常驻 Linux bash、Linux 路径的文件/搜索工具、WSL 会话模式（选发行版目录作 workspace）；经 `wsl.exe` 复用系统 WSL，不在发行版内安装任何东西 | 📦 已导入（`0.5.0-fork.4`，fork 自 TGWgulugu/dsh-wsl-bridge）；**未启用**；要求内核 ≥0.2.1-rc.2 |
-| dsh-ssh-bridge | 适配层·执行面 | SSH 执行面：常驻远程 bash、远程文件工具（read/write/edit/path/env）、挂载点（把远端目录镜像成本地真实路径，`ssh_mount` 注册为 workspace）、SSH 会话自动切换执行面；用系统 OpenSSH + `~/.ssh/config`，远端零安装 | 📦 已导入（`0.1.0`）；**未启用**；要求内核 ≥0.2.1-rc.2 |
+| ~~dsh-wsl-bridge / dsh-ssh-bridge~~ | ~~适配层·执行面~~ | ~~WSL / SSH 执行面桥：常驻 bash、远程文件工具、挂载点与会话自动切换~~ | 🗑 **2026-10-31 源码删除**（`3486390`）、**2026-11-29 从桌面 profile 卸载**；远程执行面由 dsh-remote-dev 接管 |
 
-| dsh-remote-dev | 适配层·远程开发 | **WSL/SSH 统一设备模型**（协议是设备的一个字段）：设备档案（`$DSH_HOME/remote-dev/devices.json`，不含密钥）+ 设置页「远程开发」（增删改/启用、连接测试、~/.ssh/config 导入、生效连接 `ssh -G` 诊断、浏览入口）+ 右栏远程文件浏览器（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ **Remote SSH 会话模式**（`~/.dsh-remote-dev/<deviceId>/…` 挂载 + preset 内标准 `bash`/`read`/`write`/`edit`/`grep`/`glob`，设备由挂载 cwd 决定）+ **官方工作区文件面板与侧栏终端跟随远端**（包装 `workspaceFiles` 与 `spawnTerminal`）+ 回环路由 `/api/dsh-remote-dev`；SSH 传输与帧协议源自 ssh 桥 | 🧪 **0.4.0**（90 测试，真机 OpenSSH 验证）；会话执行面已就绪，剩余：变更监听/内容搜索、选择器/workspace 深度集成、后台任务、危险命令护栏、删除旧桥（要求内核 ≥0.2.2-rc.5）；设计见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-plugin.md) |
+| dsh-remote-dev | 适配层·远程开发 | **WSL/SSH 统一设备模型**（协议是设备的一个字段）：设备档案（`$DSH_HOME/remote-dev/devices.json`，不含密钥）+ 设置页「远程开发」（增删改/启用、连接测试、~/.ssh/config 导入、生效连接 `ssh -G` 诊断、浏览入口）+ 右栏远程文件浏览器（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ **Remote SSH 会话模式**（`~/.dsh-remote-dev/<deviceId>/…` 挂载 + preset 内标准 `bash`/`read`/`write`/`edit`/`grep`/`glob`，设备由挂载 cwd 决定）+ **官方工作区文件面板与侧栏终端跟随远端**（包装 `workspaceFiles` 与 `spawnTerminal`）+ 回环路由 `/api/dsh-remote-dev`；SSH 传输与帧协议源自 ssh 桥 | 🧪 **0.4.0**（90 测试，真机 OpenSSH 验证）；会话执行面已就绪，剩余：变更监听/内容搜索、选择器/workspace 深度集成、后台任务、危险命令护栏（要求内核 ≥0.2.2-rc.5）；设计见 [note](../.agents/notes/implemented/feature/2026-11-29-remote-dev-plugin.md) |
 
 > 2026-10-31 从仓库外**原样导入**（纯 ESM JS，无构建步骤、无 tsconfig），不进任何 profile；启用前置条件是内核基线先迁到 ≥0.2.1-rc.2。决策、排除物与代价见 [note](../.agents/notes/implemented/architecture/2026-10-31-import-execution-bridges.md)。
 
-> `dsh-remote-dev` 不是对两个桥的 fork：它用同一个**远程设备**概念重新组织配置与浏览，先落地“看得见”的部分；执行面迁移按顺序在其上补（持久 shell → fs/subprocess seam → 挂载/会话自动应用），完成后再删旧桥。
+> `dsh-remote-dev` 不是对两个桥的 fork：它用同一个**远程设备**概念重新组织配置与浏览，先落地“看得见”的部分；执行面迁移按顺序在其上补（持久 shell → fs/subprocess seam → 挂载/会话自动应用）；旧桥已删除。
 
 ### 社区直接采用（vendored，相似度极高不重复造）
 
