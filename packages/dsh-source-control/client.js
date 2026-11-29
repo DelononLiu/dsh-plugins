@@ -1,10 +1,14 @@
 /**
  * Browser half of dsh-source-control: a VS Code-style Source Control panel.
  *
- * Registers two slots:
+ * Registers the original main-column pair plus the right-Sidebar path:
  *  - `sidebar.panellist` — the sidebar row (id `source-control`) with a branch
  *    glyph; clicking it selects the panel through the layout store.
  *  - `main` (keyed, key `source-control`) — the panel itself.
+ *  - right Sidebar tab type `source-control` (`sidebarRightTabs` + the keyed
+ *    `sidebar.right.pane.tab` body) with a guide entry, and
+ *  - `conversation.composer.dock` — the branch pill under the input box that
+ *    opens that tab.
  *
  * All Git work happens on the Host through `/api/dsh-source-control`; this file
  * only renders state and posts operations.
@@ -21,13 +25,20 @@ window.__ModuleLoader__.load({
 
     const NS = 'sourceControl'
     const PANEL_ID = 'source-control'
+    /** Right-Sidebar tab type identity: unique in the tab system, and the key its body registers under. */
+    const TAB_ID = 'dsh-source-control'
+    /** Right-Sidebar tab kind: what the composer button names when it opens the panel. */
+    const TAB_KIND = 'source-control'
     const API = '/api/dsh-source-control'
     const POLL_MS = 4000
+    const BRANCH_POLL_MS = 15000
     const MAX_DIFF_LINES = 6000
 
     // ── dictionaries ────────────────────────────────────────────────────────
     const zh = {
       'panel.title': '源代码管理',
+      'panel.open': '打开源代码管理',
+      'panel.description': '查看并提交当前工作区的 Git 更改',
       'action.refresh': '刷新',
       'action.more': '更多操作',
       'action.fetch': '获取',
@@ -81,6 +92,8 @@ window.__ModuleLoader__.load({
 
     const en = {
       'panel.title': 'Source control',
+      'panel.open': 'Open Source Control',
+      'panel.description': 'Review and commit Git changes in the current workspace',
       'action.refresh': 'Refresh',
       'action.more': 'More actions',
       'action.fetch': 'Fetch',
@@ -211,6 +224,7 @@ window.__ModuleLoader__.load({
     }
 
     const fetchStatus = (cwd) => requestJson(API + '/status?' + new URLSearchParams({ cwd }).toString())
+    const fetchBranch = (cwd) => requestJson(API + '/branch?' + new URLSearchParams({ cwd }).toString())
     const fetchDiff = (cwd, path, staged) => requestJson(
       API + '/diff?' + new URLSearchParams({ cwd, path, staged: staged === true ? '1' : '0' }).toString(),
     )
@@ -234,6 +248,17 @@ window.__ModuleLoader__.load({
         }
       }
       return ''
+    }
+
+    /**
+     * Workspace directory of one seat's Session: the Session the slot was rendered
+     * for (right Sidebar tabs, composer controls), or — for the root-scoped
+     * `main` panel, which carries no Session — the Session filling the center.
+     */
+    function selectSessionCwd(state, sessionId) {
+      if (sessionId === undefined || sessionId === null) return selectActiveCwd(state)
+      const row = state?.byId?.[sessionId]
+      return row !== undefined && row !== null && typeof row.cwd === 'string' ? row.cwd : ''
     }
 
     function baseName(path) {
@@ -278,6 +303,85 @@ window.__ModuleLoader__.load({
         'span',
         { className: 'dsc-panelIcon', 'data-active': props.active === true ? 'true' : undefined },
         h(Glyph, { name: 'branch', size: props.size ?? 16 }),
+      )
+    }
+
+    /** Guide-page glyph: the branch mark without the sidebar row's selected-state wrapper. */
+    function BranchIcon(props) {
+      return h(Glyph, { name: 'branch', size: props.size ?? 16 })
+    }
+
+    /**
+     * Composer-dock entry: the current branch, below the input box. Clicking it
+     * opens the Source Control tab in the right Sidebar. It reads its own
+     * Session's workspace (the composer is session-scoped) and renders nothing
+     * without one, so the Hero and empty seats stay clean.
+     */
+    function BranchButton(props) {
+      const t = typeof props.t === 'function' ? props.t : fallbackTranslate()
+      const useSessions = props.useSessions
+      const sessionId = props.sessionId
+      const cwd = typeof useSessions === 'function'
+        ? useSessions((state) => selectSessionCwd(state, sessionId))
+        : ''
+      const [branch, setBranch] = useState('')
+
+      useEffect(() => {
+        if (cwd === '') {
+          setBranch('')
+          return undefined
+        }
+        let disposed = false
+        const load = async () => {
+          const data = await fetchBranch(cwd)
+          if (disposed) return
+          const status = data.ok === true ? data.status : null
+          setBranch(status !== null && status !== undefined && status.isRepo === true && typeof status.branch === 'string'
+            ? status.branch
+            : '')
+        }
+        load()
+        const timer = setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          load()
+        }, BRANCH_POLL_MS)
+        const onFocus = () => { load() }
+        window.addEventListener('focus', onFocus)
+        return () => {
+          disposed = true
+          clearInterval(timer)
+          window.removeEventListener('focus', onFocus)
+        }
+      }, [cwd])
+
+      if (cwd === '') return null
+
+      const open = () => {
+        try {
+          props.openSourceControl()
+        } catch {
+          // No on-screen Session (mid-switch): the button is inert, not broken.
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'dsc-dockRow' },
+        h('style', null, BUTTON_CSS),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'dsc-branchPill',
+            title: t('panel.open'),
+            'aria-label': t('panel.open'),
+            'data-dsc-branch-button': 'true',
+            'data-branch': branch,
+            onClick: open,
+          },
+          h(Glyph, { name: 'branch', size: 14 }),
+          h('span', { className: 'dsc-branchPillLabel' }, branch === '' ? t('panel.title') : branch),
+        ),
       )
     }
 
@@ -501,7 +605,10 @@ window.__ModuleLoader__.load({
     function SourceControlPanel(props) {
       const t = typeof props.t === 'function' ? props.t : fallbackTranslate()
       const useSessions = props.useSessions
-      const cwd = typeof useSessions === 'function' ? useSessions(selectActiveCwd) : ''
+      const sessionId = props.sessionId
+      const cwd = typeof useSessions === 'function'
+        ? useSessions((state) => selectSessionCwd(state, sessionId))
+        : ''
 
       const [status, setStatus] = useState(null)
       const [busy, setBusy] = useState(false)
@@ -1065,19 +1172,30 @@ window.__ModuleLoader__.load({
 .dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
 `
 
+    // Composer-dock branch pill: same metrics as the official `conversation.composer.dock`
+    // stats row (centred, tertiary label, 999px pill), so the two read as one band.
+    const BUTTON_CSS = `
+.dsc-dockRow{box-sizing:border-box;display:flex;justify-content:center;min-width:0;max-width:100%;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));padding:2px 0 0}
+.dsc-branchPill{box-sizing:border-box;max-width:100%;display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border:none;border-radius:999px;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;cursor:pointer}
+.dsc-branchPill:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-branchPill:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:1px}
+.dsc-branchPillLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
+`
+
     // ── plugin ──────────────────────────────────────────────────────────────
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-source-control: dictionaries')
 
-        const label = () => {
+        const translate = (key) => {
           try {
-            return ctx.locale.bind(NS)('panel.title')
+            return ctx.locale.bind(NS)(key)
           } catch {
-            return '源代码管理'
+            return key
           }
         }
+        const label = () => translate('panel.title')
 
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
           { name: 'sidebar.panellist', id: PANEL_ID, order: 20, label, locale: NS },
@@ -1088,6 +1206,42 @@ window.__ModuleLoader__.load({
           { name: 'main', key: PANEL_ID, locale: NS },
           SourceControlPanel,
         ))
+
+        // The right Sidebar is composition-optional: a deployment without it keeps
+        // the left panel, and a deployment with it gets the tab and the composer
+        // branch button that opens that tab.
+        ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
+          scope.effect(() => scope.sidebarRightTabs.register({
+            id: TAB_ID,
+            kind: TAB_KIND,
+            priority: 'extension',
+            keepMounted: true,
+            title: () => label(),
+            guide: [{
+              id: 'source-control',
+              order: 20,
+              title: () => label(),
+              description: () => translate('panel.description'),
+              icon: BranchIcon,
+            }],
+          }), 'dsh-source-control: rightbar tab type')
+
+          scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register(
+            { name: 'sidebar.right.pane.tab', key: TAB_ID, locale: NS },
+            SourceControlPanel,
+          ))
+
+          scope.slots.inject('conversation.composer.dock', () => scope.slots.register(
+            {
+              name: 'conversation.composer.dock',
+              id: PANEL_ID,
+              order: 20,
+              locale: NS,
+              inject: () => ({ openSourceControl: () => scope.sidebarRight.openTab(TAB_KIND) }),
+            },
+            BranchButton,
+          ))
+        })
       },
     }
   },

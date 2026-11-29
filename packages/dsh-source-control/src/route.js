@@ -7,7 +7,7 @@
  *
  * @module dsh-source-control/route
  */
-import { isDirectory, readDiff, readStatus, runOperation, safeRelativePath } from './git.js'
+import { isDirectory, readBranch, readDiff, readStatus, runOperation, safeRelativePath } from './git.js'
 
 /** All routes live under one prefix the Host webserver can own. */
 export const ROUTE_PATH = '/api/dsh-source-control'
@@ -56,6 +56,20 @@ async function handle(req, res, config) {
       return
     }
     writeJson(res, 200, await readStatus(cwd, config.timeoutMs))
+    return
+  }
+
+  if (path === ROUTE_PATH + '/branch') {
+    if (req.method !== 'GET') {
+      writeJson(res, 405, { ok: false, error: 'method not allowed' })
+      return
+    }
+    const cwd = url.searchParams.get('cwd') ?? ''
+    if (!isDirectory(cwd)) {
+      writeJson(res, 400, { ok: false, error: '工作区目录不存在' })
+      return
+    }
+    writeJson(res, 200, await readBranch(cwd, config.timeoutMs))
     return
   }
 

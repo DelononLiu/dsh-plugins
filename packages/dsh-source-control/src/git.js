@@ -162,6 +162,36 @@ export async function readStatus(cwd, timeoutMs) {
 }
 
 /**
+ * Read only the current branch of a workspace, for the composer's branch pill.
+ *
+ * Deliberately cheaper than {@link readStatus}: two git invocations and no
+ * working-tree scan, because the pill is always mounted and polling it must not
+ * cost a full `git status` every cycle.
+ *
+ * @param {string} cwd
+ * @param {number} timeoutMs
+ * @returns {Promise<{ ok: true, status: object } | { ok: false, error: string }>}
+ */
+export async function readBranch(cwd, timeoutMs) {
+  const inside = await runGit(cwd, ['rev-parse', '--show-toplevel'], { timeoutMs })
+  if (inside.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(inside.stderr) }
+  if (inside.code !== 0) return { ok: true, status: { git: true, isRepo: false, cwd, branch: null } }
+  const root = inside.stdout.trim()
+  const branch = await runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { timeoutMs })
+  return {
+    ok: true,
+    status: {
+      git: true,
+      isRepo: true,
+      cwd,
+      root,
+      branch: branch.code === 0 ? branch.stdout.trim() : null,
+      detached: branch.code !== 0,
+    },
+  }
+}
+
+/**
  * Parse `git status --porcelain=v1 -z` output.
  *
  * @param {string} text
