@@ -36,8 +36,9 @@ commits are made from the terminal or by an agent.
 - Worktrees use VS Code's worktree codicon and `/status` also runs
   `git worktree list --porcelain`. The session worktree is represented by the
   top row and stays out of the tree; while viewing a linked worktree the tree
-  lists all of them and highlights the current one, and clicking the primary
-  row (or the session's own worktree row) goes back. Rows name the worktree by
+  lists all of them and highlights the current one; clicking the primary row,
+  the session's own worktree row, or the top directory row (which doubles as a
+  back button while a linked worktree is shown) goes back. Rows name the worktree by
   its folder first and the branch after it (the primary folder is upper-cased),
   and each exposes the host-resolvable `cwd`, so clicking reloads
   CHANGES/COMMITS/diffs and routes operations to that working tree. No

@@ -75,6 +75,7 @@ window.__ModuleLoader__.load({
       'worktrees.label': '工作树',
       'worktrees.open': '点击查看该工作树',
       'worktrees.viewing': '正在查看',
+      'worktrees.back': '返回工作区',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -137,6 +138,7 @@ window.__ModuleLoader__.load({
       'worktrees.label': 'Worktrees',
       'worktrees.open': 'Open this worktree',
       'worktrees.viewing': 'Viewing',
+      'worktrees.back': 'Back to workspace',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -355,12 +357,14 @@ window.__ModuleLoader__.load({
      * @returns {boolean}
      */
     function sameWorktreePath(a, b) {
-      const normalize = (value) => String(value ?? '').replace(/[\\/]+$/u, '')
+      const normalize = (value) => String(value ?? '').replace(/[\\/]+$/u, '').replaceAll('\\', '/')
       const left = normalize(a)
       const right = normalize(b)
       if (left === '' || right === '') return false
       if (left === right) return true
-      const windowsStyle = /^[A-Za-z]:[\\/]/u.test(left) || left.includes('\\')
+      // Windows spellings (drive letter or a Windows-style path) compare
+      // case-insensitively; POSIX paths stay exact.
+      const windowsStyle = /^[A-Za-z]:\//u.test(left) || /^[A-Za-z]:\//u.test(right)
       return windowsStyle && left.toLowerCase() === right.toLowerCase()
     }
 
@@ -1321,9 +1325,16 @@ window.__ModuleLoader__.load({
         ? h(
           'div',
           { className: 'dsc-repoRow' },
-          h('span', {
+          h('button', {
+            type: 'button',
             className: 'dsc-branchDisplay',
-            title: workspaceHint,
+            title: worktreeView === null ? workspaceHint : workspaceHint + '\n' + t('worktrees.back'),
+            'data-clickable': worktreeView === null ? undefined : 'true',
+            onClick: () => {
+              // The header names the working tree on screen; while viewing a
+              // linked one it doubles as the "back to the session worktree" hit.
+              if (worktreeView !== null) setWorktreeView(null)
+            },
           },
           h('span', { className: 'dsc-wsName' }, workspaceLabel)),
         )
@@ -1575,7 +1586,10 @@ window.__ModuleLoader__.load({
 .dsc-wtName{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-wtBranch{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
 .dsc-repoRow{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
-.dsc-branchDisplay{display:inline-flex;align-items:baseline;gap:6px;max-width:240px;padding:3px 6px;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0}
+.dsc-branchDisplay{display:inline-flex;align-items:baseline;gap:6px;max-width:240px;padding:3px 6px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;min-width:0;text-align:left;cursor:default}
+.dsc-branchDisplay[data-clickable="true"]{cursor:pointer}
+.dsc-branchDisplay[data-clickable="true"]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dsc-branchDisplay:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 .dsc-wsName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.02em}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
