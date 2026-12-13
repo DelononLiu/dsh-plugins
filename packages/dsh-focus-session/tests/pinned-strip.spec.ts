@@ -191,7 +191,10 @@ describe('startPinnedStrip', () => {
     const root = document.querySelector('[data-pane="sidebar"]') as HTMLElement
     const strip = stripEl()
     expect(strip).not.toBeNull()
-    expect(root.children[2]).toBe(strip) // logoRow/newSession 之后、regionArea 之前
+    // 目标位置：「更多」之后、「工作区」之前 —— regionArea 的首个子节点
+    const region = root.querySelector('[class*="regionArea"]') as HTMLElement
+    expect(strip?.parentElement).toBe(region)
+    expect(region.firstElementChild).toBe(strip)
     expect(strip?.querySelector('[data-dsh-pinned-label]')?.textContent).toBe('置顶区')
     expect(rowIds()).toEqual(['a', 'b'])
     expect(rowTitles()).toEqual(['1. 会话甲', '2. b'])

@@ -203,10 +203,12 @@ function injectCss(): () => void {
  * 与其内 regionArea（会话/工作区浏览区，置顶区插到它之前 = 列表上方）。
  */
 export interface SidebarSeat {
-  /** 侧栏根容器（实测 display:flex; flex-direction:column）。 */
+  /** 侧栏根容器。 */
   root: HTMLElement
-  /** 品牌行：条带插在它后面、滚动区之前。 */
+  /** 品牌行（仍是可见性判据的一部分）。 */
   logoRow: HTMLElement
+  /** 工作区列表容器（flex 列）：条带作为它的首个子节点，落在「更多」与「工作区」之间。 */
+  region: HTMLElement
 }
 
 export function sidebarSeat(doc: Document): SidebarSeat | null {
@@ -220,7 +222,9 @@ export function sidebarSeat(doc: Document): SidebarSeat | null {
     if (logoRow === null || !logoRow.isConnected) continue
     const root = logoRow.parentElement
     if (root === null || !root.contains(logoRow)) continue
-    const seat: SidebarSeat = { root, logoRow }
+    const region = column.querySelector<HTMLElement>('[class*="regionArea"]')
+    if (region === null || !region.isConnected || !root.contains(region)) continue
+    const seat: SidebarSeat = { root, logoRow, region }
     // 有布局时优先可见的那一份（抽屉/隐藏副本 rect 为 0）；没有布局信息（jsdom /
     // 首次同步）就退回第一份可用座位。
     const rect = column.getBoundingClientRect()
@@ -340,12 +344,11 @@ function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElem
   // 0.3 实测（devtools 里量过）：root 是 flex 列，logoRow 的 nextSibling 处插一个块会得到
   // x=8,y=86,w=264,h=<自身高> 的正常一行；而 scrollArea 是 grid，直接子节点会被压成 0×2px。
   // 所以条带插在 logoRow 之后、滚动区之前。
-  const anchor = seat.logoRow.nextElementSibling
-  // 位置判据用文档序（logoRow 在条带之前），不用 prev/next 精确相邻：两区先后插入时
-  // 相邻关系会短暂变化，精确判据会让观察者反复搬移（曾把渲染线程饿死）。
-  const seated = strip.parentElement === seat.root
-    && (seat.logoRow.compareDocumentPosition(strip) & 4) !== 0
-  if (!seated) seat.root.insertBefore(strip, anchor)
+  // 目标位置：面板列表（插件/自动化任务/源代码管理/更多）之后、「工作区」标题之前。
+  // 0.3 里这就是 regionArea 的第一个子节点——regionArea 是 flex 列，条带在那里是正常一行；
+  // 而它的父级 scrollArea 是 grid，直接作子节点会被压成 0×2px。
+  const seated = strip.parentElement === seat.region && strip === seat.region.firstElementChild
+  if (!seated) seat.region.insertBefore(strip, seat.region.firstElementChild)
   const listEl = strip.querySelector<HTMLElement>('[data-dsh-pinned-list]')
   if (listEl === null) return
   const existing = new Map<string, HTMLElement>()

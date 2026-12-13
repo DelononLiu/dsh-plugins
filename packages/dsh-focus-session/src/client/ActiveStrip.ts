@@ -233,15 +233,15 @@ function syncRows(deps: ActiveStripDeps, doc: Document, stripRef: { el: HTMLElem
   // observer 会因此自触发（曾现网卡死，见 session-pin-status-sync-convergence）。
   // 座位：regionArea 之前（有置顶区时自然落在其之后）。锚点固定为 region——不用
   // 置顶区的瞬时 next（两区同时挂载时它会变，互相搬移会把渲染主线程饿死）。
-  // 参照物：有置顶区时排在它之后，否则紧跟 logoRow。判据用文档序，避免相邻关系抖动。
-  const pinned = seat.logoRow.nextElementSibling !== null
-    && seat.logoRow.nextElementSibling.hasAttribute(PINNED_STRIP_ATTR)
-    ? seat.logoRow.nextElementSibling
+  // 与置顶区同一容器（regionArea 内、工作区标题之前），排在置顶区之后。
+  const pinned = seat.region.firstElementChild !== null
+    && seat.region.firstElementChild.hasAttribute(PINNED_STRIP_ATTR)
+    ? seat.region.firstElementChild
     : null
-  const reference = pinned ?? seat.logoRow
-  const seated = strip.parentElement === seat.root
-    && (reference.compareDocumentPosition(strip) & 4) !== 0
-  if (!seated) seat.root.insertBefore(strip, reference.nextElementSibling)
+  const reference = pinned ?? null
+  const seated = strip.parentElement === seat.region
+    && (reference === null ? strip === seat.region.firstElementChild : reference.nextElementSibling === strip)
+  if (!seated) seat.region.insertBefore(strip, reference === null ? seat.region.firstElementChild : reference.nextSibling)
   const listEl = strip.querySelector<HTMLElement>('[data-dsh-active-list]')
   if (listEl === null) return
   const existing = new Map<string, HTMLElement>()

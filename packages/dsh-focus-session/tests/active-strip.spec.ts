@@ -240,12 +240,10 @@ describe('startActiveStrip', () => {
     const dispose = startActiveStrip(makeDeps(h))
     const strip = stripEl()
     expect(strip).not.toBeNull()
-    expect(strip?.parentElement).toBe(root)
-    // 0.3：条带插在 logoRow 之后、滚动区之前（devtools 实测该位置是 root 的 flex 列里正常一行）
-    const logoRow = root.querySelector('[class*="logoRow"]')
-    expect(logoRow?.nextElementSibling).toBe(strip)
-    const region = root.querySelector('[class*="regionArea"]')
-    expect(strip?.compareDocumentPosition(region!) & 4).toBe(4)
+    // 目标位置：「更多」之后、「工作区」之前 —— 即 regionArea 的首个子节点
+    const region = root.querySelector('[class*="regionArea"]') as HTMLElement
+    expect(strip?.parentElement).toBe(region)
+    expect(region.firstElementChild).toBe(strip)
     expect(rowTitles()).toEqual(['会话 A'])
     dispose()
   })
@@ -254,7 +252,8 @@ describe('startActiveStrip', () => {
     const root = buildSidebar()
     const pinned = document.createElement('div')
     pinned.setAttribute('data-dsh-pinned-strip', '')
-    root.insertBefore(pinned, root.querySelector('[class*="regionArea"]'))
+    const region = root.querySelector('[class*="regionArea"]') as HTMLElement
+    region.insertBefore(pinned, region.firstElementChild)
     h.ids = ['a']
     h.byId = { a: { displayTitle: '会话 A', updatedAt: 1 } }
     const dispose = startActiveStrip(makeDeps(h))
