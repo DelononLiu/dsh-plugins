@@ -366,7 +366,7 @@ export async function runTaskCommand(options = {}) {
         const actions = task.stage === 'spec-review'
           ? 'approve / return'
           : task.stage === 'br-review' ? 'approve / return' : '—'
-        return success(fmt.reviewTask(task, report, { protected: protectedState, actions }))
+        return success(fmt.reviewTask(task, report, { protected: protectedState, actions, records: task.records }))
       }
 
       case 'approve': {
@@ -380,6 +380,7 @@ export async function runTaskCommand(options = {}) {
         const report = await taskReport(project, root, config, task)
         if (report.errors.length > 0) return reportError(task, report)
         if (task.stage === 'br-review') {
+          if (task.records === 0) return error('br-review 需要 evidence/执行记录；先 /task submit（或 task_submit）')
           const current = await project.hashProtected(root)
           if (task.protectedHash === '') return error('受保护路径没有基线 hash；先在 ready 阶段 /task start')
           if (current !== task.protectedHash) return error('受保护路径（specs/sops/skills）在启动后被修改；拒绝通过')

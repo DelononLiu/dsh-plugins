@@ -27,7 +27,8 @@ test('stage machine walks draft → spec-review → ready → executing → br-r
   assert.match(await readFile(path, 'utf8'), /^stage: executing$/mu)
   assert.match(await readFile(path, 'utf8'), /^protected_hash: [0-9a-f]{64}$/mu)
   // Agent hand-back (P1 will automate this via task_submit).
-  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review'))
+  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review')
+    .replace('<!-- Agent', '- verified locally\n\n<!-- Agent'))
   const review = await run(dir, `review ${id}`)
   assert.match(review.text, /受保护路径：✓ 未变化/u)
   assert.match(review.text, /approve \/ return/u)
@@ -55,7 +56,8 @@ test('return from br-review goes back to executing and records the reason', asyn
   const dir = await project(t)
   const { id, path } = await newReady(dir, 'Return task')
   await run(dir, `start ${id}`)
-  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review'))
+  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review')
+    .replace('<!-- Agent', '- verified locally\n\n<!-- Agent'))
   const returned = await run(dir, `return ${id} 缺少异常路径证据`)
   assert.equal(returned.kind, 'success')
   const text = await readFile(path, 'utf8')
@@ -69,7 +71,8 @@ test('protected specs/sops/skills changes block br approval', async t => {
   const { id, path } = await newReady(dir, 'Protected task')
   await run(dir, `start ${id}`)
   await writeFile(join(dir, 'specs', 'changed.md'), '# changed\n')
-  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review'))
+  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review')
+    .replace('<!-- Agent', '- verified locally\n\n<!-- Agent'))
   const blocked = await run(dir, `approve ${id}`)
   assert.equal(blocked.kind, 'error')
   assert.match(blocked.text, /受保护路径/u)
@@ -96,4 +99,21 @@ test('legacy manual Tasks still start from derived ready', async t => {
   await writeTask(dir, { id: 'task-20260101-legacy', title: 'Legacy', turn: 'human', acceptance: ['one'] })
   const result = await run(dir, 'start task-20260101-legacy')
   assert.equal(result.kind, 'success')
+})
+
+test('br approve refuses a Task with no execution evidence', async t => {
+  const dir = await project(t)
+  await writeTask(dir, {
+    id: 'task-20261214-no-evidence',
+    title: 'No evidence',
+    turn: 'human',
+    acceptance: ['one'],
+  })
+  // Force the br-review stage with a valid protected baseline but no record.
+  const path = join(dir, 'tasks', 'task-20261214-no-evidence.md')
+  await writeFile(path, (await readFile(path, 'utf8'))
+    .replace('turn: human', 'stage: br-review\nturn: human'))
+  const result = await run(dir, 'approve task-20261214-no-evidence')
+  assert.equal(result.kind, 'error')
+  assert.match(result.text, /需要 evidence\/执行记录/u)
 })

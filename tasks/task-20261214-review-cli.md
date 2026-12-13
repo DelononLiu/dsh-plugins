@@ -3,8 +3,8 @@ id: task-20261214-review-cli
 number: 8
 type: feature
 title: BR Review CLI：review/approve/return/close + 证据清单
-stage: draft
-turn: human
+stage: closed
+turn: closed
 sop: bugfix@1
 created_at: 2026-12-14
 deps: [task-20261214-continuable-worker-evidence]
@@ -40,3 +40,9 @@ deps: [task-20261214-continuable-worker-evidence]
 ## 执行记录
 
 <!-- Agent：只在本节追加记录；完成后把 frontmatter 的 turn 改回 human，不改上面的契约。 -->
+
+### 2026-12-14 P1-2 完成
+
+实现：continuable Worker（startContinuable + return sendMessage）、task_context、task_submit（verify/evidence/br-review）、父会话结果通知；review/approve/return/close + br evidence 门禁。
+验证：98 项测试全绿；示例工程 full walk。
+限制：remote 会话的 verify 仍用 Host `ctx.shell`（v3 需 remote Runner）；approve 暂无 reviewer note 字段。

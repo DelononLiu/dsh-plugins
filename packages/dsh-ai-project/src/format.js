@@ -215,6 +215,7 @@ export function reviewTask(task, report, options = {}) {
     `契约：${report.errors.length === 0 ? '✓ 通过' : `✗ ${report.errors.length} 个错误`}`,
     `SOP：${task.sop === '' ? '未绑定' : task.sop}`,
     `受保护路径：${options.protected ?? '未记录基线'}`,
+    `证据：${options.records ?? 0} 条执行记录`,
     `门禁动作：${options.actions ?? '—'}`,
   ]
   for (const error of report.errors.slice(0, 3)) lines.push(`  - ${error}`)

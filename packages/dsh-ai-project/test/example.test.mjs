@@ -23,7 +23,8 @@ test('example project walks the full stage machine', async t => {
   assert.match(await readFile(path, 'utf8'), /^stage: executing$/mu)
 
   // Simulate the Worker hand-back for v1 (v2 automates task_submit).
-  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review'))
+  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review')
+    .replace('<!-- Agent', '- verified locally\n\n<!-- Agent'))
   const review = await run(dir, `review ${id}`)
   assert.match(review.text, /受保护路径：✓ 未变化/u)
 
