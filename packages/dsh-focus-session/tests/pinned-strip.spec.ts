@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { derivePinnedRows, moveInOrder, startPinnedStrip, type PinnedList, type PinnedStripDeps } from '../src/client/PinnedStrip.ts'
+import { derivePinnedRows, moveInOrder, sidebarSeat, startPinnedStrip, type PinnedList, type PinnedStripDeps } from '../src/client/PinnedStrip.ts'
 import type { PendingInteractionKind } from '../src/client/session-status'
 import { closeRowMenu } from '../src/client/menu.ts'
 import { closeTagEditor } from '../src/client/tags.ts'
@@ -445,5 +445,40 @@ describe('moveInOrder（拖拽排序纯函数）', () => {
   it('over 不在列表 → moved 落末尾；moved === over → 原样', () => {
     expect(moveInOrder(['a', 'b'], 'b', 'ghost', 'before')).toEqual(['a', 'b'])
     expect(moveInOrder(['a', 'b'], 'b', 'b', 'after')).toEqual(['a', 'b'])
+  })
+})
+
+describe('0.3 侧栏结构（root > scrollRegion > scrollArea > [panelList, regionArea]）', () => {
+  it('置顶区落在 panelList 之后、regionArea 之前', () => {
+    document.body.innerHTML = ''
+    const root = document.createElement('div')
+    root.dataset.pane = 'sidebar'
+    root.className = H('root')
+    const logoRow = document.createElement('div')
+    logoRow.className = H('logoRow')
+    root.appendChild(logoRow)
+    const scrollRegion = document.createElement('div')
+    scrollRegion.className = H('scrollRegion')
+    const scrollArea = document.createElement('div')
+    scrollArea.className = H('scrollArea')
+    scrollArea.setAttribute('data-sidebar-scrollport', '')
+    const panelList = document.createElement('nav')
+    panelList.className = H('panelList')
+    const region = document.createElement('div')
+    region.className = H('regionArea')
+    scrollArea.append(panelList, region)
+    scrollRegion.appendChild(scrollArea)
+    root.appendChild(scrollRegion)
+    document.body.appendChild(root)
+
+    const seat = sidebarSeat(document)
+    expect(seat).not.toBeNull()
+    expect(region.parentElement).toBe(scrollArea)
+    const strip = document.createElement('div')
+    strip.setAttribute('data-dsh-pinned-strip', 'test')
+    scrollArea.insertBefore(strip, region)
+    expect(strip.parentElement).toBe(scrollArea)
+    expect(strip.nextElementSibling).toBe(region)
+    expect(strip.previousElementSibling).toBe(panelList)
   })
 })

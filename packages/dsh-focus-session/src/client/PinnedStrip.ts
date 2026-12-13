@@ -207,6 +207,10 @@ export function sidebarSeat(doc: Document): { root: HTMLElement; region: HTMLEle
   if (!(root instanceof HTMLElement)) return null
   const region = root.querySelector<HTMLElement>('[class*="regionArea"]')
   if (region === null) return null
+  // 座位必须落在同一个 root 子树里：0.3 的侧栏把 regionArea 挪进了更深的滚动列，
+  // 拿错父节点会把条带叠到 logo 上（渲染混乱），比不显示更糟。
+  const parent = region.parentElement
+  if (parent === null || !root.contains(parent)) return null
   return { root, region }
 }
 
