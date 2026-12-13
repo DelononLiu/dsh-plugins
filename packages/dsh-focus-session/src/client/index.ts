@@ -38,7 +38,7 @@ import { normalizePendingKind, type PendingInteractionKind } from './session-sta
  * 需要的 client 服务：sessions + configForms + uiSession（两个区）；slots（官方会话行
  * 入口的 slot 注册）；uiWorkspace（行菜单官方动作：rename/fork）。
  */
-export const inject = ['sessions', 'configForms', 'uiSession', 'slots', 'uiWorkspace']
+export const inject = ['sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus', 'slots', 'uiWorkspace']
 
 /** 关注数据的 profile 条目 id（= host 面 FOCUS_SESSION_ENTRY_ID；字面量避免拉入 host 模块）。 */
 const FOCUS_SESSION_ENTRY_ID = 'dsh-focus-session'
