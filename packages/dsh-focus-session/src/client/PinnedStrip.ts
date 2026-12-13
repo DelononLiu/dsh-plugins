@@ -202,20 +202,27 @@ function injectCss(): () => void {
  * 官方侧边栏座位：sidebar 列的 root（logoRow 的 parentElement，兜底首个子元素）
  * 与其内 regionArea（会话/工作区浏览区，置顶区插到它之前 = 列表上方）。
  */
-export function sidebarSeat(doc: Document): { root: HTMLElement; region: HTMLElement } | null {
+export interface SidebarSeat {
+  /** 侧栏根容器（实测 display:flex; flex-direction:column）。 */
+  root: HTMLElement
+  /** 品牌行：条带插在它后面、滚动区之前。 */
+  logoRow: HTMLElement
+}
+
+export function sidebarSeat(doc: Document): SidebarSeat | null {
   // 侧栏在 0.3 会被渲染多份（桌面栏 + 抽屉/隐藏副本）。只有真正可见的那一份能挂条带：
   // 挂到隐藏副本上会渲染到窗口左上角（0,0），表现为 logo 旁边一堆竖排碎字。
   const candidates = Array.from(doc.querySelectorAll<HTMLElement>('[data-pane="sidebar"], [class*="sidebarCol"]'))
-  let fallback: { root: HTMLElement; region: HTMLElement } | null = null
+  let fallback: SidebarSeat | null = null
   for (const column of candidates) {
     if (!column.isConnected) continue
-    const region = column.querySelector<HTMLElement>('[class*="regionArea"]')
-    if (region === null || !region.isConnected) continue
-    const root = (column.querySelector('[class*="logoRow"]')?.parentElement ?? column.firstElementChild) as HTMLElement | null
-    if (root === null || !root.contains(region)) continue
-    const seat = { root, region }
-    // 有布局时优先可见的那一份（抽屉/隐藏副本 rect 为 0，挂上去会渲染到窗口左上角）；
-    // 没有布局信息（jsdom / 首次同步）就退回第一份可用座位。
+    const logoRow = column.querySelector<HTMLElement>('[class*="logoRow"]')
+    if (logoRow === null || !logoRow.isConnected) continue
+    const root = logoRow.parentElement
+    if (root === null || !root.contains(logoRow)) continue
+    const seat: SidebarSeat = { root, logoRow }
+    // 有布局时优先可见的那一份（抽屉/隐藏副本 rect 为 0）；没有布局信息（jsdom /
+    // 首次同步）就退回第一份可用座位。
     const rect = column.getBoundingClientRect()
     if (rect.width > 0 && rect.height > 0) return seat
     fallback ??= seat
@@ -330,16 +337,15 @@ function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElem
   stripRef.el = strip
   // 座位：插到 regionArea 之前（列表区上方）；活跃区可紧随本区之后——两种落点都算
   // 就位。只认 region 会与活跃区（同样锚 region）互相搬移成死循环（渲染主线程饿死）。
-  const activeStrip = seat.root.querySelector(ACTIVE_STRIP_SELECTOR)
-  // 锚点与 region 同父：0.3 的 regionArea 在 scrollArea 里，直接 root.insertBefore 会抛
-  // NotFoundError。插到 region 之前 = 面板列表之后、工作区列表之前。
-  const regionParent = seat.region.parentElement
-  const seated = strip.parentElement === (regionParent ?? seat.root)
-    && (strip.nextElementSibling === seat.region || strip.nextElementSibling === activeStrip)
-  if (!seated) {
-    if (regionParent === null) seat.root.appendChild(strip)
-    else regionParent.insertBefore(strip, seat.region)
-  }
+  // 0.3 实测（devtools 里量过）：root 是 flex 列，logoRow 的 nextSibling 处插一个块会得到
+  // x=8,y=86,w=264,h=<自身高> 的正常一行；而 scrollArea 是 grid，直接子节点会被压成 0×2px。
+  // 所以条带插在 logoRow 之后、滚动区之前。
+  const anchor = seat.logoRow.nextElementSibling
+  // 位置判据用文档序（logoRow 在条带之前），不用 prev/next 精确相邻：两区先后插入时
+  // 相邻关系会短暂变化，精确判据会让观察者反复搬移（曾把渲染线程饿死）。
+  const seated = strip.parentElement === seat.root
+    && (seat.logoRow.compareDocumentPosition(strip) & 4) !== 0
+  if (!seated) seat.root.insertBefore(strip, anchor)
   const listEl = strip.querySelector<HTMLElement>('[data-dsh-pinned-list]')
   if (listEl === null) return
   const existing = new Map<string, HTMLElement>()
