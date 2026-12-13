@@ -14,14 +14,15 @@
  *
  * @module dsh-remote-dev/picker
  */
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, mkdirSync, statSync, truncateSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   deviceIdOfMount, deviceMountRoot, encodeSegment, ensureMountDir, mountRoot, mountToRemote,
 } from './mount.js'
 import { patchPrototypeMethod } from './patch.js'
 import { base64Word, buildListScript, parseListing, remoteJoin } from './scripts.js'
 import { mountOptionsOf } from './world-paths.js'
+import { resolveDeviceFile } from './devices.js'
 
 /** Label of the mount-tree root when the raw hidden directory is browsed. */
 export const DEVICES_ENTRY_NAME = '远程设备'
@@ -168,6 +169,129 @@ export function treeListing(entries, options) {
   }
 }
 
+/** How long the home listing waits for per-device HOME probes before falling back. */
+export const DEVICE_ROWS_BUDGET_MS = 2_500
+
+/**
+ * Device rows that need no remote round-trip.
+ *
+ * The home listing must never wait on a device: a powered-down machine, a
+ * half-open SSH connection, or a hung `wsl.exe` would otherwise keep the
+ * in-app picker on its loading state. This is the fallback shape — the row
+ * still opens the device, at its configured default folder (the remote HOME is
+ * only a nicety of the probed row).
+ *
+ * @param {object} store device store.
+ * @param {{home?: string, rootName?: string}} options
+ * @returns {Promise<object[]>} directory rows.
+ */
+export async function sparseDeviceRows(store, options) {
+  const devices = await store.list()
+  const rows = []
+  for (const device of devices) {
+    if (device.enabled !== true) continue
+    const remote = typeof device.defaultPath === 'string' && device.defaultPath.startsWith('/')
+      ? device.defaultPath
+      : '/'
+    rows.push({ name: device.name, path: ensureMountDir(device.id, remote, options), hidden: false })
+  }
+  return rows
+}
+
+/** Hard ceiling on one picker `list` call, so a stuck stage surfaces as an error, never a spinner. */
+export const LIST_DEADLINE_MS = 12_000
+
+/**
+ * Reject when one stage does not settle in time.
+ *
+ * The in-app picker has no cancel affordance for a request that never answers,
+ * so every bounded stage ends in a verdict the dialog can show.
+ *
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @param {string} message
+ * @returns {Promise<T>}
+ */
+export function withDeadline(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error(message))
+    }, ms)
+    if (typeof timer?.unref === 'function') timer.unref()
+    const done = (fn) => (value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      fn(value)
+    }
+    promise.then(done(resolve), done(reject))
+  })
+}
+
+/**
+ * Append-only diagnostics for the picker path (`<data dir>/picker.log`).
+ *
+ * The host exposes no console to the operator, so the only way to see which
+ * stage a stuck listing reached is a bounded file next to the device store.
+ *
+ * @param {object} config resolved plugin config.
+ * @returns {(line: string) => void} writer that never throws.
+ */
+export function pickerLog(config) {
+  let file
+  try {
+    const resolved = resolveDeviceFile(config, process.env)
+    file = resolved === undefined || resolved === '' ? undefined : join(dirname(resolved), 'picker.log')
+  } catch {
+    file = undefined
+  }
+  return (line) => {
+    if (file === undefined) return
+    try {
+      try {
+        if (statSync(file).size > 256 * 1024) truncateSync(file)
+      } catch {
+        // absent or unreadable: append creates it
+      }
+      appendFileSync(file, new Date().toISOString() + ' ' + line + '\n')
+    } catch {
+      // diagnostics must never break the picker
+    }
+  }
+}
+
+/**
+ * Race one probe against a budget, resolving the fallback when it loses.
+ *
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} budgetMs
+ * @param {() => T|Promise<T>} fallback
+ * @returns {Promise<T>}
+ */
+export function withinBudget(promise, budgetMs, fallback) {
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      Promise.resolve(fallback()).then(resolve)
+    }, budgetMs)
+    if (typeof timer?.unref === 'function') timer.unref()
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(value)
+    }
+    promise.then(finish, () => finish(undefined))
+  }).then((value) => (value === undefined ? fallback() : value))
+}
+
 /**
  * List one remote directory on one device, mirroring it into the mount tree.
  *
@@ -228,27 +352,56 @@ export function patchDirectoryPicker(service, { store, runner, config, logger })
     return {
       ...capability,
       list: async (path, signal) => {
-        if (typeof path === 'string' && underTree(treeRoot, normalizeLocal(path))) {
-          const local = normalizeLocal(path)
-          if (local.toLowerCase() === treeRoot.toLowerCase()) {
-            return treeListing(await deviceRows(store, deps), options)
+        const trace = pickerLog(config)
+        const started = Date.now()
+        trace('list start path=' + JSON.stringify(path ?? null))
+        const guarded = (async () => {
+          if (typeof path === 'string' && underTree(treeRoot, normalizeLocal(path))) {
+            const local = normalizeLocal(path)
+            if (local.toLowerCase() === treeRoot.toLowerCase()) {
+              trace('branch tree-root')
+              return treeListing(await deviceRows(store, deps), options)
+            }
+            const deviceId = deviceIdOfMount(path, options)
+            const device = deviceId === undefined ? undefined : await store.get(deviceId)
+            if (device === undefined) return treeListing(await deviceRows(store, deps), options)
+            if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
+            const remotePath = mountToRemote(device.id, path, options) ?? '/'
+            trace('branch remote path=' + remotePath)
+            return remoteListing(device, remotePath, deps)
           }
-          const deviceId = deviceIdOfMount(path, options)
-          const device = deviceId === undefined ? undefined : await store.get(deviceId)
-          if (device === undefined) return treeListing(await deviceRows(store, deps), options)
-          if (device.enabled !== true) throw new Error('device "' + device.name + '" is disabled in Settings')
-          const remotePath = mountToRemote(device.id, path, options) ?? '/'
-          return remoteListing(device, remotePath, deps)
+          const listing = await capability.list(path, signal)
+          trace('branch host entries=' + String(Array.isArray(listing?.entries) ? listing.entries.length : -1))
+          if ((path === undefined || path === '') && Array.isArray(listing?.entries)) {
+            let rows
+            try {
+              rows = await withinBudget(
+                deviceRows(store, deps),
+                DEVICE_ROWS_BUDGET_MS,
+                () => sparseDeviceRows(store, options),
+              )
+            } catch (error) {
+              trace('device rows failed: ' + String(error?.message ?? error))
+              return listing
+            }
+            trace('device rows=' + String(Array.isArray(rows) ? rows.length : -1))
+            if (!Array.isArray(rows) || rows.length === 0) return listing
+            const names = new Set(rows.map((row) => row.name))
+            if (listing.entries.some((entry) => names.has(entry?.name))) return listing
+            return { ...listing, entries: [...rows, ...listing.entries] }
+          }
+          return listing
+        })()
+        try {
+          const result = await withDeadline(guarded, LIST_DEADLINE_MS, 'directory listing timed out after '
+            + String(LIST_DEADLINE_MS) + 'ms')
+          trace('list ok ' + String(Date.now() - started) + 'ms entries='
+            + String(Array.isArray(result?.entries) ? result.entries.length : -1))
+          return result
+        } catch (error) {
+          trace('list failed ' + String(Date.now() - started) + 'ms ' + String(error?.message ?? error))
+          throw error
         }
-        const listing = await capability.list(path, signal)
-        if ((path === undefined || path === '') && Array.isArray(listing?.entries)) {
-          const rows = await deviceRows(store, deps)
-          if (rows.length === 0) return listing
-          const names = new Set(rows.map((row) => row.name))
-          if (listing.entries.some((entry) => names.has(entry?.name))) return listing
-          return { ...listing, entries: [...rows, ...listing.entries] }
-        }
-        return listing
       },
       createDirectory: async (path, name) => {
         if (typeof path === 'string' && underTree(treeRoot, normalizeLocal(path))) {

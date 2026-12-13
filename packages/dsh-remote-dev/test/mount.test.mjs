@@ -72,3 +72,16 @@ test('an unusable device id is rejected', async () => {
   assert.throws(() => deviceMountRoot('../escape'), /invalid device id/)
   assert.throws(() => remoteToMount('', '/x'), /invalid device id/)
 })
+
+test('a non-device segment under the mount root is not a mount', async (t) => {
+  const home = await tempHome()
+  t.after(async () => { await rm(home, { recursive: true, force: true }) })
+  const options = { home, rootName: '.dsh-remote-dev' }
+  const root = join(home, '.dsh-remote-dev')
+  // The kernel walks up from a workspace cwd looking for instructions and probes
+  // `<mount root>/.git`; that must stay a local path, not a device named ".git".
+  assert.equal(deviceIdOfMount(join(root, '.git'), options), undefined)
+  assert.equal(deviceIdOfMount(join(root, '.git', 'config'), options), undefined)
+  assert.equal(mountToRemote('.git', join(root, '.git'), options), undefined)
+  assert.equal(deviceIdOfMount(join(root, 'rd-box', 'home', 'me'), options), 'rd-box')
+})

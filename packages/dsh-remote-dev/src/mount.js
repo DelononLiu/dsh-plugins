@@ -123,7 +123,14 @@ export function remoteToMount(deviceId, remotePath, options = {}) {
  * @returns {string|undefined} the remote path, or undefined outside the mount.
  */
 export function mountToRemote(deviceId, localPath, options = {}) {
-  const root = deviceMountRoot(deviceId, options)
+  let root
+  try {
+    root = deviceMountRoot(deviceId, options)
+  } catch {
+    // Not a device directory (for example a `.git` probe at the mount root):
+    // this path names nothing in the mount world, so it stays local.
+    return undefined
+  }
   const normalized = normalizeLocal(String(localPath ?? ''))
   const normalizedRoot = normalizeLocal(root)
   if (samePath(normalized, normalizedRoot)) return '/'
@@ -147,7 +154,12 @@ export function deviceIdOfMount(localPath, options = {}) {
   if (!startsWithPath(normalized, root + sep)) return undefined
   const relative = normalized.slice(root.length + sep.length)
   const first = relative.split(sep)[0]
-  return first !== undefined && first !== '' ? first : undefined
+  if (first === undefined || first === '') return undefined
+  // Anything else under the root is not a mount: the kernel probes the tree root
+  // for instructions (`.git`, `AGENTS.md`, …) while walking up from a workspaces
+  // cwd, and a bare segment there would otherwise read as a device id and throw
+  // "invalid device id for a mount".
+  return DEVICE_DIR.test(first) ? first : undefined
 }
 
 /**

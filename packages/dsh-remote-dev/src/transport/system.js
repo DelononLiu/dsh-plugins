@@ -9,7 +9,7 @@
  * @module dsh-remote-dev/transport/system
  */
 import { spawn as spawnProcess } from 'node:child_process'
-import { buildDeviceTerminalArgv, buildDeviceShellArgv } from '../exec.js'
+import { buildDeviceArgv, buildDeviceTerminalArgv, buildDeviceShellArgv } from '../exec.js'
 
 /**
  * Create the system transport for one device.
@@ -35,6 +35,14 @@ export function createSystemTransport(options) {
      * @returns {Promise<object>}
      */
     exec(command, request = {}) {
+      // Run the argv directly: going back through `runner.runDevice` would ask
+      // the resolver for this same transport again and recurse without bound.
+      if (typeof runner.runArgv === 'function') {
+        return runner.runArgv(buildDeviceArgv(device, command), {
+          timeoutMs: request.timeoutMs,
+          input: request.input,
+        })
+      }
       return runner.runDevice(device, command, {
         timeoutMs: request.timeoutMs,
         input: request.input,

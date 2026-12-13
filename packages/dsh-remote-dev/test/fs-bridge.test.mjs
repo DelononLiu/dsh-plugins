@@ -177,10 +177,14 @@ test('contains compares remote targets; mixed or cross-device is false', async t
   assert.equal(f.base.contains(parent, f.base.localTarget), false)
 })
 
-test('processPath, fileUrl and processPathFromHostPath expose remote identities', async t => {
+test('processPath keeps the host spelling the Workspace registry validates', async t => {
   const f = await fixture(t)
   const target = await f.base.resolve(f.mount + '/tasks/a.md', { cwd: f.mount })
-  assert.equal(f.base.processPath(target), '/home/me/proj/tasks/a.md')
+  // A new Session records processPath(resolve(workspace)) as its cwd; a remote
+  // POSIX spelling would never resolve on the host and the Session could not
+  // attach to its Workspace (kernel >= 0.3).
+  assert.equal(f.base.processPath(target), normalize(f.mount + '/tasks/a.md'))
+  assert.equal(f.base.processPath(await f.base.resolve(f.mount, { cwd: f.mount })), normalize(f.mount))
   assert.equal(f.base.fileUrl(target), 'file:///home/me/proj/tasks/a.md')
   assert.equal(f.base.processPathFromHostPath(f.mount + '/tasks/a.md'), '/home/me/proj/tasks/a.md')
 })

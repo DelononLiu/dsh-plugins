@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildDeviceArgv, buildDeviceShellArgv, buildDeviceTerminalArgv, buildWslArgv, createRunner, resolveLaunchPath } from '../src/exec.js'
+import { EventEmitter } from 'node:events'
+import { createSystemTransport } from '../src/transport/system.js'
 
 test('WSL argv names the distribution and user when set', () => {
   assert.deepEqual(buildWslArgv({ command: 'echo hi' }), ['wsl.exe', '-e', 'bash', '-lc', 'echo hi'])
@@ -96,4 +98,55 @@ test('terminal argv hands node-pty an absolute launcher on Windows', () => {
   assert.equal(argv[0], 'C:\\Windows\\System32\\OpenSSH\\ssh.exe')
   assert.equal(argv[1], '-t')
   assert.equal(argv[2], '-T')
+})
+
+/** A child-process stand-in that answers one command with fixed output. */
+function fakeChild(stdout, code = 0) {
+  const child = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdin = { write() {}, end() {}, on() {} }
+  child.kill = () => {}
+  setImmediate(() => {
+    child.stdout.emit('data', Buffer.from(stdout))
+    child.emit('close', code, null)
+  })
+  return child
+}
+
+test('runDevice does not route a system transport back into itself', async () => {
+  const spawned = []
+  const runner = createRunner({
+    platform: 'win32',
+    spawnImpl: (file, args) => {
+      spawned.push([file, ...args])
+      return fakeChild('/home/me\n')
+    },
+    transportFor: async () => ({
+      kind: 'system',
+      exec() { throw new Error('the system transport must not be used as an indirection') },
+    }),
+  })
+  const result = await runner.runDevice({ id: 'rd-wsl', protocol: 'wsl', wsl: { distro: 'Ubuntu', user: '' } }, 'printenv HOME', { timeoutMs: 1000 })
+  assert.equal(result.ok, true)
+  assert.equal(result.stdout, '/home/me\n')
+  assert.deepEqual(spawned[0].slice(0, 3), ['wsl.exe', '-d', 'Ubuntu'])
+})
+
+test('a system transport runs the argv itself instead of calling runDevice', async () => {
+  const calls = []
+  const transport = createSystemTransport({
+    device: { protocol: 'wsl', wsl: { distro: 'Ubuntu', user: '' } },
+    runner: {
+      runArgv: async (argv, options) => {
+        calls.push({ argv, options })
+        return { ok: true, code: 0, stdout: '/home/me\n', stderr: '' }
+      },
+      runDevice() { throw new Error('runDevice must not be used') },
+    },
+  })
+  const result = await transport.exec('printenv HOME', { timeoutMs: 1234 })
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls[0].argv.slice(0, 3), ['wsl.exe', '-d', 'Ubuntu'])
+  assert.equal(calls[0].options.timeoutMs, 1234)
 })

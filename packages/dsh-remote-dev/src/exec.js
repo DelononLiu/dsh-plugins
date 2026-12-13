@@ -261,7 +261,11 @@ export function createRunner(options = {}) {
     if (typeof options.transportFor === 'function') {
       try {
         const transport = await options.transportFor(device)
-        if (transport !== undefined && transport !== null && typeof transport.exec === 'function') {
+        // The system transport IS this function: its exec would call back into
+        // runDevice and recurse until the heap dies. Fall through to the argv
+        // path instead of routing a device through its own fallback.
+        if (transport !== undefined && transport !== null && typeof transport.exec === 'function'
+          && transport.kind !== 'system') {
           return await transport.exec(command, {
             timeoutMs: request.timeoutMs,
             input: request.input,

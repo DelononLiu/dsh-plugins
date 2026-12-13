@@ -1620,11 +1620,85 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // ── workspace directory flow (kernel >= 0.3) ────────────────────────────
+    /** The three holes ui-workspace declares for the add-workspace interaction. */
+    const DIRECTORY_FLOW_HOLES = [
+      'conversation.hero.workspace.directoryFlow',
+      'sidebar.workspaces.directoryFlow',
+      'workspace.picker.directoryFlow',
+    ]
+    /** Provider Factory installed by the in-app browse surface (static roster). */
+    const DIRECTORY_BROWSE_SURFACE = 'directory.browser.web'
+    /** Boot advertisement written by the adaptive picker's Host face. */
+    const DIRECTORY_BACKEND_GLOBAL = '__DSH_DIRECTORY_PICKER_BACKEND__'
+
+    /**
+     * One hole's occupant: forward the owner conversation to the unified
+     * `directory.browser` Factory, which routes it to the in-app browse dialog.
+     */
+    function DirectoryFlowOutlet(props) {
+      if (typeof props.renderFactorySlot !== 'function') return null
+      return props.renderFactorySlot('directory.browser', {
+        open: props.open,
+        busy: props.busy,
+        onPicked: props.onPicked,
+        onCancel: props.onCancel,
+        onError: props.onError,
+      }, { fallback: null })
+    }
+
+    /** The unified `directory.browser` definition: a renderless router to the browse surface. */
+    function DirectoryBrowserRouter(props) {
+      return props.renderFactorySlot(DIRECTORY_BROWSE_SURFACE, {
+        open: props.open,
+        busy: props.busy,
+        onPicked: props.onPicked,
+        onCancel: props.onCancel,
+        onError: props.onError,
+      }, { fallback: null })
+    }
+
+    /**
+     * Fill the workspace directory-flow holes ourselves.
+     *
+     * Kernel >= 0.3 fills them from `@deepseek-ai/dsh-host-directory-picker-auto`'s
+     * browser half, and disabling that row (this deployment does: its `native`
+     * choice cannot list remote trees) leaves a concrete backend row that serves
+     * `ctx.directoryPicker` only — with no browser surface, so every workspace
+     * picker loses its "Add workspace…" entry. Occupying the holes with the
+     * browse provider's Factory restores the in-app dialog (device rows included).
+     *
+     * Backs off automatically when the adaptive row is composed: its browser half
+     * advertises the chosen backend before this plugin's client runs, and both
+     * would register the same Factory.
+     */
+    function installDirectoryFlow(ctx) {
+      try {
+        const slots = ctx?.slots
+        if (slots === undefined || slots === null) return
+        if (typeof slots.registerFactory !== 'function' || typeof slots.inject !== 'function') return
+        if (typeof globalThis !== 'undefined' && globalThis[DIRECTORY_BACKEND_GLOBAL] !== undefined) return
+        ctx.effect(
+          () => slots.registerFactory(
+            { name: 'directory.browser', scope: 'root', inject: () => ({ surface: DIRECTORY_BROWSE_SURFACE }) },
+            DirectoryBrowserRouter,
+          ),
+          'dsh-remote-dev: directory.browser router',
+        )
+        for (const hole of DIRECTORY_FLOW_HOLES) {
+          slots.inject(hole, () => slots.register({ name: hole }, DirectoryFlowOutlet))
+        }
+      } catch (error) {
+        ctx?.logger?.warn?.('dsh-remote-dev: workspace directory flow not installed: ' + String(error?.message ?? error))
+      }
+    }
+
     // ── plugin ──────────────────────────────────────────────────────────────
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-remote-dev: dictionaries')
+        installDirectoryFlow(ctx)
 
         const t = (key, params) => {
           try {

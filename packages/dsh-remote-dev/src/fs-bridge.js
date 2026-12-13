@@ -354,9 +354,17 @@ export function installFsBridge(logger, service, deps) {
       return relative === '' || (relative !== '..' && !relative.startsWith('../') && !posix.isAbsolute(relative))
     }),
 
+    // A mount target's process path is its **host spelling** (the mount path),
+    // not the remote POSIX path: the kernel records a new Session's cwd as
+    // `processPath(resolve(cwd))` (kernel >= 0.3) and the Workspace registry
+    // validates that header against the directory it registered — a remote
+    // POSIX path never resolves on the host, so the Session would fail to
+    // attach. Tools inside the remote session reach the device through the
+    // target key, so nothing on the remote side depends on this spelling.
     patchPrototypeMethod(service, 'processPath', original => function processPath(target) {
       const remote = remoteOf(target)
-      return remote === undefined ? original.call(this, target) : remote.remotePath
+      if (remote === undefined) return original.call(this, target)
+      return remoteToMount(remote.deviceId, remote.remotePath, options)
     }),
 
     patchPrototypeMethod(service, 'fileUrl', original => function fileUrl(target) {
