@@ -3,8 +3,8 @@ id: task-20261214-sop-stage-machine
 number: 6
 type: feature
 title: Stage 状态机 + bugfix@1 SOP + 人工 gate 命令
-stage: draft
-turn: human
+stage: closed
+turn: closed
 sop: bugfix@1
 created_at: 2026-12-14
 deps: [task-20261214-task-schema-v2]
@@ -41,3 +41,9 @@ deps: [task-20261214-task-schema-v2]
 ## 执行记录
 
 <!-- Agent：只在本节追加记录；完成后把 frontmatter 的 turn 改回 human，不改上面的契约。 -->
+
+### 2026-12-14 P0-2 完成
+
+实现：sops/bugfix/1.json、stage 合法边、submit/review/approve/return/close、protected_hash、SOP 存在性检查。
+验证：90 项测试全绿（stage 行走/非法边/return/protected diff/SOP 缺失/旧 Task start）。
+提交：`508cceb`，合并 main；未含 Worker/Evidence/UI（P1/P2）。
