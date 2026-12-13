@@ -7,11 +7,11 @@
  *
  * @module dsh-source-control/git
  */
-import { readFileSync, statSync } from 'node:fs'
-import { isAbsolute, normalize, sep } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { isAbsolute, join, normalize, sep } from 'node:path'
 import { fromWslPath, toWslPath } from './paths.js'
 import {
-  buildRemoteGitArgv, configureRemoteGit, hostMountPath, joinRemote, readRemoteFile,
+  buildRemoteArgv, buildRemoteGitArgv, configureRemoteGit, hostMountPath, joinRemote, readRemoteFile,
   remoteDevMountOf, runCommand, runRemoteCommand,
 } from './remote-git.js'
 
@@ -257,12 +257,123 @@ export function safeRelativePath(value) {
  * @param {number} timeoutMs
  * @returns {Promise<{ ok: true, status: object } | { ok: false, error: string }>}
  */
+/**
+ * Repositories nested inside a workspace root, up to `maxDepth` levels down.
+ *
+ * A workspace is usually the checkout itself, but a monorepo folder, a wrapper
+ * directory, or "my-project/repo" layouts put the checkout one or two levels
+ * below it. Discovery runs on the side that holds the tree: a `find` on the
+ * device for a remote-dev mount, a bounded walk for a local workspace.
+ *
+ * @param {string} cwd workspace root.
+ * @param {number} timeoutMs command budget.
+ * @param {number} [maxDepth] levels below the root to inspect (default 2).
+ * @returns {Promise<{path: string, name: string, relative: string}[]>} host-side repo paths.
+ */
+export async function searchRepos(cwd, timeoutMs, maxDepth = 2) {
+  const mount = remoteDevMountOf(cwd)
+  if (mount !== undefined) {
+    if (mount.device === undefined) return { repos: [], error: '这个工作区属于远程设备 "' + String(mount.deviceId) + '"，但设备未配置' }
+    if (mount.device.enabled !== true) return { repos: [], error: '远程设备 "' + String(mount.device.name ?? mount.deviceId) + '" 已停用' }
+    let invocation
+    try {
+      invocation = buildRemoteArgv(mount.device, 'find', [
+        mount.remotePath, '-maxdepth', String(maxDepth + 1), '-name', '.git', '-prune', '-print',
+      ])
+    } catch (error) {
+      return { repos: [], error: '无法构造远端命令：' + messageOf(error) }
+    }
+    const result = await runCommand(invocation.command, invocation.args, { timeoutMs })
+    if (result.failed === true || result.code !== 0) {
+      const detail = trimDetail(result.stderr)
+      return { repos: [], error: '在设备上查找仓库失败（exit ' + String(result.code) + '）'
+        + (detail === '' ? '：没有输出，通常是 SSH 连接或 PATH 问题' : '：' + detail) }
+    }
+    const repos = []
+    for (const line of result.stdout.split('\n')) {
+      const value = line.trim()
+      if (value === '' || !value.endsWith('/.git')) continue
+      const remoteRoot = value.slice(0, -'/.git'.length)
+      if (remoteRoot === '' || remoteRoot === mount.remotePath) continue
+      repos.push({
+        path: hostMountPath(mount.deviceId, remoteRoot),
+        name: remoteRoot.slice(remoteRoot.lastIndexOf('/') + 1),
+        relative: remoteRoot.slice(mount.remotePath.replace(/\/+$/u, '').length + 1),
+      })
+    }
+    return { repos, error: repos.length === 0 ? '设备上没有 .git（两层以内）' : '' }
+  }
+
+  const root = normalize(cwd)
+  const repos = []
+  const walk = (dir, depth, relative) => {
+    if (depth > maxDepth || repos.length >= 20) return
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (repos.length >= 20) return
+      if (entry.isDirectory() !== true) continue
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const full = join(dir, entry.name)
+      const rel = relative === '' ? entry.name : relative + '/' + entry.name
+      if (existsSync(join(full, '.git'))) {
+        repos.push({ path: full, name: entry.name, relative: rel })
+        continue
+      }
+      walk(full, depth + 1, rel)
+    }
+  }
+  walk(root, 1, '')
+  return { repos, error: repos.length === 0 ? '工作区两层以内没有 .git' : '' }
+}
+
+/**
+ * Adopt the single repository nested under a workspace root.
+ *
+ * Only an unambiguous answer is adopted: zero or several nested repositories
+ * leave the workspace exactly as it was (the panel keeps its "not a repo"
+ * state), so the operator never gets a panel that silently picked one of two.
+ *
+ * @param {string} cwd workspace root.
+ * @param {number} timeoutMs command budget.
+ * @returns {Promise<{path: string, name: string, relative: string} | undefined>}
+ */
+export async function discoverRepos(cwd, timeoutMs, maxDepth = 2) {
+  return (await searchRepos(cwd, timeoutMs, maxDepth)).repos
+}
+
+export async function adoptNestedRepo(cwd, timeoutMs) {
+  const { repos } = await searchRepos(cwd, timeoutMs)
+  if (repos.length !== 1) return undefined
+  const repo = repos[0]
+  try {
+    // The adopted root is addressed by its own path in later requests; a remote
+    // mount needs its mirror directory to exist for that path to validate.
+    mkdirSync(repo.path, { recursive: true })
+  } catch {
+    // a missing mirror only costs the "isWorkspacePath" check, not discovery
+  }
+  return repo
+}
+
 export async function readStatus(cwd, timeoutMs) {
   const inside = await runGit(cwd, ['rev-parse', '--show-toplevel'], { timeoutMs })
   if (inside.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(inside.stderr) }
   if (inside.code !== 0) {
+    const adopted = await adoptNestedRepo(cwd, timeoutMs)
+    if (adopted !== undefined) {
+      const nested = await readStatus(adopted.path, timeoutMs)
+      if (nested.ok === true && nested.status?.isRepo === true) {
+        return { ...nested, status: { ...nested.status, adopted } }
+      }
+    }
     const vcs = await detectVcs(cwd, timeoutMs)
-    return { ok: true, status: { isRepo: false, git: true, cwd, vcs } }
+    const search = await searchRepos(cwd, timeoutMs)
+    return { ok: true, status: { isRepo: false, git: true, cwd, vcs, repoSearch: { error: search.error, found: search.repos.length } } }
   }
   const insideRoot = inside.stdout.trim()
   const mount = remoteDevMountOf(cwd)
@@ -334,6 +445,13 @@ export async function readBranch(cwd, timeoutMs) {
   const inside = await runGit(cwd, ['rev-parse', '--show-toplevel'], { timeoutMs })
   if (inside.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(inside.stderr) }
   if (inside.code !== 0) {
+    const adopted = await adoptNestedRepo(cwd, timeoutMs)
+    if (adopted !== undefined) {
+      const nested = await readBranch(adopted.path, timeoutMs)
+      if (nested.ok === true && nested.status?.isRepo === true) {
+        return { ...nested, status: { ...nested.status, adopted } }
+      }
+    }
     const vcs = await detectVcs(cwd, timeoutMs)
     return { ok: true, status: { git: true, isRepo: false, cwd, branch: null, vcs } }
   }

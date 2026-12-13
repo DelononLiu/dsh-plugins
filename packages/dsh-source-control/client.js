@@ -1296,6 +1296,11 @@ window.__ModuleLoader__.load({
           },
           isRoot ? null : h(Glyph, { name: 'worktree', size: 13 }),
           h('span', { className: 'dsc-wtName' }, isRoot ? folder.toUpperCase() : folder),
+          // A checkout adopted from a subdirectory says where it came from, so
+          // the panel never looks like it is showing a different project.
+          isRoot && typeof status?.adopted?.relative === 'string' && status.adopted.relative !== ''
+            ? h('span', { className: 'dsc-wtBranch', title: status.adopted.path }, status.adopted.relative)
+            : null,
           isRoot ? null : h('span', { className: 'dsc-wtBranch' }, branch),
         )
       }
@@ -1337,12 +1342,16 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dsc-emptyText' }, t('empty.svn.body')),
         )
       } else if (status.isRepo !== true) {
+        const searchNote = typeof status.repoSearch?.error === 'string' && status.repoSearch.error !== ''
+          ? status.repoSearch.error
+          : ''
         body = h(
           'div',
           { className: 'dsc-emptyState' },
           h('span', { className: 'dsc-emptyIcon' }, h(Glyph, { name: 'branch', size: 30 })),
           h('div', { className: 'dsc-emptyTitle' }, t('empty.notRepo.title')),
           h('div', { className: 'dsc-emptyText' }, t('empty.notRepo.body')),
+          searchNote === '' ? null : h('div', { className: 'dsc-emptyText' }, searchNote),
           h('button', {
             type: 'button',
             className: 'dsc-btn primary',
