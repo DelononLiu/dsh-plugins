@@ -23,7 +23,12 @@ The command is `/task`:
 | `/task show <id>` | contract summary, status, execution-record count |
 | `/task check <id>` | mechanical schema/contract/dep check |
 | `/task migrate` | idempotently add missing number/stage to legacy Tasks |
-| `/task start <id>` | `human → agent`, only with a non-empty acceptance contract; per `dispatchMode`, runs a subagent and posts its result back, creates/starts a Task-owned session, injects into this session, or only flips `turn` |
+| `/task start <id>` | `ready → executing`; starts the configured Worker (subagent/session), records protected-tree hash |
+| `/task submit <id>` | `draft → spec-review` after mechanical check |
+| `/task review <id>` | show the current gate checklist (contract/protected path/SOP) |
+| `/task approve <id>` | `spec-review → ready` or `br-review → merged` |
+| `/task return <id> <reason>` | `spec-review → draft` or `br-review → executing`, with a dated reason |
+| `/task close <id>` | `merged → closed` |
 | `/task accept <id>` | `human → closed` |
 | `/task reject <id> <reason>` | append a dated review section, `human → agent` |
 

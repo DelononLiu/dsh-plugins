@@ -14,6 +14,7 @@
 - **查看**：`/task show <id>` 显示标题、turn、优先级、验收条数、产出条数、执行记录条数，以及前 5 条验收。全文不超过 8 行。
 - **迁移**：`/task migrate` 幂等补齐旧 Task 的 `number`/`stage`；`/task new` 会自动迁移后再分配 `T####` 编号。
 - **检查**：`/task check <id>` 机械检查 Schema v2 字段、stage/type、验收、verify 格式、依赖存在与环；只读，不修改 Task。
+- **Stage 机**：`draft → spec-review → ready → executing → evidence → br-review → merged → closed`；`submit`/`approve`/`return`/`start`/`close` 只允许合法边，人工 gate 记录到「门禁记录」；`sops/<name>/<version>.json` 绑定，保护路径 `specs/sops/skills` 用启动时 hash 校验。
 - **派发**：`/task start <id>` 只接受 `human → agent`，且要求验收契约非空、执行记录为 0（已有记录的 Task 视为待判定，不会被再次派发）。`dispatchMode: subagent`（默认）时，用 `ctx.subagents.start(subagentProvider, {parent, prompt, signal, label})` 启动 one-shot 子 Agent，把 id/标题/文件路径/验收契约作为 prompt；子 Agent 完成后，插件 await 其 `result`、dispose，并把 `<task_result>` 以 plugin-sourced message `followup` 回当前会话（父会话若已关闭则只保留 Task 文件状态）。`session` 模式在当前 workspace 创建/复用 Task 专属普通会话（不切 UI）；`current` 注入当前会话；`off` 只改 turn。派发失败不回滚 turn，命令返回成功并附 `⚠ 模型派发失败…`。
 - **判定**：`/task accept <id>` 只接受 `human → closed`；`/task reject <id> <原因>` 追加一段带时间的 `## 评审意见（…）`，并把 `turn` 改回 `agent`。
 - **id 匹配**：完整 id、整串前缀、任一段前缀、`-<段>` 后缀、粘贴的 `tasks/<id>.md` 路径均可；多命中一律报错并列出候选，绝不猜。

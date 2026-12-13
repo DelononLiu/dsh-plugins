@@ -225,6 +225,7 @@ export function buildTask(input) {
     priority: (parsed.fields.get('priority') ?? '').trim(),
     createdAt: (parsed.fields.get('created_at') ?? '').trim(),
     session: (parsed.fields.get('session') ?? '').trim(),
+    protectedHash: (parsed.fields.get('protected_hash') ?? '').trim(),
     sop: (parsed.fields.get('sop') ?? '').trim(),
     specs: parseList(parsed.fields.get('specs')),
     deps: parseList(parsed.fields.get('deps')),

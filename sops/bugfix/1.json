@@ -1,0 +1,16 @@
+{
+  "name": "bugfix",
+  "version": 1,
+  "stages": ["draft", "spec-review", "ready", "executing", "evidence", "br-review", "merged", "closed"],
+  "humanGates": ["spec-review", "br-review", "merged"],
+  "transitions": {
+    "draft": ["spec-review"],
+    "spec-review": ["ready", "draft"],
+    "ready": ["executing"],
+    "executing": ["evidence"],
+    "evidence": ["br-review", "executing"],
+    "br-review": ["merged", "executing"],
+    "merged": ["closed"],
+    "closed": []
+  }
+}
