@@ -233,7 +233,7 @@ function syncRows(deps: ActiveStripDeps, doc: Document, stripRef: { el: HTMLElem
   // observer 会因此自触发（曾现网卡死，见 session-pin-status-sync-convergence）。
   // 座位：regionArea 之前（有置顶区时自然落在其之后）。锚点固定为 region——不用
   // 置顶区的瞬时 next（两区同时挂载时它会变，互相搬移会把渲染主线程饿死）。
-  // 与置顶区同样的锚点规则：插到 region 真正的父节点里，region 脱离文档时退化为 append。
+  // 与置顶区一致：插到 region 的父节点里、region 之前（置顶区已在更前面，顺序自然成立）。
   const regionParent = seat.region.parentElement
   if (regionParent === null) {
     if (strip.parentElement !== seat.root) seat.root.appendChild(strip)

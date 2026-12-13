@@ -40,6 +40,9 @@ import type { SessionTag } from './tags'
 
 /** 置顶区根标记（幂等定位 + 自愈锚点）。 */
 export const PINNED_STRIP_ATTR = 'data-dsh-pinned-strip'
+
+/** 选择器形式（活跃区用它把条带排在置顶区之后）。 */
+export const PINNED_STRIP_SELECTOR = '[' + PINNED_STRIP_ATTR + ']'
 /**
  * 活跃区容器选择器——座位判定用（ActiveStrip 拥有该属性）。此处写字面量而非
  * import：ActiveStrip 反向 import 本文件的 PINNED_STRIP_ATTR，互相 import 成环。
@@ -200,18 +203,24 @@ function injectCss(): () => void {
  * 与其内 regionArea（会话/工作区浏览区，置顶区插到它之前 = 列表上方）。
  */
 export function sidebarSeat(doc: Document): { root: HTMLElement; region: HTMLElement } | null {
-  const column = doc.querySelector('[data-pane="sidebar"], [class*="sidebarCol"]')
-  if (column === null) return null
-  const logoHost = column.querySelector('[class*="logoRow"]')?.parentElement
-  const root = logoHost ?? column.firstElementChild
-  if (!(root instanceof HTMLElement)) return null
-  const region = root.querySelector<HTMLElement>('[class*="regionArea"]')
-  if (region === null) return null
-  // 座位必须落在同一个 root 子树里：0.3 的侧栏把 regionArea 挪进了更深的滚动列，
-  // 拿错父节点会把条带叠到 logo 上（渲染混乱），比不显示更糟。
-  const parent = region.parentElement
-  if (parent === null || !root.contains(parent)) return null
-  return { root, region }
+  // 侧栏在 0.3 会被渲染多份（桌面栏 + 抽屉/隐藏副本）。只有真正可见的那一份能挂条带：
+  // 挂到隐藏副本上会渲染到窗口左上角（0,0），表现为 logo 旁边一堆竖排碎字。
+  const candidates = Array.from(doc.querySelectorAll<HTMLElement>('[data-pane="sidebar"], [class*="sidebarCol"]'))
+  let fallback: { root: HTMLElement; region: HTMLElement } | null = null
+  for (const column of candidates) {
+    if (!column.isConnected) continue
+    const region = column.querySelector<HTMLElement>('[class*="regionArea"]')
+    if (region === null || !region.isConnected) continue
+    const root = (column.querySelector('[class*="logoRow"]')?.parentElement ?? column.firstElementChild) as HTMLElement | null
+    if (root === null || !root.contains(region)) continue
+    const seat = { root, region }
+    // 有布局时优先可见的那一份（抽屉/隐藏副本 rect 为 0，挂上去会渲染到窗口左上角）；
+    // 没有布局信息（jsdom / 首次同步）就退回第一份可用座位。
+    const rect = column.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) return seat
+    fallback ??= seat
+  }
+  return fallback
 }
 
 /** 置顶区根元素（首次构建：标题 + 行列表容器）。 */
@@ -322,11 +331,10 @@ function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElem
   // 座位：插到 regionArea 之前（列表区上方）；活跃区可紧随本区之后——两种落点都算
   // 就位。只认 region 会与活跃区（同样锚 region）互相搬移成死循环（渲染主线程饿死）。
   const activeStrip = seat.root.querySelector(ACTIVE_STRIP_SELECTOR)
-  // 锚点必须与 region 在同一个父节点里：0.3 的侧栏把 regionArea 挪到了更深的容器，
-  // 直接 seat.root.insertBefore(strip, region) 会抛 NotFoundError（不是子节点）。
+  // 锚点与 region 同父：0.3 的 regionArea 在 scrollArea 里，直接 root.insertBefore 会抛
+  // NotFoundError。插到 region 之前 = 面板列表之后、工作区列表之前。
   const regionParent = seat.region.parentElement
-  const anchor = regionParent ?? seat.root
-  const seated = strip.parentElement === anchor
+  const seated = strip.parentElement === (regionParent ?? seat.root)
     && (strip.nextElementSibling === seat.region || strip.nextElementSibling === activeStrip)
   if (!seated) {
     if (regionParent === null) seat.root.appendChild(strip)
