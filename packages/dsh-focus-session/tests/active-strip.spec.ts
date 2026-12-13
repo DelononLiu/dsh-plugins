@@ -445,4 +445,29 @@ describe('startActiveStrip', () => {
     expect(stripEl()).toBeNull()
     expect(document.querySelector('style[data-plugin-css="@dsh-focus-session/active-strip"]')).not.toBeNull()
   })
+
+  it('区头是按钮，线在左、文字在右，点击切换列表显隐', () => {
+    buildSidebar()
+    h.ids = ['a']
+    h.byId = { a: { displayTitle: '会话 A', updatedAt: 1 } }
+    const dispose = startActiveStrip(makeDeps(h))
+    const header = document.querySelector('[data-dsh-active-label]') as HTMLElement
+    expect(header.tagName).toBe('BUTTON')
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    expect(header.querySelector('[data-dsh-active-rule]')).not.toBeNull()
+    expect(header.querySelector('[data-dsh-active-label-text]')?.textContent).toBe('活跃区')
+    const strip = document.querySelector('[data-dsh-active-strip]') as HTMLElement
+    const list = document.querySelector('[data-dsh-active-list]') as HTMLElement
+    expect(strip.hasAttribute('data-dsh-active-collapsed')).toBe(false)
+    expect(list.hasAttribute('hidden')).toBe(false)
+
+    header.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(strip.hasAttribute('data-dsh-active-collapsed')).toBe(true)
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+
+    header.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(strip.hasAttribute('data-dsh-active-collapsed')).toBe(false)
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    dispose()
+  })
 })

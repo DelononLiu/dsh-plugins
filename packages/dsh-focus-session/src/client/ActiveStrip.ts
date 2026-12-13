@@ -47,6 +47,8 @@ export const ACTIVE_STRIP_ATTR = 'data-dsh-active-strip'
 const ACTIVE_LABEL = '活跃区'
 /** 行按钮标记。 */
 const ACTIVE_ROW_ATTR = 'data-dsh-active-row'
+/** 折叠态标记（区头点击切换，列表隐藏、区头保留）。 */
+export const ACTIVE_COLLAPSED_ATTR = 'data-dsh-active-collapsed'
 /** 当前会话行标记（照官方选中行：底色 `--dsw-alias-interactive-bg-hover`）。 */
 const ACTIVE_CURRENT_ATTR = 'data-dsh-active-current'
 /** 幂等样式标签标记（沿用本仓 `data-plugin-css` 约定）。 */
@@ -142,7 +144,12 @@ export function deriveActiveRows(
 function activeCss(): string {
   return [
     `[${ACTIVE_STRIP_ATTR}]{flex:none;display:flex;flex-direction:column;gap:2px;min-width:0;box-sizing:border-box;margin:0 2px 6px;user-select:none}`,
-    `[${ACTIVE_STRIP_ATTR}] [data-dsh-active-label]{padding:4px 8px 0;font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary)}`,
+    // 区头：左边一条细线顶到左边界，标题靠右；整条可点折叠。
+    `[${ACTIVE_STRIP_ATTR}] [data-dsh-active-label]{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:4px 8px 0;border:0;background:transparent;font-family:inherit;font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary);cursor:pointer;text-align:right}`,
+    `[${ACTIVE_STRIP_ATTR}] [data-dsh-active-label]:hover{color:var(--dsw-alias-label-secondary)}`,
+    `[${ACTIVE_STRIP_ATTR}] [data-dsh-active-rule]{flex:1;height:1px;background:currentColor;opacity:.18}`,
+    `[${ACTIVE_STRIP_ATTR}] [data-dsh-active-label-text]{flex:none;white-space:nowrap}`,
+    `[${ACTIVE_STRIP_ATTR}][${ACTIVE_COLLAPSED_ATTR}] [data-dsh-active-list]{display:none}`,
     `[${ACTIVE_STRIP_ATTR}] [${ACTIVE_ROW_ATTR}]{display:flex;align-items:center;gap:0;box-sizing:border-box;width:100%;height:32px;padding:0 8px;border:none;border-radius:8px;background:transparent;cursor:pointer;overflow:hidden;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:14px;line-height:20px;text-align:left}`,
     `[${ACTIVE_STRIP_ATTR}] [${ACTIVE_ROW_ATTR}]:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
     // 当前会话行：照官方选中态（`.sessionRow._selected` 只改底色，标题不改色）。
@@ -184,14 +191,49 @@ function makeStrip(doc: Document): HTMLElement {
   el.setAttribute(ACTIVE_STRIP_ATTR, '')
   el.setAttribute('role', 'group')
   el.setAttribute('aria-label', ACTIVE_LABEL)
-  const label = doc.createElement('div')
-  label.setAttribute('data-dsh-active-label', '')
-  label.textContent = ACTIVE_LABEL
-  el.appendChild(label)
+  if (readCollapsed()) el.setAttribute(ACTIVE_COLLAPSED_ATTR, '')
+  // 区头：左边一条细线一直延伸到左边界，标题靠右；整条可点，折叠/展开本区。
+  const header = doc.createElement('button')
+  header.type = 'button'
+  header.setAttribute('data-dsh-active-label', '')
+  header.setAttribute('aria-expanded', readCollapsed() ? 'false' : 'true')
+  const rule = doc.createElement('span')
+  rule.setAttribute('data-dsh-active-rule', '')
+  header.appendChild(rule)
+  const text = doc.createElement('span')
+  text.setAttribute('data-dsh-active-label-text', '')
+  text.textContent = ACTIVE_LABEL
+  header.appendChild(text)
+  header.addEventListener('click', (event) => {
+    event.stopPropagation()
+    const collapsed = !el.hasAttribute(ACTIVE_COLLAPSED_ATTR)
+    if (collapsed) el.setAttribute(ACTIVE_COLLAPSED_ATTR, '')
+    else el.removeAttribute(ACTIVE_COLLAPSED_ATTR)
+    header.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+    writeCollapsed(collapsed)
+  })
+  el.appendChild(header)
   const list = doc.createElement('div')
   list.setAttribute('data-dsh-active-list', '')
   el.appendChild(list)
   return el
+}
+
+/** 折叠态持久化（同一次运行内 + localStorage；读写失败一律退化为展开）。 */
+const COLLAPSED_KEY = 'dsh-focus-session:active-collapsed'
+function readCollapsed(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function writeCollapsed(collapsed: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(COLLAPSED_KEY, collapsed ? '1' : '0')
+  } catch {
+    // 存不下就只在这一次运行里生效
+  }
 }
 
 /** 行元素（首次创建；标题/状态由后续 sync 更新；点击走容器级委托）。 */
