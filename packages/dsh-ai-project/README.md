@@ -68,6 +68,17 @@ register any UI, page, or sidebar entry.
 - **Best-effort stale-write guard.** A Task is re-`stat`ed before replacement;
   a changed mtime aborts the write. There is no lock file.
 
+## Task Operations UI
+
+The Client half registers a **Tasks** right-Sidebar tab (and a composer `任务` button):
+
+- list grouped by stage, with 待我 / 执行中 filters;
+- one-Task cockpit: stage rail, contract/acceptance/verify, errors, actions;
+- action buttons execute the same `/task` commands through `ctx.remote.commands.execute`;
+- no board, no separate state; the Host route is read-only (`/api/dsh-ai-project`).
+
+Reload the plugin (and the page) after installing the client half.
+
 ## Model tools
 
 When the Host `tools` service is composed, the plugin also registers:
