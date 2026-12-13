@@ -11,6 +11,7 @@
 import * as defaultFormat from './format.js'
 import * as defaultModel from './model.js'
 import { DEFAULT_TASKS_DIR, ProjectError, createProject } from './project.js'
+import { validateTask, validateTasks } from './validate.js'
 
 /** Defaults for a bundle row that omits config. */
 export const DEFAULT_CONFIG = Object.freeze({
@@ -230,6 +231,17 @@ export async function runTaskCommand(options = {}) {
         const text = project.makeTaskText({ id, title: rest, createdAt: project.formatDate(date) })
         const created = await project.createTask(root, config.tasksDir, id, text)
         return success(fmt.created({ id, turn: 'human' }, project.relativePath(root, created.target)))
+      }
+
+      case 'check': {
+        const parsed = parseSingleId(rest, 'check')
+        if (parsed.problem !== undefined) return parsed.problem
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const report = validateTask(found.task)
+        const all = validateTasks((await project.scanTasks(root, config.tasksDir)).tasks)
+        report.errors.push(...all.errors.filter(error => error.includes(found.task.id)))
+        report.warnings.push(...all.warnings)
+        return success(fmt.checkResult(found.task, report))
       }
 
       case 'show': {

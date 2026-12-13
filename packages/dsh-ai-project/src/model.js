@@ -8,10 +8,18 @@
  * @module dsh-ai-project/src/model
  */
 
-import { parseFrontmatter, section } from './frontmatter.js'
+import { parseFrontmatter, parseList, section } from './frontmatter.js'
 
 /** Canonical turn values, in lifecycle order. */
 export const TURNS = Object.freeze(['human', 'agent', 'closed'])
+
+/** Authoritative workflow stages. */
+export const STAGES = Object.freeze([
+  'draft', 'spec-review', 'ready', 'executing', 'evidence', 'br-review', 'merged', 'closed',
+])
+
+/** Task kinds. */
+export const TASK_TYPES = Object.freeze(['feature', 'bug', 'refactor', 'research'])
 
 /** Legacy `status` values mapped to `turn` (read-only compatibility). */
 const LEGACY_STATUS = Object.freeze({
@@ -67,8 +75,29 @@ export function normalizeTurn(fields) {
   return { turn: 'human', warning: '缺少 turn，按 human 处理' }
 }
 
-/**
- * Numbered acceptance items under `## 验收契约`.
+/** Current turn implied by one stage. */
+export function turnForStage(stage) {
+  if (stage === 'executing' || stage === 'evidence') return 'agent'
+  if (stage === 'closed') return 'closed'
+  return 'human'
+}
+
+/** Legacy stage derivation when frontmatter has no valid `stage`. */
+export function deriveStage(turn, acceptance, records) {
+  if (turn === 'closed') return 'closed'
+  if (turn === 'agent') return 'executing'
+  if (acceptance.length === 0) return 'draft'
+  if (records === 0) return 'ready'
+  return 'br-review'
+}
+
+/** Parse one positive integer field, or 0 when absent/invalid. */
+function positiveInteger(value) {
+  const number = Number.parseInt(String(value ?? '').trim(), 10)
+  return Number.isInteger(number) && number > 0 ? number : 0
+}
+
+/** Numbered acceptance items under `## 验收契约`.
  *
  * @param {string} body - Markdown after the frontmatter.
  * @returns {string[]} item texts, in file order.
@@ -156,10 +185,29 @@ export function buildTask(input) {
 
   const title = (parsed.fields.get('title') ?? '').trim() || id
   const acceptance = acceptanceItems(parsed.body)
+  const records = countExecutionRecords(parsed.body)
+  const rawStage = (parsed.fields.get('stage') ?? '').trim().toLowerCase()
+  const hasStage = STAGES.includes(rawStage)
+  if (!hasStage && rawStage !== '') warnings.push(`stage 值非法（${rawStage}），按 turn 推导`)
+  // A valid stage is authoritative; turn is derived. Without a stage, keep the
+  // legacy turn and derive a compatibility stage from the contract.
+  if (hasStage && parsed.fields.get('turn') === undefined) {
+    const index = warnings.indexOf('缺少 turn，按 human 处理')
+    if (index !== -1) warnings.splice(index, 1)
+  }
+  const stage = hasStage ? rawStage : deriveStage(normalized.turn, acceptance, records)
+  const turn = hasStage ? turnForStage(stage) : normalized.turn
+  if (hasStage && normalized.turn !== turn) {
+    warnings.push(`turn（${normalized.turn}）与 stage（${stage}）不一致，按 stage 推导为 ${turn}`)
+  }
+  const type = ((parsed.fields.get('type') ?? '').trim().toLowerCase()) || 'feature'
 
   return {
     id,
     title,
+    number: positiveInteger(parsed.fields.get('number')),
+    type,
+    stage,
     idDeclared: declaredId !== '',
     declaredId,
     file: input.file,
@@ -172,14 +220,18 @@ export function buildTask(input) {
     raw: input.text,
     body: parsed.body,
     fields: parsed.fields,
-    turn: normalized.turn,
+    turn,
     warnings,
     priority: (parsed.fields.get('priority') ?? '').trim(),
     createdAt: (parsed.fields.get('created_at') ?? '').trim(),
     session: (parsed.fields.get('session') ?? '').trim(),
+    sop: (parsed.fields.get('sop') ?? '').trim(),
+    specs: parseList(parsed.fields.get('specs')),
+    deps: parseList(parsed.fields.get('deps')),
+    verify: parseList(parsed.fields.get('verify')),
     acceptance,
     outputs: countOutputs(parsed.body),
-    records: countExecutionRecords(parsed.body),
+    records,
   }
 }
 

@@ -21,6 +21,7 @@ The command is `/task`:
 | `/task init [name]` | create `AGENTS.md`, `tasks/`, `src/`, `tests/` (never overwrites) |
 | `/task new <title>` | create a Task shell with `turn: human` |
 | `/task show <id>` | contract summary, status, execution-record count |
+| `/task check <id>` | mechanical schema/contract/dep check |
 | `/task start <id>` | `human → agent`, only with a non-empty acceptance contract; per `dispatchMode`, runs a subagent and posts its result back, creates/starts a Task-owned session, injects into this session, or only flips `turn` |
 | `/task accept <id>` | `human → closed` |
 | `/task reject <id> <reason>` | append a dated review section, `human → agent` |
