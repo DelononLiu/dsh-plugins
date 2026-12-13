@@ -31,8 +31,10 @@
   - **添加工作区**对话框：home 列表直接列出已配置设备（按设备名，不再有「远程设备」包装层）→ 点进设备默认进入**远端 HOME**（不是设备默认目录）→ 逐级进入远端目录并确认；
   - 右侧边栏**远程文件**浏览器：导航到目录后点「打开为工作区」。
   两种方式都会在 `~/.dsh-remote-dev/<deviceId>/<远程路径>` 建镜像目录，作为普通工作区注册。
+- **内核 ≥0.3 的「添加工作区」入口**：0.3 把该入口拆成三个 directory-flow 洞，由 `dsh-host-directory-picker-auto` 的浏览器半边填充；本部署禁用 adaptive 行（它采样出的 `native` 列不出远端树），因此改由本插件的客户端面自己注册统一 Factory `directory.browser` + 三个洞的 occupant，把 in-app browse 对话框（含设备行）接回入口；页面全局 `__DSH_DIRECTORY_PICKER_BACKEND__` 存在时自动让位。
 - 在该工作区新建会话（仍为空会话时）会自动切到 **Remote** 模式；也可在模式选择器手动选。一个 preset 服务所有设备——**会话 cwd 里的 deviceId 决定设备**。
 - 会话里的标准 `bash/read/write/edit/grep/glob` 全部执行在远端；相对路径按会话的远端工作区解析，挂载路径会被翻译成远端 POSIX 路径。
+- **`host_exec`（宿主侧出口）**：preset 把文件与 shell 全部绑到远端后，宿主本机就没有工具了；`host_exec` 用宿主 `spawn(command, { shell: true })` 跑一条命令，默认工作目录是宿主 home（`workdir` 必须是宿主绝对路径），输出上限 256 KiB、超时即杀，返回与其它工具相同的 envelope。它**看不到远端文件**（会话工作区只是空镜像），只用于宿主侧的事：打开本地应用、跑本机工具链、查宿主文件系统。
 - 本地镜像目录**故意保持为空**：它只为让 DSH 校验 cwd 存在；真正的读写都走远端。
 - preset 与文件浏览/设置共用同一份 `devices.json`；没有挂载 cwd 且未配置 `device` 的会话会明确报错，不会在错误目录执行。
 
@@ -63,6 +65,7 @@
 - **不保存任何密钥**：SSH 的凭据来自 `~/.ssh/config` 的 identity 文件与 OpenSSH agent，WSL 走发行版用户。
 - 远程路径只接受绝对 POSIX 路径、≤4096 字符、无 NUL/换行；路径以 base64 嵌入脚本，文件名无法改变命令。所有路由**仅回环**。
 - **`ctx.fs` 按 mount 路由**：`resolve/stat/lstat/readText/readBytes/streamText/listDir/contains/processPath/fileUrl` 对 mount 路径与 `remote-dev:<device>:<path>` target 走设备；`writeText/editText` 走远端临时文件 + rename，写 intent/version 由内核 target version 约束，edit 另加 sha256 防线；其它路径逐字节委托本地 provider。因此宿主侧命令（如 `dsh-ai-project` 的 `/task`）看到的是远端项目，而不是空镜像。
+- **`processPath` 返回 mount 路径（宿主拼写），不是远端 POSIX 路径**：内核 ≥0.3 用 `processPath(resolve(cwd))` 作为新会话 header 记录的 cwd（`SessionHeader.cwd`），而工作区注册表用本机 `realpath` 校验该 header；远端拼写在本机不存在，新建会话必然 `session/workspace-attach-failed`（`its cwd '/home/…' does not resolve`）。远端世界靠 target key 访问设备、不依赖这个拼写；需要「宿主路径 → 远端路径」的地方用 `processPathFromHostPath`。
 - 协议层：SSH 由设备 `transport` 决定——
   - `auto`（默认）：预检决定，`ssh -G` 展开出 hostname/user/port/identityfile/proxyjump/proxycommand 后，有 ProxyJump / ProxyCommand / 只有加密私钥且无 agent 时落回系统 `ssh`，否则走 ssh2；决定在连接前做出，不做事后重试，每设备记录一次原因。
   - `ssh2`：进程内 ssh2 客户端，一设备一条连接（keepalive + 断线重连），`exec` / 常驻 shell / 远端 PTY 都是该连接上的 channel；主机密钥按 `known_hosts` 校验（支持 hashed 条目），`accept-new` 才记录新主机，不匹配一律失败。

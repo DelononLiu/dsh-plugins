@@ -20,10 +20,12 @@ import { createRoute } from './src/routes.js'
 import { mountBrowsePicker, patchDirectoryPicker } from './src/picker.js'
 import { buildTools } from './src/tools.js'
 import { mountOptionsOf, prepareWorkspaceMount } from './src/world-paths.js'
-import { normalizeRemote } from './src/mount.js'
+import { deviceIdOfMount, normalizeRemote } from './src/mount.js'
 import { installFsBridge } from './src/fs-bridge.js'
 import { installWorkspaceFilesBridge } from './src/workspace-files.js'
 import { installTerminalRedirect } from './src/terminal.js'
+import { installWorkspaceTitlePrefix } from './src/workspace-title.js'
+import { installRemotePresetDefault } from './src/preset-default.js'
 import { createTransportResolver } from './src/transport/index.js'
 
 /** Cordis plugin name (the loader row id is `remote-dev`). */
@@ -82,6 +84,16 @@ export function apply(ctx, rawConfig) {
         const created = await registry.create(mountPath)
         const workspace = created?.workspace ?? created?.value?.workspace ?? created
         if (typeof workspace?.workspaceId === 'string') workspaceId = workspace.workspaceId
+        // Remote workspaces carry a leading underscore so the sidebar separates
+        // them from local checkouts at a glance. `create()` hands back a detached
+        // view on some kernels, so take the live entity from the registry.
+        const live = typeof workspaceId === 'string' && typeof registry.get === 'function'
+          ? registry.get(workspaceId)
+          : workspace
+        if (typeof live?.setTitle === 'function') {
+          const title = String(live.title ?? '')
+          if (title !== '' && !title.startsWith('_')) await live.setTitle('_' + title)
+        }
         registered = true
       } else {
         note = 'the workspace registry is unavailable; add "' + mountPath + '" as a workspace manually'
@@ -91,6 +103,52 @@ export function apply(ctx, rawConfig) {
     }
     return { mountPath, workspaceId, registered, note, remotePath: normalizeRemote(remotePath) }
   }
+
+  // Workspaces mounted before this rule existed get the same marker once; the
+  // processed ids persist so a deliberate rename is never undone on restart.
+  // A Session created on a mount workspace starts in the Remote preset: the
+  // choice is made where the Session is born, so the mode chip and the first
+  // turn are already remote instead of being corrected afterwards.
+  ctx.inject(['sessionController', 'workspaceRegistry'], (scope) => {
+    scope.effect(
+      () => installRemotePresetDefault(scope.sessionController, scope.workspaceRegistry, mountOptionsOf(config), scope.logger),
+      'dsh-remote-dev: remote preset for mount workspaces',
+    )
+  })
+
+  ctx.inject(['workspaceRegistry'], (scope) => {
+    scope.effect(
+      () => installWorkspaceTitlePrefix(scope.workspaceRegistry, mountOptionsOf(config), scope.logger),
+      'dsh-remote-dev: remote workspace title at creation',
+    )
+    scope.effect(() => {
+      let disposed = false
+      const run = async () => {
+        try {
+          const registry = scope.workspaceRegistry
+          const seen = readTitleGuard(config)
+          let changed = false
+          for (const workspace of registry.list()) {
+            if (disposed) return
+            const id = String(workspace?.id ?? workspace?.workspaceId ?? '')
+            if (id === '' || seen.has(id)) continue
+            if (deviceIdOfMount(workspace.path, mountOptionsOf(config)) === undefined) continue
+            seen.add(id)
+            changed = true
+            const title = String(workspace.title ?? '')
+            if (title !== '' && !title.startsWith('_') && typeof workspace.setTitle === 'function') {
+              await workspace.setTitle('_' + title)
+            }
+          }
+          if (changed) writeTitleGuard(config, seen)
+        } catch (error) {
+          scope.logger?.warn?.('dsh-remote-dev: remote workspace title pass failed: ' + messageOf(error))
+        }
+      }
+      run()
+      return () => { disposed = true }
+    }, 'dsh-remote-dev: remote workspace titles')
+  })
 
   ctx.effect(
     () => ctx.webServer.register(createRoute({ store, runner, config, mountWorkspace })),
@@ -167,6 +225,43 @@ export function apply(ctx, rawConfig) {
   ctx.logger?.info?.('dsh-remote-dev: mounted devices=' + file)
 }
 
+
+/**
+ * The set of remote workspaces already marked with the leading underscore.
+ *
+ * @param {object} config resolved plugin config.
+ * @returns {Set<string>}
+ */
+function readTitleGuard(config) {
+  try {
+    const parsed = JSON.parse(readFileSync(titleGuardFile(config), 'utf8'))
+    return new Set(Array.isArray(parsed?.ids) ? parsed.ids.map(String) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+/**
+ * @param {object} config
+ * @param {Set<string>} ids
+ */
+function writeTitleGuard(config, ids) {
+  try {
+    const file = titleGuardFile(config)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify({ ids: [...ids] }, null, 2) + '\n', 'utf8')
+  } catch {
+    // the marker is best effort: a failed write only means one extra rename
+  }
+}
+
+/**
+ * @param {object} config
+ * @returns {string}
+ */
+function titleGuardFile(config) {
+  return join(dirname(resolveDeviceFile(config, process.env)), 'title-prefix.json')
+}
 
 /**
  * Read an optional service without failing when it is absent.

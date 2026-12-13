@@ -1761,22 +1761,28 @@ window.__ModuleLoader__.load({
           const sync = () => {
             if (disposed) return
             const list = sessions.list.getSnapshot()
-            if (list?.phase !== 'ready') return
-            const sessionId = mainViewSessionId(list.byId)
-            if (sessionId === undefined) return
-            const summary = list.byId?.[sessionId]
-            if (summary?.blank !== true) return
-            if (!isMountCwd(summary.cwd)) return
-            if (presetOf(summary, list.projectionsBySession?.[sessionId]) === WORLD_PRESET) return
-            if (attempted.has(sessionId)) return
-            attempted.add(sessionId)
-            Promise.resolve(api.select(sessionId, WORLD_PRESET)).then((result) => {
-              if (result?.ok === false) {
-                ctx.logger?.info?.('dsh-remote-dev: remote world refused for ' + sessionId)
-              }
-            }, (failure) => {
-              ctx.logger?.warn?.('dsh-remote-dev: remote world selection failed: ' + messageOf(failure))
-            })
+            const byId = list?.byId
+            if (byId === undefined || byId === null) return
+            // Every blank Session that sits on a mount belongs to the remote
+            // world, not just the one the centre column happens to show: the
+            // hero creates the blank before the composer is even usable, and
+            // the mode chip has to read "Remote" by then.
+            for (const summary of Object.values(byId)) {
+              if (summary === undefined || summary === null || summary.blank !== true) continue
+              const sessionId = typeof summary.id === 'string' ? summary.id : undefined
+              if (sessionId === undefined) continue
+              if (attempted.has(sessionId)) continue
+              if (!isMountCwd(summary.cwd)) continue
+              if (presetOf(summary, list.projectionsBySession?.[sessionId]) === WORLD_PRESET) continue
+              attempted.add(sessionId)
+              Promise.resolve(api.select(sessionId, WORLD_PRESET)).then((result) => {
+                if (result?.ok === false) {
+                  ctx.logger?.info?.('dsh-remote-dev: remote world refused for ' + sessionId)
+                }
+              }, (failure) => {
+                ctx.logger?.warn?.('dsh-remote-dev: remote world selection failed: ' + messageOf(failure))
+              })
+            }
           }
           ctx.effect(() => {
             const stop = sessions.list.subscribe(sync)

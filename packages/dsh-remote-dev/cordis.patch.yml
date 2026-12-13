@@ -35,8 +35,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: remote-ssh
-        name: Remote
-        description: '自动应用：工作区是 remote-dev 挂载的远程目录时，bash/read/write/edit/grep/glob 全部在远端设备执行。'
+        name: 远程模式
+        description: '自动应用：工作区是 remote-dev 挂载的远程目录时，bash/read/write/edit/grep/glob 全部在远端设备执行；host_exec 留在宿主本机。'
         order: 3
         plugins:
           - id: persona
@@ -50,7 +50,11 @@
                 remote POSIX tools and take POSIX paths on that device; relative
                 paths resolve against this session's remote workspace. The local
                 directory the session shows is a mount point standing in for the
-                remote folder: pass remote paths to the tools.
+                remote folder: pass remote paths to the tools. host_exec is the one
+                exception: it runs a shell command on the HOST machine (the computer
+                running DSH), for host-only work such as opening a local app or using
+                host tooling; it starts in the host home, and the remote tree is not
+                visible to it.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
