@@ -76,14 +76,27 @@ async function startTaskSubagent(ctx, invocation, task, config) {
     throw new Error('当前命令没有所属会话')
   }
   const subagents = readService(ctx, 'subagents')
-  if (subagents === undefined || typeof subagents.start !== 'function') {
+  if (subagents === undefined || (typeof subagents.start !== 'function'
+    && typeof subagents.startContinuable !== 'function')) {
     throw new Error('Host subagents 服务不可用，无法启动子 Agent')
   }
   const title = `[task] ${task.title}`.slice(0, 80)
+  const signal = new AbortController().signal
+  // Prefer a durable worker so a return/rework can reach the same child. The
+  // continuable child reports back through task_submit, not run.result.
+  if (typeof subagents.startContinuable === 'function') {
+    const started = await subagents.startContinuable({
+      provider: config.subagentProvider,
+      label: title,
+      request: { parent, prompt: [{ type: 'text', text: dispatchText(task) }] },
+      signal,
+    })
+    return { mode: 'subagent', sessionId: started.childId, title }
+  }
   const run = await subagents.start(config.subagentProvider, {
     parent,
     prompt: [{ type: 'text', text: dispatchText(task) }],
-    signal: new AbortController().signal,
+    signal,
     label: title,
   })
   void (async () => {
@@ -221,12 +234,24 @@ export function apply(ctx, rawConfig) {
             return { mode: 'current' }
           }
       const cwd = invocation?.agent?.session?.header?.cwd
+      const resumeWorker = async (task, reason) => {
+        if (task.session === '') return
+        const subagents = readService(ctx, 'subagents')
+        if (subagents === undefined || typeof subagents.sendMessage !== 'function') {
+          throw new Error('Host subagents.sendMessage 不可用')
+        }
+        await subagents.sendMessage(invocation.agent, task.session, [
+          { type: 'text', text: `Task ${task.id} 被打回：${reason}
+请修复后重新 task_submit。` },
+        ], { signal: new AbortController().signal })
+      }
       return await runTaskCommand({
         rawInput: invocation?.rawInput ?? '',
         cwd,
         config,
         fs: ctx.fs,
         dispatch,
+        resumeWorker,
       })
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : String(caught)
@@ -283,7 +308,12 @@ export function apply(ctx, rawConfig) {
   // Model-facing access is a separate, explicit surface: tools enter the
   // conversation only when the model calls them; `/task` results stay UI-only.
   ctx.inject(['tools'], scope => {
-    for (const tool of buildTaskTools({ config, fs: ctx.fs })) {
+    for (const tool of buildTaskTools({
+      config,
+      fs: ctx.fs,
+      shell: readService(ctx, 'shell'),
+      agents: readService(ctx, 'agents'),
+    })) {
       scope.effect(
         () => scope.tools.register(tool),
         'dsh-ai-project: ' + tool.name,

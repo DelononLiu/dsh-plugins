@@ -237,6 +237,7 @@ export async function runTaskCommand(options = {}) {
     now = () => new Date(),
     fs,
     dispatch,
+    resumeWorker,
     model = defaultModel,
     format: fmt = defaultFormat,
   } = options
@@ -415,7 +416,18 @@ export async function runTaskCommand(options = {}) {
           target,
         )
         await project.writeTask(found.tasksDir, task, text)
-        return success(fmt.stage(task, task.stage, target, { note: `原因：${parsed.reason}` }))
+        let warning
+        if (target === 'executing' && typeof resumeWorker === 'function') {
+          try {
+            await resumeWorker({ ...task, session: task.session }, parsed.reason)
+          } catch (caught) {
+            warning = `Worker 恢复失败：${caught instanceof Error ? caught.message : String(caught)}`
+          }
+        }
+        return success(fmt.stage(task, task.stage, target, {
+          note: `原因：${parsed.reason}`,
+          ...(warning === undefined ? {} : { warning }),
+        }))
       }
 
       case 'close': {

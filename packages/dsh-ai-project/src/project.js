@@ -502,6 +502,24 @@ export function appendReview(text, heading, reason) {
   return appendSection(text, heading, body)
 }
 
+/** Append one bullet to the existing `## 执行记录` section. */
+export function appendExecutionRecord(text, line) {
+  const source = String(text ?? '')
+  const eol = source.includes('\r\n') ? '\r\n' : '\n'
+  const lines = source.split(/\r?\n/u)
+  const start = lines.findIndex(value => /^##\s+执行记录\s*$/u.test(value))
+  const bullet = `- ${String(line).replace(/\s*\r?\n\s*/gu, ' ')}`
+  if (start === -1) return appendSection(source, '执行记录', bullet)
+  let end = lines.length
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^##\s+/u.test(lines[index])) { end = index; break }
+  }
+  let insert = end
+  while (insert > start + 1 && lines[insert - 1].trim() === '') insert -= 1
+  lines.splice(insert, 0, bullet)
+  return lines.join(eol)
+}
+
 /** Versioned SOP file for `name@version`; version N maps to N.json. */
 export function sopPathFor(sop) {
   const match = /^([a-z0-9][a-z0-9-]*)@(\d+)$/u.exec(String(sop ?? '').trim())
@@ -586,5 +604,6 @@ export function createProject(fs) {
     setNumber,
     setStage,
     appendReview,
+    appendExecutionRecord,
   }
 }

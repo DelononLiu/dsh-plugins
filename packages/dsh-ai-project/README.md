@@ -87,6 +87,8 @@ When the Host `tools` service is composed, the plugin also registers:
 | --- | --- |
 | `task_list` | all Tasks (including closed), optional `turn` filter and `limit` (default 50, max 200); returns ids, turns, derived states, titles |
 | `task_show` | one Task's full file (contract + execution records) by exact id |
+| `task_context` | fixed read-only context: AGENTS.md + Task + specs + SOP + skills list |
+| `task_submit` | run verify, write evidence, `executing → br-review`, notify the parent |
 
 Tools enter the conversation only when the model calls them; they share the same `ctx.fs` project world and never run an external command.
 

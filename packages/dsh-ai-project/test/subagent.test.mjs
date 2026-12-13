@@ -99,3 +99,33 @@ test('missing subagents service leaves the Task claimed with a warning', async t
     (await import('node:path')).join(dir, 'tasks', `${id}.md`), 'utf8')
   assert.match(text, /^turn: agent$/mu)
 })
+
+test('start prefers a continuable worker and return resumes it', async t => {
+  const { readFile, writeFile } = await import('node:fs/promises')
+  const { join } = await import('node:path')
+  const dir = await project(t)
+  const id = 'task-20261214-continuable'
+  await writeTask(dir, { id, title: 'Continuable', turn: 'human', acceptance: ['one'] })
+  const calls = { startContinuable: [], sendMessage: [] }
+  const subagents = {
+    async startContinuable(request) {
+      calls.startContinuable.push(request)
+      return { childId: 'session-child', messageId: 'm1' }
+    },
+    async sendMessage(...args) { calls.sendMessage.push(args) },
+  }
+  const parent = { session: { id: 'session-parent', header: { cwd: dir } }, followup() {} }
+  const app = boot({ root: dir, dispatchMode: 'subagent' }, { subagents })
+  const started = await invoke(app.definitions[0], { agent: parent, rawInput: `start ${id}` })
+  assert.equal(started.kind, 'success')
+  assert.equal(calls.startContinuable.length, 1)
+  assert.equal(calls.startContinuable[0].provider, 'spawn')
+  const path = join(dir, 'tasks', `${id}.md`)
+  assert.match(await readFile(path, 'utf8'), /^session: session-child$/mu)
+  await writeFile(path, (await readFile(path, 'utf8')).replace('stage: executing', 'stage: br-review'))
+  const returned = await invoke(app.definitions[0], { agent: parent, rawInput: `return ${id} 缺少异常路径` })
+  assert.equal(returned.kind, 'success')
+  assert.equal(calls.sendMessage.length, 1)
+  assert.equal(calls.sendMessage[0][1], 'session-child')
+  assert.match(calls.sendMessage[0][2][0].text, /缺少异常路径/u)
+})

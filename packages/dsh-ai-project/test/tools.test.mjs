@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { boot, project, writeTask } from './helpers.mjs'
+import { boot, project, run, writeTask } from './helpers.mjs'
 
 /** Execute one registered tool as the model would. */
 function call(tool, args, dir) {
@@ -12,7 +12,7 @@ function call(tool, args, dir) {
 test('registers task_list and task_show with model-facing schemas', async t => {
   const dir = await project(t)
   const app = boot({ root: dir })
-  assert.deepEqual(app.toolDefinitions.map(tool => tool.name), ['task_list', 'task_show'])
+  assert.deepEqual(app.toolDefinitions.map(tool => tool.name), ['task_list', 'task_show', 'task_context', 'task_submit'])
   const list = app.toolDefinitions[0]
   const show = app.toolDefinitions[1]
   assert.equal(list.parameters.type, 'object')
@@ -82,4 +82,95 @@ test('task_show returns the exact Task file and rejects unknown ids', async t =>
 
   await assert.rejects(call(show, { id: 'missing' }, dir), /没有匹配 "missing" 的 Task/u)
   await assert.rejects(call(show, {}, dir), /id is required/u)
+})
+
+test('task_context returns the fixed Task context', async t => {
+  const { mkdir, writeFile } = await import('node:fs/promises')
+  const { join } = await import('node:path')
+  const dir = await project(t)
+  await run(dir, 'init')
+  await mkdir(join(dir, 'specs'), { recursive: true })
+  await writeFile(join(dir, 'specs', 'auth.md'), '# auth spec\n')
+  const made = await run(dir, 'new Context task')
+  const id = /T\d{4}-[a-z0-9-]+/u.exec(made.text)[0]
+  const path = join(dir, 'tasks', `${id}.md`)
+  const text = (await (await import('node:fs/promises')).readFile(path, 'utf8'))
+    .replace('（待补：每条一个可机械判定的验收；补完再 /task start）', '1. one')
+    .replace('verify: []', 'verify: ["A1: node --test tests/a.test.mjs"]')
+    .replace('created_at:', 'sop: bugfix@1\nspecs: [specs/auth.md]\ncreated_at:')
+  await writeFile(path, text)
+  const app = boot({ root: dir })
+  const tool = app.toolDefinitions.find(definition => definition.name === 'task_context')
+  const result = await tool.execute({ id }, { agent: { session: { id: 'child', header: { cwd: dir } } } })
+  assert.match(result.text, /AGENTS\.md/u)
+  assert.match(result.text, /auth spec/u)
+  assert.match(result.text, /bugfix/u)
+  assert.match(result.text, new RegExp(id, 'u'))
+})
+
+test('task_submit runs verify, writes evidence, advances and notifies parent', async t => {
+  const { access, readFile } = await import('node:fs/promises')
+  const { join } = await import('node:path')
+  const dir = await project(t)
+  await run(dir, 'init')
+  const made = await run(dir, 'new Submit task')
+  const id = /T\d{4}-[a-z0-9-]+/u.exec(made.text)[0]
+  const path = join(dir, 'tasks', `${id}.md`)
+  await writeFile(path, (await readFile(path, 'utf8'))
+    .replace('（待补：每条一个可机械判定的验收；补完再 /task start）', '1. one')
+    .replace('verify: []', 'verify: ["A1: node --test tests/a.test.mjs"]')
+    .replace('created_at:', 'sop: bugfix@1\ncreated_at:'))
+  await run(dir, `submit ${id}`)
+  await run(dir, `approve ${id}`)
+  await run(dir, `start ${id}`)
+
+  const followups = []
+  const parent = { followup(message) { followups.push(message) } }
+  const shell = {
+    resolve: request => request,
+    async run() { return { exitCode: 0, timedOut: false, stdout: { text: 'ok' }, stderr: { text: '' }, signal: null } },
+  }
+  const app = boot({ root: dir }, { shell, agents: { get: id => id === 'parent' ? parent : undefined } })
+  const tool = app.toolDefinitions.find(definition => definition.name === 'task_submit')
+  const result = await tool.execute({ id, summary: 'fixed login' }, {
+    agent: { session: { id: 'child', header: { cwd: dir, parentSession: 'parent' } } },
+  })
+  assert.match(result.text, /stage → br-review/u)
+  const text = await readFile(path, 'utf8')
+  assert.match(text, /^stage: br-review$/mu)
+  assert.match(text, /fixed login/u)
+  assert.match(text, /verify A1 通过/u)
+  const evidence = text.match(/evidence\/[^；\s]+\/verify-[^；\s]+\.json/u)
+  assert.ok(evidence !== null)
+  await access(join(dir, evidence[0]))
+  assert.equal(followups.length, 1)
+  assert.equal(followups[0].source.kind, 'plugin:dsh-ai-project')
+  assert.match(followups[0].content[0].text, /stop="submitted"/u)
+})
+
+test('task_submit failure leaves the Task executing and writes failed evidence', async t => {
+  const { readFile } = await import('node:fs/promises')
+  const { join } = await import('node:path')
+  const dir = await project(t)
+  await run(dir, 'init')
+  const made = await run(dir, 'new Fail verify')
+  const id = /T\d{4}-[a-z0-9-]+/u.exec(made.text)[0]
+  const path = join(dir, 'tasks', `${id}.md`)
+  await writeFile(path, (await readFile(path, 'utf8'))
+    .replace('（待补：每条一个可机械判定的验收；补完再 /task start）', '1. one')
+    .replace('verify: []', 'verify: ["A1: false"]')
+    .replace('created_at:', 'sop: bugfix@1\ncreated_at:'))
+  await run(dir, `submit ${id}`)
+  await run(dir, `approve ${id}`)
+  await run(dir, `start ${id}`)
+  const shell = {
+    resolve: request => request,
+    async run() { return { exitCode: 1, timedOut: false, stdout: { text: '' }, stderr: { text: 'no' }, signal: null } },
+  }
+  const app = boot({ root: dir }, { shell, agents: { get: () => undefined } })
+  const tool = app.toolDefinitions.find(definition => definition.name === 'task_submit')
+  await assert.rejects(tool.execute({ id, summary: 'bad' }, {
+    agent: { session: { id: 'child', header: { cwd: dir } } },
+  }), /verify 失败/u)
+  assert.match(await readFile(path, 'utf8'), /^stage: executing$/mu)
 })
