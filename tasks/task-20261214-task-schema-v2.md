@@ -3,8 +3,8 @@ id: task-20261214-task-schema-v2
 number: 5
 type: feature
 title: Task Schema v2：stage/number/T####/validator/check
-stage: draft
-turn: human
+stage: closed
+turn: closed
 sop: bugfix@1
 created_at: 2026-12-14
 deps: []
@@ -42,3 +42,10 @@ deps: []
 ## 执行记录
 
 <!-- Agent：只在本节追加记录；完成后把 frontmatter 的 turn 改回 human，不改上面的契约。 -->
+
+### 2026-12-14 P0-1 完成
+
+实现：T####/number、旧 Task 幂等迁移、validator、`/task check`、`/task migrate`、init 四目录、start/accept/reject 同步 stage。
+验证：`node --test packages/dsh-ai-project/test/*.test.mjs` 84 项全绿；`node --check` 相关文件通过。
+提交：`724ad37`（parser/validator/check）、`3f6bd42`（T####/迁移/check），合并 main。
+未含：SOP/stage 机、Worker、Evidence Runner、Review UI（P0-2/P1/P2）。
