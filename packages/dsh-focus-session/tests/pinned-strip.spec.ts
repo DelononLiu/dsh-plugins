@@ -301,13 +301,13 @@ describe('startPinnedStrip', () => {
     })
   })
 
-  it('disposer 清理：退订、移除置顶区与样式', () => {
+  it('disposer 清理：退订、移除置顶区（样式常驻）', () => {
     const dispose = startPinnedStrip(makeDeps(h))
     const strip = stripEl()
     expect(strip).not.toBeNull()
     dispose()
     expect(stripEl()).toBeNull()
-    expect(document.querySelector('style[data-plugin-css="@dsh-focus-session/pinned-strip"]')).toBeNull()
+    expect(document.querySelector('style[data-plugin-css="@dsh-focus-session/pinned-strip"]')).not.toBeNull()
   })
 
   it('运行中会话 → 状态槽渲染追逐矩阵，tooltip 带「运行中」；空闲行无点、纯标题', () => {

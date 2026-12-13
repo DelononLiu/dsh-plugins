@@ -164,13 +164,18 @@ function activeCss(): string {
 /** 幂等注入样式（已注入则跳过）。返回移除函数。 */
 function injectCss(): () => void {
   if (typeof document === 'undefined') return () => {}
-  if (document.querySelector(CSS_TAG_SELECTOR) !== null) return () => {}
-  const tag = document.createElement('style')
-  tag.dataset.plugin = 'dsh-focus-session'
-  tag.dataset.pluginCss = '@dsh-focus-session/active-strip'
-  tag.textContent = activeCss()
-  document.head.appendChild(tag)
-  return () => tag.remove()
+  let tag = document.querySelector<HTMLStyleElement>(CSS_TAG_SELECTOR)
+  if (tag === null) {
+    tag = document.createElement('style')
+    tag.dataset.plugin = 'dsh-focus-session'
+    tag.dataset.pluginCss = '@dsh-focus-session/active-strip'
+    document.head.appendChild(tag)
+  }
+  const css = activeCss()
+  // 样式常驻且按内容对齐：条带反复挂载（React 重排、自愈重插）时，旧实现会因为
+  // 「已存在就跳过、dispose 又删掉」把样式带走，留下无样式的裸文本行。
+  if (tag.textContent !== css) tag.textContent = css
+  return () => {}
 }
 
 /** 活跃区根元素（首次构建：标题 + 行列表容器）。 */

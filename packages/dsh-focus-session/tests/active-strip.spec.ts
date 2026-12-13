@@ -435,7 +435,7 @@ describe('startActiveStrip', () => {
     dispose()
   })
 
-  it('dispose 后移除 DOM 与样式标签', () => {
+  it('dispose 后移除 DOM，样式常驻（另一个条带可能仍在用）', () => {
     buildSidebar()
     h.ids = ['a']
     h.byId = { a: { updatedAt: 1 } }
@@ -443,6 +443,6 @@ describe('startActiveStrip', () => {
     expect(stripEl()).not.toBeNull()
     dispose()
     expect(stripEl()).toBeNull()
-    expect(document.querySelector('style[data-plugin-css="@dsh-focus-session/active-strip"]')).toBeNull()
+    expect(document.querySelector('style[data-plugin-css="@dsh-focus-session/active-strip"]')).not.toBeNull()
   })
 })
