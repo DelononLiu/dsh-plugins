@@ -240,5 +240,5 @@ export function noTasks() {
 
 /** One-line command usage. */
 export function usage() {
-  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | start <id> | accept <id> | reject <id> <原因>]'
+  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | migrate | start <id> | accept <id> | reject <id> <原因>]'
 }

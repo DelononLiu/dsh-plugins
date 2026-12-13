@@ -147,6 +147,49 @@ async function overviewText(root, config, project, fmt) {
   return fmt.overview({ tasks: scan.tasks, skipped: scan.skipped, nextLimit: config.nextLimit })
 }
 
+/** Stable order for one-time number allocation. */
+function numberOrder(tasks) {
+  return [...tasks].sort((left, right) => {
+    const byDate = left.createdAt.localeCompare(right.createdAt)
+    return byDate !== 0 ? byDate : left.id.localeCompare(right.id)
+  })
+}
+
+/**
+ * Idempotently add missing number/stage fields. Existing numbers are never
+ * changed; missing ones take the smallest unused positive integer in creation
+ * order.
+ */
+async function ensureTaskNumbers(project, root, tasks, tasksDir) {
+  const ordered = numberOrder(tasks)
+  const used = new Set(tasks.map(task => task.number).filter(number => number > 0))
+  let next = 1
+  let changed = 0
+  for (const task of ordered) {
+    if (task.number > 0 && task.fields.get('stage') !== undefined) continue
+    let text = task.raw
+    if (task.number === 0) {
+      while (used.has(next)) next += 1
+      text = project.setNumber(text, next)
+    }
+    if (task.fields.get('stage') === undefined) text = project.setStage(text, task.stage)
+    try {
+      await project.writeTask(tasksDir, task, text)
+    } catch (error) {
+      if (error instanceof ProjectError) {
+        throw new ProjectError('stale', '编号迁移遇到并发写；请重试 /task migrate')
+      }
+      throw error
+    }
+    if (task.number === 0) {
+      used.add(next)
+      next += 1
+    }
+    changed += 1
+  }
+  return changed
+}
+
 /**
  * Execute one `/task` invocation.
  *
@@ -220,17 +263,35 @@ export async function runTaskCommand(options = {}) {
 
       case 'new': {
         if (rest === '') return error('/task new 需要标题')
-        const scan = await project.scanTasks(root, config.tasksDir)
+        let scan = await project.scanTasks(root, config.tasksDir)
+        if (scan.dirExists && scan.tasks.some(task => task.number === 0 || task.fields.get('stage') === undefined)) {
+          await ensureTaskNumbers(project, root, scan.tasks, scan.tasksDir)
+          scan = await project.scanTasks(root, config.tasksDir)
+        }
         const existing = new Set()
         for (const task of scan.tasks) {
           existing.add(task.id)
           existing.add(task.fileStem)
         }
+        const number = scan.tasks.reduce((max, task) => Math.max(max, task.number), 0) + 1
         const date = now()
-        const id = project.newTaskId(rest, date, existing)
-        const text = project.makeTaskText({ id, title: rest, createdAt: project.formatDate(date) })
+        const id = project.newTaskId(rest, date, existing, number)
+        const text = project.makeTaskText({
+          id,
+          number,
+          type: 'feature',
+          title: rest,
+          createdAt: project.formatDate(date),
+        })
         const created = await project.createTask(root, config.tasksDir, id, text)
-        return success(fmt.created({ id, turn: 'human' }, project.relativePath(root, created.target)))
+        return success(fmt.created({ id, number, turn: 'human' }, project.relativePath(root, created.target)))
+      }
+
+      case 'migrate': {
+        const scan = await project.scanTasks(root, config.tasksDir)
+        if (!scan.dirExists) return success(fmt.noTasksDir(await project.tasksDirLabel(root, config.tasksDir)))
+        const changed = await ensureTaskNumbers(project, root, scan.tasks, scan.tasksDir)
+        return success(`✓ 编号/stage 迁移完成：${changed} 个文件更新`)
       }
 
       case 'check': {
@@ -241,6 +302,9 @@ export async function runTaskCommand(options = {}) {
         const all = validateTasks((await project.scanTasks(root, config.tasksDir)).tasks)
         report.errors.push(...all.errors.filter(error => error.includes(found.task.id)))
         report.warnings.push(...all.warnings)
+        for (const spec of found.task.specs) {
+          if (!(await project.fileExists(root, spec))) report.errors.push(`specs 文件不存在：${spec}`)
+        }
         return success(fmt.checkResult(found.task, report))
       }
 
@@ -265,7 +329,7 @@ export async function runTaskCommand(options = {}) {
           return error(`验收契约为空，不能派发；先补「验收契约」再 /task start ${task.id}`)
         }
         const relPath = project.relativePath(root, task.target)
-        const startedText = project.setTurn(task.raw, 'agent')
+        const startedText = project.setStage(project.setTurn(task.raw, 'agent'), 'executing')
         const started = await project.writeTask(found.tasksDir, task, startedText)
         let warning
         let dispatched
@@ -314,7 +378,7 @@ export async function runTaskCommand(options = {}) {
         const found = await findTask(root, config, parsed.id, project, fmt)
         const task = found.task
         if (task.turn !== 'human') return stateError('accept', task)
-        await project.writeTask(found.tasksDir, task, project.setTurn(task.raw, 'closed'))
+        await project.writeTask(found.tasksDir, task, project.setStage(project.setTurn(task.raw, 'closed'), 'closed'))
         return success(fmt.moved(task, 'human', 'closed'))
       }
 
@@ -325,7 +389,7 @@ export async function runTaskCommand(options = {}) {
         const task = found.task
         if (task.turn !== 'human') return stateError('reject', task)
         const heading = `评审意见（${project.formatDateTime(now())}）`
-        const text = project.appendReview(project.setTurn(task.raw, 'agent'), heading, parsed.reason)
+        const text = project.setStage(project.appendReview(project.setTurn(task.raw, 'agent'), heading, parsed.reason), 'executing')
         await project.writeTask(found.tasksDir, task, text)
         return success(fmt.rejected(task, {
           relPath: project.relativePath(root, task.target),

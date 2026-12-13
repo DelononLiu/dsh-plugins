@@ -26,7 +26,7 @@ export const inject = ['commands', 'fs']
 const DESCRIPTION = 'Task queue in project files: define, dispatch, judge'
 
 /** Free-form input hint; the plugin owns its own grammar after the name. */
-const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | start <id> | accept <id> | reject <id> <原因>'
+const INPUT_HINT = 'list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | migrate | start <id> | accept <id> | reject <id> <原因>'
 
 /** Flatten the final assistant blocks of a subagent result. */
 function resultText(result) {

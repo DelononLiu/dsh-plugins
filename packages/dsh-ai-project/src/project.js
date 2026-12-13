@@ -245,7 +245,7 @@ export async function writeTask(fs, tasksDir, task, text) {
  * @returns {Promise<{ target: object, version: string }>}
  */
 export async function createTask(fs, root, tasksDir, id, text) {
-  if (!/^[a-z0-9][a-z0-9-]{0,127}$/u.test(id)) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/u.test(id)) {
     throw new ProjectError('bad-id', `Task id 非法：${id}`)
   }
   const dir = await resolveTasksDir(fs, root, tasksDir)
@@ -295,16 +295,15 @@ function slugify(title) {
  * @param {Iterable<string>} existingIds - declared ids and existing file stems.
  * @returns {string} unique id.
  */
-export function newTaskId(title, date, existingIds = []) {
-  const day = formatDate(date).replace(/-/gu, '')
+export function newTaskId(title, date, existingIds = [], number = 1) {
   const slug = slugify(title)
   const fallback = `${pad(date.getHours())}${pad(date.getMinutes())}`
-  const base = `task-${day}-${slug === '' ? fallback : slug}`
+  const base = `T${String(number).padStart(4, '0')}-${slug === '' ? fallback : slug}`
   const used = new Set([...existingIds].map(value => String(value).toLowerCase()))
-  if (!used.has(base)) return base
+  if (!used.has(base.toLowerCase())) return base
   for (let n = 2; n < 1000; n += 1) {
     const id = `${base}-${n}`
-    if (!used.has(id)) return id
+    if (!used.has(id.toLowerCase())) return id
   }
   throw new ProjectError('id-exhausted', `无法生成唯一 Task id：${base}`)
 }
@@ -322,19 +321,23 @@ function renderScalar(value) {
 /**
  * Render a new Task file from the contract template.
  *
- * @param {{ id: string, title: string, createdAt: string, priority?: string, related?: string, turn?: string }} input
+ * @param {{ id: string, number?: number, type?: string, title: string, createdAt: string, priority?: string, related?: string, turn?: string }} input
  * @returns {string}
  */
 export function makeTaskText(input) {
   const lines = [
     '---',
     `id: ${input.id}`,
+    ...(input.number === undefined ? [] : [`number: ${input.number}`]),
+    `type: ${input.type ?? 'feature'}`,
     `title: ${renderScalar(input.title)}`,
+    'stage: draft',
     `turn: ${input.turn ?? 'human'}`,
   ]
   if (input.priority) lines.push(`priority: ${input.priority}`)
   lines.push(`created_at: ${input.createdAt}`)
   if (input.related) lines.push(`related: ${input.related}`)
+  lines.push('verify: []')
   lines.push(
     '---',
     '',
@@ -437,7 +440,22 @@ export async function initProject(fs, root, options = {}) {
   await ensureDirectory(tasksTarget, `${tasksLabel}/`)
   await ensureDirectory(await containedTarget(fs, root, 'src'), 'src/')
   await ensureDirectory(await containedTarget(fs, root, 'tests'), 'tests/')
+  await ensureDirectory(await containedTarget(fs, root, 'specs'), 'specs/')
+  await ensureDirectory(await containedTarget(fs, root, 'sops'), 'sops/')
+  await ensureDirectory(await containedTarget(fs, root, 'skills'), 'skills/')
+  await ensureDirectory(await containedTarget(fs, root, 'evidence'), 'evidence/')
   return { created, skipped }
+}
+
+/** Whether one project-relative file exists and is a regular file. */
+export async function fileExists(fs, root, path) {
+  try {
+    const target = await containedTarget(fs, root, path)
+    const info = await fs.stat(target)
+    return info?.type === 'file'
+  } catch {
+    return false
+  }
 }
 
 /** Replace the authoritative turn in place. */
@@ -448,6 +466,16 @@ export function setTurn(text, turn) {
 /** Record the Task's one session relation without touching `turn`. */
 export function setSession(text, sessionId) {
   return setField(text, 'session', sessionId)
+}
+
+/** Record the Task's stable display number. */
+export function setNumber(text, number) {
+  return setField(text, 'number', String(number))
+}
+
+/** Record the authoritative workflow stage. */
+export function setStage(text, stage) {
+  return setField(text, 'stage', stage)
 }
 
 /** Append a dated review section with the reason as one bullet. */
@@ -479,12 +507,15 @@ export function createProject(fs) {
     createTask: (root, tasksDir, id, text) => createTask(fs, root, tasksDir, id, text),
     initProject: (root, options) => initProject(fs, root, options),
     relativePath: (root, target) => relativeDisplay(root, target),
+    fileExists: (root, path) => fileExists(fs, root, path),
     newTaskId,
     makeTaskText,
     formatDate,
     formatDateTime,
     setTurn,
     setSession,
+    setNumber,
+    setStage,
     appendReview,
   }
 }

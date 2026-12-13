@@ -133,19 +133,19 @@ test('duplicateIds reports only repeated ids', () => {
 
 test('newTaskId: ascii slug, dedupe, Chinese fallback, and long titles', () => {
   const now = NOW()
-  assert.equal(newTaskId('Add Login API', now), 'task-20261129-add-login-api')
+  assert.equal(newTaskId('Add Login API', now), 'T0001-add-login-api')
   assert.equal(
-    newTaskId('Add Login API', now, ['task-20261129-add-login-api']),
-    'task-20261129-add-login-api-2',
+    newTaskId('Add Login API', now, ['T0001-add-login-api']),
+    'T0001-add-login-api-2',
   )
-  assert.equal(newTaskId('增加账号密码登录接口', now), 'task-20261129-1030')
+  assert.equal(newTaskId('增加账号密码登录接口', now), 'T0001-1030')
   assert.equal(
-    newTaskId('增加账号密码登录接口', now, ['task-20261129-1030']),
-    'task-20261129-1030-2',
+    newTaskId('增加账号密码登录接口', now, ['T0001-1030']),
+    'T0001-1030-2',
   )
   const long = newTaskId('a'.repeat(100), now)
   assert.ok(long.length <= 47, long)
-  assert.match(long, /^task-20261129-a+$/u)
+  assert.match(long, /^T0001-a+$/u)
 })
 
 test('makeTaskText: round-trips fields, keeps the contract empty, and escapes a quoted title', () => {
