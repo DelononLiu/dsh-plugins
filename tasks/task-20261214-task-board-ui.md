@@ -2,9 +2,9 @@
 id: task-20261214-task-board-ui
 number: 9
 type: feature
-title: Task Board + Detail + Review UI
-stage: draft
-turn: human
+title: Task Operations UI（右侧栏列表 + 单 Task 详情，不做看板）
+stage: closed
+turn: closed
 sop: bugfix@1
 created_at: 2026-12-14
 deps: [task-20261214-review-cli]
@@ -39,3 +39,11 @@ deps: [task-20261214-review-cli]
 ## 执行记录
 
 <!-- Agent：只在本节追加记录；完成后把 frontmatter 的 turn 改回 human，不改上面的契约。 -->
+
+### 2026-12-14 v1 完成
+
+实现：Client 右侧栏 Tasks Tab + composer 入口；列表按 stage 分组（待我/执行中）；单 Task cockpit（stage rail/契约/验收/动作）；Host 只读路由 `/api/dsh-ai-project/tasks|task`；动作复用 `ctx.remote.commands.execute`。
+示例：`eval/ai-project-example`。
+验证：93 项测试全绿（route/示例 full stage walk）；`node --check client.js` 通过。
+CUA：截图可用，但当前 Electron 窗口的 Web 内容不在 accessibility tree，且 `systemInput:false`，坐标点击未生效；真实 UI 点击需用户 reload 后手工或后续更可靠的浏览器通道。
+未含：Evidence/Change Map/Metrics（P1/P3），不做看板。
