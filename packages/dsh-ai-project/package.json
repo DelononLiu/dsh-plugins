@@ -1,19 +1,21 @@
 {
   "name": "dsh-ai-project",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "index.js",
-  "description": "Human workflow command face and model tools for AI-native projects: /task keeps state in tasks/*.md; start runs a Task in a subagent and posts its result back, and task_list/task_show expose the queue to the model.",
+  "description": "Strong-governance Task workflow for AI-native projects: /task stages, T#### contracts, model tools, and the Task Operations side panel.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./client": "./client.js"
   },
   "files": [
     "index.js",
+    "client.js",
     "src/**/*.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -30,6 +32,17 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
     }
   }
 }

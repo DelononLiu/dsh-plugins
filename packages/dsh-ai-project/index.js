@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { dispatchText } from './src/format.js'
 import { buildTaskTools } from './src/tools.js'
+import { createRoute } from './src/route.js'
 import { normalizeConfig, runTaskCommand } from './src/verbs.js'
 
 /** Cordis plugin name. */
@@ -288,5 +289,14 @@ export function apply(ctx, rawConfig) {
         'dsh-ai-project: ' + tool.name,
       )
     }
+  })
+
+  // The read-only Task Operations client asks this loopback route for the
+  // normalized list/detail; actions go through the existing Host commands.
+  ctx.inject(['webServer'], scope => {
+    scope.effect(
+      () => scope.webServer.register(createRoute({ config, fs: ctx.fs })),
+      'dsh-ai-project: Task Operations routes',
+    )
   })
 }
