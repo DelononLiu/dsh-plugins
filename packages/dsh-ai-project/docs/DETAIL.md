@@ -1,4 +1,4 @@
-# AI 项目任务队列（dsh-ai-project）
+# AI 原生工程（dsh-ai-project）
 
 把 AI 原生代码工程的**人侧工作流**做成一个命令面：`/task`。任务队列是项目里的文件，状态只看 `turn` 字段；命令结果只读写文件、不执行外部命令，输入框直接渲染、不进入模型历史。例外是 `start`：`dispatchMode: subagent`（默认）时它启动一个 one-shot 子 Agent，完成后把结果回传到当前会话；`session` 在当前 workspace 创建/启动 Task 专属普通会话（不切 UI）；`current` 注入当前会话；`off` 只改 turn。
 
