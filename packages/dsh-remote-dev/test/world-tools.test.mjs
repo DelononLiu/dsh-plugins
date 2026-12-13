@@ -115,3 +115,14 @@ test('a session outside a mount fails with a clear error', async () => {
     await rm(f.remote, { recursive: true, force: true })
   }
 })
+
+test('the world also exposes the host escape hatch', async () => {
+  const f = await fixture()
+  try {
+    assert.equal(typeof f.tool('host_exec')?.execute, 'function')
+  } finally {
+    f.pool.disposeAll()
+    await rm(f.home, { recursive: true, force: true })
+    await rm(f.remote, { recursive: true, force: true })
+  }
+})

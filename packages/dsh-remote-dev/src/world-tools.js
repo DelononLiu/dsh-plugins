@@ -11,6 +11,7 @@
  * @module dsh-remote-dev/world-tools
  */
 import { editText, readText, shellQuote, writeText } from './fsops.js'
+import { runHostCommand } from './host-exec.js'
 import { globFiles, grepFiles, renderGlob, renderGrep } from './search.js'
 import { clampTimeout, envelope, formatRun, renderEnvelope } from './tools.js'
 import { resolveRemotePath, resolveRemoteWorkdir, resolveWorldContext } from './world-paths.js'
@@ -84,7 +85,69 @@ export function buildWorldTools(deps) {
     editTool(deps),
     grepTool(deps),
     globTool(deps),
+    hostExecTool(deps),
   ]
+}
+
+/**
+ * `host_exec` — one shell command on the machine running DSH.
+ *
+ * The remote-world preset replaces every filesystem and shell tool with device
+ * bindings, so there is otherwise no way to touch the host (for example a
+ * Windows desktop that drives a WSL device). This tool is that escape hatch; it
+ * starts in the host home rather than the session workspace because the mount
+ * path is an empty mirror.
+ *
+ * @param {{config: object}} deps
+ */
+function hostExecTool({ config }) {
+  return {
+    name: 'host_exec',
+    description: [
+      'Run a shell command on the HOST machine (the computer running DSH), not on',
+      'this session\'s remote device. Use it for host-only work: opening local',
+      'apps, running Windows/POSIX host tooling, inspecting the host filesystem.',
+      'The session workspace is a remote tree mounted as an empty local mirror,',
+      'so pass an absolute HOST path in `workdir` when the command needs one;',
+      'the default working directory is the host home. Output is capped at 256 KiB',
+      'and the command is killed at the deadline. stdout and stderr are followed',
+      'by `[exit code: N]`.',
+    ].join(' '),
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        command: { type: 'string', description: 'Shell command to run on the host.' },
+        description: { type: 'string', description: 'Short human label for this call.' },
+        workdir: {
+          type: 'string',
+          description: 'Absolute HOST directory to start in (default: the host home directory).',
+        },
+        timeoutMs: { type: 'number', description: 'Deadline in milliseconds (default ' + String(config.timeoutMs) + ').' },
+      },
+      required: ['command', 'description'],
+    },
+    output: { schema: OUTPUT_SCHEMA, render: renderEnvelope },
+    presentCall: (args) => ({ card: 'terminal', title: String(args.description ?? 'host_exec'), cwd: args.workdir }),
+    presentResult: (_args, value) => ({ card: 'terminal', output: value.text, exitCode: value.exitCode }),
+    isConcurrencySafe: () => false,
+    async execute(args, exec) {
+      const timeoutMs = clampTimeout(args.timeoutMs, config.timeoutMs)
+      const result = await runHostCommand({
+        command: String(args.command ?? ''),
+        workdir: args.workdir,
+        timeoutMs,
+        signal: exec?.signal,
+      })
+      return envelope({
+        text: formatRun(result, timeoutMs) + (result.truncated ? '\n[note: output truncated at 256 KiB]' : ''),
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+        aborted: result.aborted,
+        truncated: result.truncated,
+      })
+    },
+  }
 }
 
 /** `bash` — persistent bash on the session's device. */
