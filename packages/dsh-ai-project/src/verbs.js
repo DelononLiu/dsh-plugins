@@ -190,6 +190,31 @@ async function ensureTaskNumbers(project, root, tasks, tasksDir) {
   return changed
 }
 
+/** Reject a command that is illegal for the current stage. */
+function stageError(verb, task, expected) {
+  return error(`/task ${verb} 需要 stage ${expected}；当前 ${task.stage}`)
+}
+
+/** Full mechanical report for one Task in its project context. */
+async function taskReport(project, root, config, task) {
+  const report = validateTask(task)
+  const all = validateTasks((await project.scanTasks(root, config.tasksDir)).tasks)
+  report.errors.push(...all.errors.filter(error => error.includes(task.id)))
+  report.warnings.push(...all.warnings)
+  for (const spec of task.specs) {
+    if (!(await project.fileExists(root, spec))) report.errors.push(`specs 文件不存在：${spec}`)
+  }
+  if (task.sop !== '' && !(await project.sopExists(root, task.sop))) {
+    report.errors.push(`SOP 不存在：${task.sop}`)
+  }
+  return report
+}
+
+/** Convert a report into the command error result used before gates. */
+function reportError(task, report) {
+  return error(`契约检查未通过（${report.errors.length} 个错误）：${report.errors[0]}`)
+}
+
 /**
  * Execute one `/task` invocation.
  *
@@ -298,13 +323,7 @@ export async function runTaskCommand(options = {}) {
         const parsed = parseSingleId(rest, 'check')
         if (parsed.problem !== undefined) return parsed.problem
         const found = await findTask(root, config, parsed.id, project, fmt)
-        const report = validateTask(found.task)
-        const all = validateTasks((await project.scanTasks(root, config.tasksDir)).tasks)
-        report.errors.push(...all.errors.filter(error => error.includes(found.task.id)))
-        report.warnings.push(...all.warnings)
-        for (const spec of found.task.specs) {
-          if (!(await project.fileExists(root, spec))) report.errors.push(`specs 文件不存在：${spec}`)
-        }
+        const report = await taskReport(project, root, config, found.task)
         return success(fmt.checkResult(found.task, report))
       }
 
@@ -313,6 +332,100 @@ export async function runTaskCommand(options = {}) {
         if (parsed.problem !== undefined) return parsed.problem
         const found = await findTask(root, config, parsed.id, project, fmt)
         return success(fmt.showTask(found.task))
+      }
+
+      case 'submit': {
+        const parsed = parseSingleId(rest, 'submit')
+        if (parsed.problem !== undefined) return parsed.problem
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
+        if (task.stage !== 'draft') return stageError('submit', task, 'draft')
+        const report = await taskReport(project, root, config, task)
+        if (report.errors.length > 0) return reportError(task, report)
+        const text = project.appendReview(
+          project.setStage(task.raw, 'spec-review'),
+          `门禁记录（${project.formatDateTime(now())}）`,
+          'submitted for spec review',
+        )
+        await project.writeTask(found.tasksDir, task, text)
+        return success(fmt.stage(task, 'draft', 'spec-review', { note: '下一步：/task approve <id> 批准契约' }))
+      }
+
+      case 'review': {
+        const parsed = parseSingleId(rest, 'review')
+        if (parsed.problem !== undefined) return parsed.problem
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
+        const report = await taskReport(project, root, config, task)
+        let protectedState = '未记录基线'
+        if (task.protectedHash !== '') {
+          const current = await project.hashProtected(root)
+          protectedState = current === task.protectedHash ? '✓ 未变化' : '✗ 已变化'
+        }
+        const actions = task.stage === 'spec-review'
+          ? 'approve / return'
+          : task.stage === 'br-review' ? 'approve / return' : '—'
+        return success(fmt.reviewTask(task, report, { protected: protectedState, actions }))
+      }
+
+      case 'approve': {
+        const parsed = parseSingleId(rest, 'approve')
+        if (parsed.problem !== undefined) return parsed.problem
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
+        if (task.stage !== 'spec-review' && task.stage !== 'br-review') {
+          return stageError('approve', task, 'spec-review 或 br-review')
+        }
+        const report = await taskReport(project, root, config, task)
+        if (report.errors.length > 0) return reportError(task, report)
+        if (task.stage === 'br-review') {
+          const current = await project.hashProtected(root)
+          if (task.protectedHash === '') return error('受保护路径没有基线 hash；先在 ready 阶段 /task start')
+          if (current !== task.protectedHash) return error('受保护路径（specs/sops/skills）在启动后被修改；拒绝通过')
+          const text = project.appendReview(
+            project.setStage(task.raw, 'merged'),
+            `门禁记录（${project.formatDateTime(now())}）`,
+            'BR approved; ready to merge',
+          )
+          await project.writeTask(found.tasksDir, task, text)
+          return success(fmt.stage(task, 'br-review', 'merged', { note: '下一步：/task close <id>' }))
+        }
+        const text = project.appendReview(
+          project.setStage(task.raw, 'ready'),
+          `门禁记录（${project.formatDateTime(now())}）`,
+          'spec approved; ready to start',
+        )
+        await project.writeTask(found.tasksDir, task, text)
+        return success(fmt.stage(task, 'spec-review', 'ready', { note: '下一步：/task start <id>' }))
+      }
+
+      case 'return': {
+        const parsed = parseIdReason(rest)
+        if (parsed.problem !== undefined) return parsed.problem
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
+        if (task.stage !== 'spec-review' && task.stage !== 'br-review') {
+          return stageError('return', task, 'spec-review 或 br-review')
+        }
+        const target = task.stage === 'spec-review' ? 'draft' : 'executing'
+        const turn = target === 'executing' ? 'agent' : 'human'
+        const heading = `评审意见（${project.formatDateTime(now())}）`
+        const text = project.setStage(
+          project.setTurn(project.appendReview(task.raw, heading, parsed.reason), turn),
+          target,
+        )
+        await project.writeTask(found.tasksDir, task, text)
+        return success(fmt.stage(task, task.stage, target, { note: `原因：${parsed.reason}` }))
+      }
+
+      case 'close': {
+        const parsed = parseSingleId(rest, 'close')
+        if (parsed.problem !== undefined) return parsed.problem
+        const found = await findTask(root, config, parsed.id, project, fmt)
+        const task = found.task
+        if (task.stage !== 'merged') return stageError('close', task, 'merged')
+        await project.writeTask(found.tasksDir, task, project.setStage(project.setTurn(task.raw, 'closed'), 'closed'))
+        return success(fmt.stage(task, 'merged', 'closed', { note: '已关闭' }))
       }
 
       case 'start': {
@@ -328,8 +441,9 @@ export async function runTaskCommand(options = {}) {
         if (task.acceptance.length === 0) {
           return error(`验收契约为空，不能派发；先补「验收契约」再 /task start ${task.id}`)
         }
+        if (task.stage !== 'ready') return stageError('start', task, 'ready')
         const relPath = project.relativePath(root, task.target)
-        const startedText = project.setStage(project.setTurn(task.raw, 'agent'), 'executing')
+        const startedText = project.setProtectedHash(project.setStage(project.setTurn(task.raw, 'agent'), 'executing'), await project.hashProtected(root))
         const started = await project.writeTask(found.tasksDir, task, startedText)
         let warning
         let dispatched

@@ -9,6 +9,7 @@
  * @module dsh-ai-project/src/project
  */
 
+import { createHash } from 'node:crypto'
 import { isAbsolute, relative, sep } from 'node:path'
 import { buildTask } from './model.js'
 import { appendSection, setField } from './frontmatter.js'
@@ -444,6 +445,23 @@ export async function initProject(fs, root, options = {}) {
   await ensureDirectory(await containedTarget(fs, root, 'sops'), 'sops/')
   await ensureDirectory(await containedTarget(fs, root, 'skills'), 'skills/')
   await ensureDirectory(await containedTarget(fs, root, 'evidence'), 'evidence/')
+  const sop = await containedTarget(fs, root, 'sops/bugfix/1.json')
+  try {
+    await fs.writeText(sop, JSON.stringify({
+      name: 'bugfix', version: 1,
+      stages: ['draft', 'spec-review', 'ready', 'executing', 'evidence', 'br-review', 'merged', 'closed'],
+      humanGates: ['spec-review', 'br-review', 'merged'],
+      transitions: {
+        draft: ['spec-review'], 'spec-review': ['ready', 'draft'], ready: ['executing'],
+        executing: ['evidence'], evidence: ['br-review', 'executing'],
+        'br-review': ['merged', 'executing'], merged: ['closed'], closed: [],
+      },
+    }, null, 2) + '\n', { kind: 'createIfAbsent' })
+    created.push('sops/bugfix/1.json')
+  } catch (error) {
+    if (isNotObserved(error)) skipped.push('sops/bugfix/1.json')
+    else throw ioError('无法创建 SOP 模板', error)
+  }
   return { created, skipped }
 }
 
@@ -484,6 +502,53 @@ export function appendReview(text, heading, reason) {
   return appendSection(text, heading, body)
 }
 
+/** Versioned SOP file for `name@version`; version N maps to N.json. */
+export function sopPathFor(sop) {
+  const match = /^([a-z0-9][a-z0-9-]*)@(\d+)$/u.exec(String(sop ?? '').trim())
+  if (match === null) return undefined
+  return `sops/${match[1]}/${match[2]}.json`
+}
+
+/** Whether a versioned SOP file exists. */
+export async function sopExists(fs, root, sop) {
+  const path = sopPathFor(sop)
+  return path !== undefined && await fileExists(fs, root, path)
+}
+
+/** Stable hash of specs/sops/skills content (paths + bytes). */
+export async function hashProtected(fs, root) {
+  const hash = createHash('sha256')
+  const walk = async (dirName) => {
+    let rootTarget
+    try { rootTarget = await containedTarget(fs, root, dirName) } catch { return }
+    const visit = async (target, prefix) => {
+      let entries
+      try { entries = await fs.listDir(target) } catch { return }
+      const sorted = [...entries].filter(entry => entry !== undefined && entry !== null)
+        .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0)
+      for (const entry of sorted) {
+        if (entry.name.startsWith('.')) continue
+        const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`
+        if (entry.type === 'directory') await visit(entry.target, path)
+        else if (entry.type === 'file') {
+          try {
+            const text = await fs.readText(entry.target)
+            hash.update(`${dirName}/${path}\0${text}\0`)
+          } catch { /* unreadable protected file simply changes the hash */ }
+        }
+      }
+    }
+    await visit(rootTarget, '')
+  }
+  for (const dirName of ['specs', 'sops', 'skills']) await walk(dirName)
+  return hash.digest('hex')
+}
+
+/** Record the protected-tree hash taken when execution starts. */
+export function setProtectedHash(text, hash) {
+  return setField(text, 'protected_hash', hash)
+}
+
 /**
  * Bind the project operations to one filesystem service.
  *
@@ -508,6 +573,10 @@ export function createProject(fs) {
     initProject: (root, options) => initProject(fs, root, options),
     relativePath: (root, target) => relativeDisplay(root, target),
     fileExists: (root, path) => fileExists(fs, root, path),
+    sopExists: (root, sop) => sopExists(fs, root, sop),
+    sopPathFor,
+    hashProtected: root => hashProtected(fs, root),
+    setProtectedHash,
     newTaskId,
     makeTaskText,
     formatDate,

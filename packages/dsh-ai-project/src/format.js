@@ -198,6 +198,29 @@ export function checkResult(task, report) {
   return lines.join('\n')
 }
 
+/** Render one stage transition. */
+export function stage(task, from, to, options = {}) {
+  return clamp([
+    `▸ ${task.id}  stage: ${from} → ${to}`,
+    ...(options.note === undefined ? [] : [options.note]),
+    ...(options.warning === undefined ? [] : [`⚠ ${truncate(options.warning, 100)}`]),
+  ])
+}
+
+/** Render the human review checklist for the current gate. */
+export function reviewTask(task, report, options = {}) {
+  const lines = [
+    `${task.id}  ${task.stage}  ${task.title}`,
+    `契约：${report.errors.length === 0 ? '✓ 通过' : `✗ ${report.errors.length} 个错误`}`,
+    `SOP：${task.sop === '' ? '未绑定' : task.sop}`,
+    `受保护路径：${options.protected ?? '未记录基线'}`,
+    `门禁动作：${options.actions ?? '—'}`,
+  ]
+  for (const error of report.errors.slice(0, 3)) lines.push(`  - ${error}`)
+  for (const warning of report.warnings.slice(0, 2)) lines.push(`⚠ ${warning}`)
+  return lines.join('\n')
+}
+
 /** Confirmation of a turn transition. */
 export function moved(task, from, to, options = {}) {
   const lines = [`▸ ${task.id}  turn: ${from} → ${to}${options.suffix ?? ''}`]
@@ -240,5 +263,5 @@ export function noTasks() {
 
 /** One-line command usage. */
 export function usage() {
-  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | migrate | start <id> | accept <id> | reject <id> <原因>]'
+  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | migrate | submit <id> | review <id> | approve <id> | return <id> <原因> | start <id> | close <id> | accept <id> | reject <id> <原因>]'
 }

@@ -175,8 +175,12 @@ test('start requires a contract, then moves human to agent exactly once', async 
   await writeFile(join(dir, 'tasks', `${id}.md`), text.replace(
     '（待补：每条一个可机械判定的验收；补完再 /task start）',
     '1. POST /api/login 返回 200\n2. 错误密码返回 401',
-  ))
+  ).replace('verify: []', 'verify: ["A1: node --test tests/auth.test.mjs"]'))
 
+  const submitted = await run(dir, `submit ${id}`)
+  assert.equal(submitted.kind, 'success')
+  const approved = await run(dir, `approve ${id}`)
+  assert.equal(approved.kind, 'success')
   const started = await run(dir, `start ${id}`)
   assert.equal(started.kind, 'success')
   assert.match(started.text, /turn: human → agent/u)
@@ -197,8 +201,10 @@ test('full define → start → hand back → reject → accept cycle', async t 
   const text = (await readFile(file, 'utf8')).replace(
     '（待补：每条一个可机械判定的验收；补完再 /task start）',
     '1. POST /api/login 返回 200\n2. 错误密码返回 401',
-  )
+  ).replace('verify: []', 'verify: ["A1: node --test tests/auth.test.mjs"]')
   await writeFile(file, text)
+  assert.equal((await run(dir, `submit ${id}`)).kind, 'success')
+  assert.equal((await run(dir, `approve ${id}`)).kind, 'success')
   await run(dir, `start ${id}`)
 
   const handedBack = (await readFile(file, 'utf8'))

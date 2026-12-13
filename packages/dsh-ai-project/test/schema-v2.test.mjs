@@ -83,7 +83,7 @@ test('validateTasks rejects duplicate numbers, missing deps, and cycles', () => 
 
 test('check reports success and field errors through the command layer', async t => {
   const dir = await project(t)
-  await mkdir(join(dir, 'tasks'), { recursive: true })
+  await run(dir, 'init')
   const good = taskText([
     'id: T0001-good', 'number: 1', 'type: feature', 'title: Good', 'stage: draft',
     'sop: bugfix@1', 'verify: ["A1: node --test tests/good.test.mjs"]',
@@ -155,7 +155,7 @@ test('init creates the governance directories', async t => {
 test('check verifies spec files and never writes the Task', async t => {
   const { readFile } = await import('node:fs/promises')
   const dir = await project(t)
-  await mkdir(join(dir, 'tasks'), { recursive: true })
+  await run(dir, 'init')
   const path = join(dir, 'tasks', 'T0003-spec.md')
   const text = taskText([
     'id: T0003-spec', 'number: 3', 'type: feature', 'title: Spec', 'stage: draft',
