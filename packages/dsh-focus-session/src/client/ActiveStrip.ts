@@ -233,8 +233,12 @@ function syncRows(deps: ActiveStripDeps, doc: Document, stripRef: { el: HTMLElem
   // observer 会因此自触发（曾现网卡死，见 session-pin-status-sync-convergence）。
   // 座位：regionArea 之前（有置顶区时自然落在其之后）。锚点固定为 region——不用
   // 置顶区的瞬时 next（两区同时挂载时它会变，互相搬移会把渲染主线程饿死）。
-  if (strip.parentElement !== seat.root || strip.nextElementSibling !== seat.region) {
-    seat.root.insertBefore(strip, seat.region)
+  // 与置顶区同样的锚点规则：插到 region 真正的父节点里，region 脱离文档时退化为 append。
+  const regionParent = seat.region.parentElement
+  if (regionParent === null) {
+    if (strip.parentElement !== seat.root) seat.root.appendChild(strip)
+  } else if (strip.parentElement !== regionParent || strip.nextElementSibling !== seat.region) {
+    regionParent.insertBefore(strip, seat.region)
   }
   const listEl = strip.querySelector<HTMLElement>('[data-dsh-active-list]')
   if (listEl === null) return
@@ -304,7 +308,17 @@ export function startActiveStrip(deps: ActiveStripDeps): () => void {
   const removeTagCss = injectTagCss()
   const removeMenuCss = injectMenuCss()
   const stripRef: { el: HTMLElement | null } = { el: null }
-  const sync = (): void => syncRows(deps, doc, stripRef)
+  // DOM 意外（宿主侧栏结构变化）只应让本区消失，不能把整个插件的同步打挂：
+  // 0.3 里 insertBefore 抛过 NotFoundError，直接把 dsh-focus-session 标成同步失败。
+  const sync = (): void => {
+    try {
+      syncRows(deps, doc, stripRef)
+    } catch (error) {
+      stripRef.el?.remove()
+      stripRef.el = null
+      console.warn('dsh-focus-session: ' + (error instanceof Error ? error.message : String(error)))
+    }
+  }
 
   // 只响应活跃区之外的变更（React 重排/会话页流式渲染等）——本区内的写入全是
   // 我们自己的 sync 产生的，忽略它们，避免「sync 写 DOM → observer → sync」自触发

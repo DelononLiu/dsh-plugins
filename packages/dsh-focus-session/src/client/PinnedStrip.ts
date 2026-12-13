@@ -318,10 +318,15 @@ function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElem
   // 座位：插到 regionArea 之前（列表区上方）；活跃区可紧随本区之后——两种落点都算
   // 就位。只认 region 会与活跃区（同样锚 region）互相搬移成死循环（渲染主线程饿死）。
   const activeStrip = seat.root.querySelector(ACTIVE_STRIP_SELECTOR)
-  const seated = strip.parentElement === seat.root
+  // 锚点必须与 region 在同一个父节点里：0.3 的侧栏把 regionArea 挪到了更深的容器，
+  // 直接 seat.root.insertBefore(strip, region) 会抛 NotFoundError（不是子节点）。
+  const regionParent = seat.region.parentElement
+  const anchor = regionParent ?? seat.root
+  const seated = strip.parentElement === anchor
     && (strip.nextElementSibling === seat.region || strip.nextElementSibling === activeStrip)
   if (!seated) {
-    seat.root.insertBefore(strip, seat.region)
+    if (regionParent === null) seat.root.appendChild(strip)
+    else regionParent.insertBefore(strip, seat.region)
   }
   const listEl = strip.querySelector<HTMLElement>('[data-dsh-pinned-list]')
   if (listEl === null) return
@@ -406,7 +411,17 @@ export function startPinnedStrip(deps: PinnedStripDeps): () => void {
   const removeTagCss = injectTagCss()
   const removeMenuCss = injectMenuCss()
   const stripRef: { el: HTMLElement | null } = { el: null }
-  const sync = (): void => syncRows(deps, doc, stripRef)
+  // DOM 意外（宿主侧栏结构变化）只应让本区消失，不能把整个插件的同步打挂：
+  // 0.3 里 insertBefore 抛过 NotFoundError，直接把 dsh-focus-session 标成同步失败。
+  const sync = (): void => {
+    try {
+      syncRows(deps, doc, stripRef)
+    } catch (error) {
+      stripRef.el?.remove()
+      stripRef.el = null
+      console.warn('dsh-focus-session: ' + (error instanceof Error ? error.message : String(error)))
+    }
+  }
   const unsubSettings = deps.subscribeSettings(sync)
   const unsubSessions = deps.sessions.subscribe(sync)
   const unsubPending = deps.subscribePending(sync)
