@@ -1,0 +1,10 @@
+# Bundle layer for dsh-focus-session.
+#
+# 一行 Host 插件（钉住/标签的持久化 + settings 面）；Client 面在 package.json 的
+# `dsh.client` 里声明，由 loader 作为同一个 bundle 加载。
+#
+# 之所以做成 bundle：插件管理页「已安装插件」列的是 profile 的 bundle 层，
+# 普通 insert 行（早期写法）不会出现在那里，也就无法在界面上开关它。
+- insert:
+    - id: dsh-focus-session
+      name: 'dsh-focus-session'
