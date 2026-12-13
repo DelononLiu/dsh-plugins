@@ -185,6 +185,19 @@ export function dispatchText(task) {
   ].join('\n')
 }
 
+/** Render the mechanical `check` result without hiding the first failures. */
+export function checkResult(task, report) {
+  const lines = [`${task.id}  stage: ${task.stage}  type: ${task.type}`]
+  if (report.errors.length === 0) lines.push('✓ 契约检查通过')
+  else {
+    lines.push(`✗ ${report.errors.length} 个错误`)
+    for (const error of report.errors.slice(0, 5)) lines.push(`  - ${error}`)
+    if (report.errors.length > 5) lines.push(`  … 还有 ${report.errors.length - 5} 个错误`)
+  }
+  for (const warning of report.warnings.slice(0, 3)) lines.push(`⚠ ${warning}`)
+  return lines.join('\n')
+}
+
 /** Confirmation of a turn transition. */
 export function moved(task, from, to, options = {}) {
   const lines = [`▸ ${task.id}  turn: ${from} → ${to}${options.suffix ?? ''}`]
@@ -227,5 +240,5 @@ export function noTasks() {
 
 /** One-line command usage. */
 export function usage() {
-  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | start <id> | accept <id> | reject <id> <原因>]'
+  return '用法：/task [list [human|agent|closed] | next | init [项目名] | new <标题> | show <id> | check <id> | migrate | start <id> | accept <id> | reject <id> <原因>]'
 }

@@ -118,9 +118,9 @@ test('new creates a Task shell; show/overview/next render it', async t => {
 
   const created = await run(dir, 'new Add Login API')
   assert.equal(created.kind, 'success')
-  assert.match(created.text, /已创建 tasks\/task-20261129-add-login-api\.md/u)
-  const text = await taskFile(dir, 'task-20261129-add-login-api')
-  assert.match(text, /^id: task-20261129-add-login-api$/mu)
+  assert.match(created.text, /已创建 tasks\/T0001-add-login-api\.md/u)
+  const text = await taskFile(dir, 'T0001-add-login-api')
+  assert.match(text, /^id: T0001-add-login-api$/mu)
   assert.match(text, /^title: Add Login API$/mu)
   assert.match(text, /^turn: human$/mu)
 
@@ -131,7 +131,7 @@ test('new creates a Task shell; show/overview/next render it', async t => {
 
   const overview = await run(dir, '')
   assert.match(overview.text, /^待你 1 · 执行中 0 · 已关闭 0$/mu)
-  assert.match(overview.text, /▸ task-20261129-add-login-api\s+human\s+待写验收/u)
+  assert.match(overview.text, /▸ T0001-add-login-api\s+human\s+待写验收/u)
 
   const next = await run(dir, 'next')
   assert.match(next.text, /待写验收 —— 补完「验收契约」再 \/task start/u)
@@ -146,9 +146,9 @@ test('new rejects a blank title, accepts a pasted path later, and dedupes ids', 
 
   await run(dir, 'new Add Login API')
   const second = await run(dir, 'new Add Login API')
-  assert.match(second.text, /task-20261129-add-login-api-2\.md/u)
+  assert.match(second.text, /T0002-add-login-api\.md/u)
 
-  const byPath = await run(dir, 'show tasks/task-20261129-add-login-api.md')
+  const byPath = await run(dir, 'show tasks/T0001-add-login-api.md')
   assert.equal(byPath.kind, 'success')
 })
 
@@ -165,7 +165,7 @@ test('start requires a contract, then moves human to agent exactly once', async 
   const dir = await project(t)
   await run(dir, 'init')
   await run(dir, 'new Add Login API')
-  const id = 'task-20261129-add-login-api'
+  const id = 'T0001-add-login-api'
 
   const noContract = await run(dir, `start ${id}`)
   assert.equal(noContract.kind, 'error')
@@ -191,7 +191,7 @@ test('full define → start → hand back → reject → accept cycle', async t 
   const dir = await project(t)
   await run(dir, 'init')
   await run(dir, 'new Add Login API')
-  const id = 'task-20261129-add-login-api'
+  const id = 'T0001-add-login-api'
   const file = join(dir, 'tasks', `${id}.md`)
 
   const text = (await readFile(file, 'utf8')).replace(
@@ -203,6 +203,7 @@ test('full define → start → hand back → reject → accept cycle', async t 
 
   const handedBack = (await readFile(file, 'utf8'))
     .replace('turn: agent', 'turn: human')
+    .replace('stage: executing', 'stage: br-review')
     .replace('<!-- Agent', '- 2026-11-29 11:00 完成登录接口\n\n<!-- Agent')
   await writeFile(file, handedBack)
 
@@ -226,7 +227,9 @@ test('full define → start → hand back → reject → accept cycle', async t 
   const acceptWhileAgent = await run(dir, `accept ${id}`)
   assert.equal(acceptWhileAgent.kind, 'error')
 
-  await writeFile(file, (await readFile(file, 'utf8')).replace('turn: agent', 'turn: human'))
+  await writeFile(file, (await readFile(file, 'utf8'))
+    .replace('turn: agent', 'turn: human')
+    .replace('stage: executing', 'stage: br-review'))
   const accepted = await run(dir, `accept ${id}`)
   assert.equal(accepted.kind, 'success')
   assert.match(await taskFile(dir, id), /^turn: closed$/mu)
@@ -375,7 +378,7 @@ test('a custom tasksDir is used by init, new, show, and results', async t => {
   const init = await run(dir, 'init', { config })
   assert.match(init.text, /work\/tasks\//u)
   const created = await run(dir, 'new Add API', { config })
-  assert.match(created.text, /已创建 work\/tasks\/task-20261129-add-api\.md/u)
+  assert.match(created.text, /已创建 work\/tasks\/T0001-add-api\.md/u)
   const shown = await run(dir, 'show add-api', { config })
   assert.match(shown.text, /turn: human/u)
 })
