@@ -130,6 +130,6 @@ test('task session menu is state-simple: bound shows only unlink, unbound shows 
   assert.doesNotMatch(boundBlock, /key: 'new-session'|key: 'choose-session'/u)
   assert.match(unboundBlock, /key: 'new-session'/u)
   assert.match(unboundBlock, /key: 'choose-session'/u)
-  assert.match(unboundBlock, /'选择已有会话…'/u)
+  assert.match(unboundBlock, /'绑定已有会话'/u)
   assert.doesNotMatch(source, /更换会话…|更换为其他会话…/u)
 })

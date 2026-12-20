@@ -1368,7 +1368,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             items.push(h('button', {
               key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
               onClick: () => { setRowMenu(null); openPicker(task.id) },
-            }, h(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true }), '选择已有会话…'))
+            }, h(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true }), '绑定已有会话'))
           }
           if (!isSubtask) {
             items.push(h('button', {
