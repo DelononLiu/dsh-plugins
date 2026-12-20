@@ -76,6 +76,21 @@ test('moveSession reassigns a session to exactly one task', () => {
   assert.deepEqual(state.tasks.find((task) => task.id === first.id).sessionIds, ['session-b'])
 })
 
+test('moveTask changes the owning project and keeps its session links', () => {
+  let state = applyAction(emptyState(), { action: 'createProject', name: 'from' })
+  state = applyAction(state, { action: 'createTask', projectId: state.projects[0].id, title: 'movable' })
+  state = applyAction(state, { action: 'createProject', name: 'to' })
+  const from = state.projects.find((project) => project.name === 'from')
+  const to = state.projects.find((project) => project.name === 'to')
+  const task = state.tasks[0]
+  state = applyAction(state, { action: 'linkSession', taskId: task.id, sessionId: 'session-m' })
+  state = applyAction(state, { action: 'moveTask', taskId: task.id, projectId: to.id })
+  assert.equal(state.tasks[0].projectId, to.id)
+  assert.deepEqual(state.tasks[0].sessionIds, ['session-m'])
+  assert.equal(state.projects.find((project) => project.id === from.id) !== undefined, true)
+  assert.throws(() => applyAction(state, { action: 'moveTask', taskId: task.id, projectId: 'missing' }), /找不到该项目/)
+})
+
 test('rename and delete actions keep task ownership consistent', () => {
   let state = applyAction(emptyState(), { action: 'createProject', name: 'one' })
   const projectId = state.projects[0].id

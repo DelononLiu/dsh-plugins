@@ -22,10 +22,14 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
-      IconGoalOutlineRegular,
       IconCloseOutlineRegular,
+      IconEditOutlineRegular,
+      IconEllipsisOutlineRegular,
+      IconFolderOpenRegular,
+      IconGoalOutlineRegular,
       IconLayersOutlineRegular,
       IconPlusOutlineRegular,
+      IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const { useEffect, useReducer, useState } = React
@@ -153,7 +157,29 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 .dadp-modalFooter{display:flex;justify-content:flex-end;padding:8px 14px 14px}
 .dadp-modalCancel{height:30px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
 .dadp-modalCancel:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dadp-menuLayer{position:fixed;inset:0;z-index:10002}
+.dadp-rowMenu{position:absolute;display:flex;flex-direction:column;min-width:168px;padding:5px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);box-shadow:0 8px 28px rgba(0,0,0,.16);font-size:13px;line-height:20px}
+.dadp-menuItem{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:var(--dsw-radius-sm,5px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dadp-menuItem:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dadp-menuItem:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+.dadp-menuItem svg{flex:none}
+.dadp-menuItem.dadp-menuItemDanger{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dadp-menuSeparator{height:1px;margin:4px 2px;background:var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.dadp-modalForm{padding:4px 18px 12px}
+.dadp-modalInput{box-sizing:border-box;width:100%;height:32px;padding:0 8px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:14px;outline:none}
+.dadp-modalInput:focus{border-color:var(--dsw-alias-state-business-primary,#0969da)}
+.dadp-modalText{padding:2px 18px 12px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary,#57606a);white-space:pre-wrap}
+.dadp-modalButton{height:30px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.dadp-modalButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dadp-modalButton:disabled{opacity:.5;cursor:default}
+.dadp-modalButtonPrimary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff}
+.dadp-modalButtonPrimary:hover:not(:disabled){background:var(--dsw-alias-state-business-primary,#0969da);opacity:.9}
+.dadp-modalButtonDanger{background:var(--dsw-alias-state-error-primary,#cf222e);border-color:transparent;color:#fff}
+.dadp-modalButtonDanger:hover:not(:disabled){background:var(--dsw-alias-state-error-primary,#cf222e);opacity:.9}
+.dadp-modalFooter{gap:8px}
+[data-dsh-ai-desk-projects] .dadp-row.dadp-menuOpen .dadp-actions{display:inline-flex}
 `
+
 
     function messageOf(error) {
       return error instanceof Error ? error.message : String(error)
@@ -295,6 +321,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [collapsedProjects, setCollapsedProjects] = useState(() => readIdSet(COLLAPSED_PROJECTS_KEY))
       const [expandedTasks, setExpandedTasks] = useState(() => readIdSet(EXPANDED_TASKS_KEY))
       const [taskPickerSession, setTaskPickerSession] = useState(() => taskPicker.sessionId)
+      const [rowMenu, setRowMenu] = useState(null)
+      const [renameTarget, setRenameTarget] = useState(null)
+      const [renameDraft, setRenameDraft] = useState('')
+      const [deleteTarget, setDeleteTarget] = useState(null)
+      const [moveTaskId, setMoveTaskId] = useState(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
 
       useEffect(() => {
@@ -321,6 +352,19 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }, [ctx])
 
       useEffect(() => subscribeTaskPicker(setTaskPickerSession), [])
+
+      useEffect(() => {
+        if (rowMenu === null && renameTarget === null && deleteTarget === null && moveTaskId === null) return undefined
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          setRowMenu(null)
+          setRenameTarget(null)
+          setDeleteTarget(null)
+          setMoveTaskId(null)
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+      }, [rowMenu, renameTarget, deleteTarget, moveTaskId])
 
       const projects = state === null ? [] : state.projects
       const tasks = state === null ? [] : state.tasks
@@ -427,6 +471,70 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
         setPickingTask(taskId)
         if (!isOpen) toggleTask(taskId)
+      }
+
+      const openRowMenu = (event, kind, id, title) => {
+        event.stopPropagation()
+        const rect = event.currentTarget.getBoundingClientRect()
+        const menuWidth = 180
+        const x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8))
+        const estimatedHeight = kind === 'task' ? 140 : 95
+        const below = rect.bottom + 4
+        const y = below + estimatedHeight > window.innerHeight
+          ? Math.max(8, rect.top - estimatedHeight - 4)
+          : below
+        setRowMenu({ kind, id, title, x, y })
+      }
+
+      const beginRename = (kind, id, title) => {
+        setRowMenu(null)
+        setRenameTarget({ kind, id, title })
+        setRenameDraft(title)
+      }
+
+      const beginDelete = (kind, id, title) => {
+        setRowMenu(null)
+        setDeleteTarget({ kind, id, title })
+      }
+
+      const beginMoveTask = (task) => {
+        setRowMenu(null)
+        setMoveTaskId(task.id)
+      }
+
+      const submitRename = async () => {
+        if (renameTarget === null || busy) return
+        const title = renameDraft.trim()
+        if (title === '' || title === renameTarget.title) return
+        const target = renameTarget
+        const ok = target.kind === 'project'
+          ? await runAction({ action: 'renameProject', projectId: target.id, name: title })
+          : await runAction({ action: 'renameTask', taskId: target.id, title })
+        if (ok) setRenameTarget(null)
+      }
+
+      const submitDelete = async () => {
+        if (deleteTarget === null || busy) return
+        const target = deleteTarget
+        const ok = target.kind === 'project'
+          ? await runAction({ action: 'deleteProject', projectId: target.id })
+          : await runAction({ action: 'deleteTask', taskId: target.id })
+        if (ok) setDeleteTarget(null)
+      }
+
+      const submitMoveTask = async (projectId) => {
+        if (moveTaskId === null || busy) return
+        const taskId = moveTaskId
+        const ok = await runAction({ action: 'moveTask', taskId, projectId })
+        if (!ok) return
+        setMoveTaskId(null)
+        setCollapsedProjects((previous) => {
+          if (!previous.has(projectId)) return previous
+          const next = new Set(previous)
+          next.delete(projectId)
+          persistIdSet(COLLAPSED_PROJECTS_KEY, next)
+          return next
+        })
       }
 
       const renderEditInput = (placeholder) => h(
@@ -637,6 +745,222 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         return content
       }
 
+      const toBody = (content) => {
+        try {
+          const ReactDOM = require('react-dom')
+          if (ReactDOM !== null && typeof ReactDOM.createPortal === 'function') {
+            return ReactDOM.createPortal(content, document.body)
+          }
+        } catch {
+          // Portal is an enhancement; inline fallback still renders.
+        }
+        return content
+      }
+
+      const renderRowMenu = () => {
+        if (rowMenu === null) return null
+        const task = rowMenu.kind === 'task' ? tasks.find((candidate) => candidate.id === rowMenu.id) : null
+        const project = rowMenu.kind === 'project' ? projects.find((candidate) => candidate.id === rowMenu.id) : null
+        if (rowMenu.kind === 'task' && task === undefined) return null
+        if (rowMenu.kind === 'project' && project === undefined) return null
+        const items = []
+        if (rowMenu.kind === 'project') {
+          items.push(h('button', {
+            key: 'new-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => { setRowMenu(null); beginNewTask(project.id) },
+          }, h(IconPlusOutlineRegular, { size: 14, 'aria-hidden': true }), '新建任务'))
+          items.push(h('button', {
+            key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => beginRename('project', project.id, project.name),
+          }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '重命名项目…'))
+          items.push(h('div', { key: 'sep', className: 'dadp-menuSeparator', role: 'separator' }))
+          items.push(h('button', {
+            key: 'delete', type: 'button', role: 'menuitem',
+            className: 'dadp-menuItem dadp-menuItemDanger',
+            onClick: () => beginDelete('project', project.id, project.name),
+          }, h(IconTrashOutlineRegular, { size: 14, 'aria-hidden': true }), '删除项目…'))
+        } else {
+          items.push(h('button', {
+            key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => beginRename('task', task.id, task.title),
+          }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '重命名任务…'))
+          items.push(h('button', {
+            key: 'move', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => beginMoveTask(task),
+          }, h(IconFolderOpenRegular, { size: 14, 'aria-hidden': true }), '移动到项目…'))
+          items.push(h('div', { key: 'sep', className: 'dadp-menuSeparator', role: 'separator' }))
+          items.push(h('button', {
+            key: 'delete', type: 'button', role: 'menuitem',
+            className: 'dadp-menuItem dadp-menuItemDanger',
+            onClick: () => beginDelete('task', task.id, task.title),
+          }, h(IconTrashOutlineRegular, { size: 14, 'aria-hidden': true }), '删除任务…'))
+        }
+        return toBody(h(
+          'div',
+          {
+            className: 'dadp-menuLayer',
+            'data-dsh-ai-desk-row-menu': '',
+            onMouseDown: (event) => { if (event.target === event.currentTarget) setRowMenu(null) },
+          },
+          h('style', null, TASK_MODAL_CSS),
+          h('div', {
+            className: 'dadp-rowMenu',
+            role: 'menu',
+            'aria-label': rowMenu.kind === 'project' ? '项目菜单' : '任务菜单',
+            style: { left: rowMenu.x + 'px', top: rowMenu.y + 'px' },
+          }, items),
+        ))
+      }
+
+      const renderRenameModal = () => {
+        if (renameTarget === null) return null
+        const isProject = renameTarget.kind === 'project'
+        const blocked = busy || renameDraft.trim() === '' || renameDraft.trim() === renameTarget.title
+        const close = () => { if (!busy) setRenameTarget(null) }
+        return toBody(h(
+          'div',
+          {
+            className: 'dadp-modalBackdrop',
+            onMouseDown: (event) => { if (event.target === event.currentTarget) close() },
+          },
+          h('style', null, TASK_MODAL_CSS),
+          h(
+            'div',
+            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': isProject ? '重命名项目' : '重命名任务' },
+            h(
+              'div',
+              { className: 'dadp-modalHead' },
+              h('span', { className: 'dadp-modalTitle' }, isProject ? '重命名项目' : '重命名任务'),
+              h('button', { type: 'button', className: 'dadp-modalClose', title: '关闭', 'aria-label': '关闭', disabled: busy, onClick: close }, '×'),
+            ),
+            h(
+              'div',
+              { className: 'dadp-modalForm' },
+              h('input', {
+                className: 'dadp-modalInput',
+                value: renameDraft,
+                autoFocus: true,
+                disabled: busy,
+                'aria-label': isProject ? '项目名称' : '任务名称',
+                onFocus: (event) => { event.target.select() },
+                onChange: (event) => setRenameDraft(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void submitRename()
+                  } else if (event.key === 'Escape') {
+                    event.stopPropagation()
+                    close()
+                  }
+                },
+              }),
+            ),
+            h(
+              'div',
+              { className: 'dadp-modalFooter' },
+              h('button', { type: 'button', className: 'dadp-modalCancel', disabled: busy, onClick: close }, '取消'),
+              h('button', {
+                type: 'button',
+                className: 'dadp-modalButton dadp-modalButtonPrimary',
+                disabled: blocked,
+                onClick: () => { void submitRename() },
+              }, '重命名'),
+            ),
+          ),
+        ))
+      }
+
+      const renderDeleteModal = () => {
+        if (deleteTarget === null) return null
+        const isProject = deleteTarget.kind === 'project'
+        const count = isProject
+          ? tasks.filter((task) => task.projectId === deleteTarget.id).length
+          : (tasks.find((task) => task.id === deleteTarget.id)?.sessionIds.length ?? 0)
+        const message = isProject
+          ? `删除项目「${deleteTarget.title}」？\n项目下的 ${count} 个任务会一起删除；会话和工作区不会被删除。`
+          : `删除任务「${deleteTarget.title}」？\n任务与 ${count} 个会话的关联会被移除；会话本身不会被删除。`
+        const close = () => { if (!busy) setDeleteTarget(null) }
+        return toBody(h(
+          'div',
+          {
+            className: 'dadp-modalBackdrop',
+            onMouseDown: (event) => { if (event.target === event.currentTarget) close() },
+          },
+          h('style', null, TASK_MODAL_CSS),
+          h(
+            'div',
+            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': isProject ? '删除项目' : '删除任务' },
+            h(
+              'div',
+              { className: 'dadp-modalHead' },
+              h('span', { className: 'dadp-modalTitle' }, isProject ? '删除项目' : '删除任务'),
+              h('button', { type: 'button', className: 'dadp-modalClose', title: '关闭', 'aria-label': '关闭', disabled: busy, onClick: close }, '×'),
+            ),
+            h('div', { className: 'dadp-modalText' }, message),
+            h(
+              'div',
+              { className: 'dadp-modalFooter' },
+              h('button', { type: 'button', className: 'dadp-modalCancel', disabled: busy, onClick: close }, '取消'),
+              h('button', {
+                type: 'button',
+                className: 'dadp-modalButton dadp-modalButtonDanger',
+                disabled: busy,
+                onClick: () => { void submitDelete() },
+              }, '删除'),
+            ),
+          ),
+        ))
+      }
+
+      const renderMoveTaskModal = () => {
+        if (moveTaskId === null) return null
+        const task = tasks.find((candidate) => candidate.id === moveTaskId)
+        if (task === undefined) return null
+        const others = projects.filter((project) => project.id !== task.projectId)
+        const close = () => { if (!busy) setMoveTaskId(null) }
+        return toBody(h(
+          'div',
+          {
+            className: 'dadp-modalBackdrop',
+            onMouseDown: (event) => { if (event.target === event.currentTarget) close() },
+          },
+          h('style', null, TASK_MODAL_CSS),
+          h(
+            'div',
+            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '移动到项目' },
+            h(
+              'div',
+              { className: 'dadp-modalHead' },
+              h('span', { className: 'dadp-modalTitle' }, '移动到项目'),
+              h('button', { type: 'button', className: 'dadp-modalClose', title: '关闭', 'aria-label': '关闭', disabled: busy, onClick: close }, '×'),
+            ),
+            h('div', { className: 'dadp-modalHint' }, '任务：' + task.title),
+            others.length === 0
+              ? h('div', { className: 'dadp-modalEmpty' }, '没有其他项目，请先新建项目。')
+              : h(
+                'div',
+                { className: 'dadp-modalBody' },
+                others.map((project) => h(
+                  'button',
+                  {
+                    key: project.id,
+                    type: 'button',
+                    className: 'dadp-modalTask',
+                    disabled: busy,
+                    onClick: () => { void submitMoveTask(project.id) },
+                  },
+                  h('span', { className: 'dadp-modalTaskTitle' }, project.name),
+                )),
+              ),
+            h(
+              'div',
+              { className: 'dadp-modalFooter' },
+              h('button', { type: 'button', className: 'dadp-modalCancel', disabled: busy, onClick: close }, '取消'),
+            ),
+          ),
+        ))
+      }
+
       const renderTask = (task) => {
         const isOpen = expandedTasks.has(task.id)
         return h(
@@ -645,7 +969,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h(
             'div',
             {
-              className: 'dadp-row dadp-taskRow',
+              className: 'dadp-row dadp-taskRow' + (rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id ? ' dadp-menuOpen' : ''),
               role: 'treeitem',
               tabIndex: 0,
               'aria-expanded': isOpen,
@@ -673,6 +997,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+              h('button', {
+                type: 'button',
+                className: 'dadp-iconBtn',
+                title: '任务菜单',
+                'aria-label': `任务「${task.title}」菜单`,
+                'aria-haspopup': 'menu',
+                'aria-expanded': rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id,
+                disabled: busy,
+                onClick: (event) => openRowMenu(event, 'task', task.id, task.title),
+              }, h(IconEllipsisOutlineRegular, { size: 14 })),
               h('button', {
                 type: 'button',
                 className: 'dadp-iconBtn',
@@ -711,7 +1045,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h(
             'div',
             {
-              className: 'dadp-row dadp-projectRow',
+              className: 'dadp-row dadp-projectRow' + (rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id ? ' dadp-menuOpen' : ''),
               role: 'treeitem',
               tabIndex: 0,
               'aria-expanded': !collapsed,
@@ -739,6 +1073,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+              h('button', {
+                type: 'button',
+                className: 'dadp-iconBtn',
+                title: '项目菜单',
+                'aria-label': `项目「${project.name}」菜单`,
+                'aria-haspopup': 'menu',
+                'aria-expanded': rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id,
+                disabled: busy,
+                onClick: (event) => openRowMenu(event, 'project', project.id, project.name),
+              }, h(IconEllipsisOutlineRegular, { size: 14 })),
               h('button', {
                 type: 'button',
                 className: 'dadp-iconBtn',
@@ -787,7 +1131,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ),
         body,
       )
-      return h(React.Fragment, null, section, renderTaskPickerModal())
+      return h(React.Fragment, null, section, renderTaskPickerModal(), renderRowMenu(), renderRenameModal(), renderDeleteModal(), renderMoveTaskModal())
     }
 
     /**

@@ -12,7 +12,8 @@
   - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务，未关联的调 `linkSession`；已关联的先 `unlinkSession`、成功后 `linkSession`（客户端两步，兼容尚未重载的宿主；store 另有 `moveSession` 可一步完成）。
   - 项目/任务展开状态在 localStorage（`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.expandedTasks`）。
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
-- `src/store.js` 另支持项目/任务改名、删除（UI 第一版还没有接这两个动作）。
+- 项目行的 `⋯`（hover 显示）：新建任务、重命名项目…、删除项目…；任务行的 `⋯`：重命名任务…、移动到项目…、删除任务…。
+- 重命名/删除走官方风格的弹窗：输入框自动全选、回车确认；删除有确认，项目删除级联其任务，但会话和工作区不删；任务移动调用 `moveTask`，会话关联保留。
 - `moveSession`：保持「一个会话最多属于一个任务」，把会话从旧任务移到新任务（store 有测试；当前 UI 用 unlink→link 两步，避免要求宿主先重载）。
 
 ## 没做 / 边界

@@ -25,3 +25,5 @@ Status: implemented
 - 鼠标离开行后操作区隐藏；键盘 Tab 到行时（键盘模态）操作区可见，能 Tab 到行内按钮。
 - 常显计数与 `×` 不再显示，减少了视觉噪声；任务/项目计数可在后续 hover 卡或菜单中补回。
 - 图标来自 `@deepseek-ai/dsh-client-ui-primitives` 的官方导出；若内核更名需同步。
+
+项目/任务行菜单见 [ai-desk-row-menus](2026-12-20-ai-desk-row-menus.md)。
