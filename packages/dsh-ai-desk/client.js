@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
+      IconChecklistOutlineRegular,
       IconCloseFillRegular,
       IconCloseOutlineRegular,
       IconEditOutlineRegular,
@@ -43,7 +44,7 @@ window.__ModuleLoader__.load({
     const API = '/api/dsh-ai-desk'
     const PROJECT_SECTION_ATTR = 'data-dsh-ai-desk-projects'
     const COLLAPSED_PROJECTS_KEY = 'dsh.aiDesk.collapsedProjects'
-    const EXPANDED_TASKS_KEY = 'dsh.aiDesk.expandedTasks'
+    const COLLAPSED_TASKS_KEY = 'dsh.aiDesk.collapsedSubtasks'
     const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
     const taskPicker = { sessionId: null, listeners: new Set() }
 
@@ -125,16 +126,17 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 [data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
 [data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
-[data-dsh-ai-desk-projects] .dadp-sessionRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
+[data-dsh-ai-desk-projects] .dadp-subtaskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
 [data-dsh-ai-desk-projects] .dadp-lead{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-leadBase{display:inline-flex;align-items:center;justify-content:center}
 [data-dsh-ai-desk-projects] .dadp-leadArrow{display:none;align-items:center;justify-content:center}
+[data-dsh-ai-desk-projects] .dadp-leadButton{padding:0;border:0;background:transparent;cursor:pointer;font:inherit}
 [data-dsh-ai-desk-projects] .dadp-arrowOpen{transform:rotate(90deg);transition:transform 150ms var(--ds-ease-in-out)}
 @media (hover:hover){
   [data-dsh-ai-desk-projects] .dadp-projectRow:hover .dadp-leadBase,
-  [data-dsh-ai-desk-projects] .dadp-taskRow:hover .dadp-leadBase{display:none}
+  [data-dsh-ai-desk-projects] .dadp-taskRow.dadp-hasSubtasks:hover .dadp-leadBase{display:none}
   [data-dsh-ai-desk-projects] .dadp-projectRow:hover .dadp-leadArrow,
-  [data-dsh-ai-desk-projects] .dadp-taskRow:hover .dadp-leadArrow{display:inline-flex}
+  [data-dsh-ai-desk-projects] .dadp-taskRow.dadp-hasSubtasks:hover .dadp-leadArrow{display:inline-flex}
   [data-dsh-ai-desk-projects] .dadp-row:hover .dadp-actions{display:inline-flex}
   [data-dsh-ai-desk-projects] .dadp-row:hover .dadp-resting{display:none}
 }
@@ -144,15 +146,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
   [data-dsh-ai-desk-projects] .dadp-actions{display:inline-flex}
   [data-dsh-ai-desk-projects] .dadp-resting{display:none}
 }
-[data-dsh-ai-desk-projects] .dadp-sessionGlyph{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
-[data-dsh-ai-desk-projects] .dadp-sessionGlyph svg{display:block}
 [data-dsh-ai-desk-projects] .dadp-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-dsh-ai-desk-projects] .dadp-sessionTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-dsh-ai-desk-projects] .dadp-actions{display:none;flex:none;align-items:center;gap:2px}
 [data-dsh-ai-desk-projects] .dadp-resting{flex:none;display:inline-flex;align-items:center}
 [data-dsh-ai-desk-projects] .dadp-empty{padding:2px 12px 4px calc(var(--dsh-sidebar-row-padding,12px) + 26px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
 [data-dsh-ai-desk-projects] .dadp-chip{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8c959f);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04))}
+[data-dsh-ai-desk-projects] .dadp-chipMuted{background:transparent;padding:0;opacity:.8}
 [data-dsh-ai-desk-projects] .dadp-inputRow{padding:0 8px 4px calc(var(--dsh-sidebar-row-padding,12px) + 18px)}
+[data-dsh-ai-desk-projects] .dadp-inputRowSubtask{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
 [data-dsh-ai-desk-projects] .dadp-input{box-sizing:border-box;width:100%;height:26px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px;outline:none}
 [data-dsh-ai-desk-projects] .dadp-input:focus{border-color:var(--dsw-alias-state-business-primary,#0969da)}
 [data-dsh-ai-desk-projects] .dadp-picker{display:flex;align-items:center;gap:4px;padding:2px 8px 4px calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
@@ -176,6 +177,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 .dadp-modalTask{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 10px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;text-align:left;font:inherit;font-size:14px;cursor:pointer}
 .dadp-modalTask:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dadp-modalTask:disabled{opacity:.55;cursor:default}
+.dadp-modalTaskSub{padding-left:28px}
 .dadp-modalTaskTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dadp-modalTaskBadge{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dadp-modalFooter{display:flex;justify-content:flex-end;padding:8px 14px 14px}
@@ -343,7 +345,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [draft, setDraft] = useState('')
       const [pickingTask, setPickingTask] = useState(null)
       const [collapsedProjects, setCollapsedProjects] = useState(() => readIdSet(COLLAPSED_PROJECTS_KEY))
-      const [expandedTasks, setExpandedTasks] = useState(() => readIdSet(EXPANDED_TASKS_KEY))
+      const [collapsedTasks, setCollapsedTasks] = useState(() => readIdSet(COLLAPSED_TASKS_KEY))
       const [taskPickerSession, setTaskPickerSession] = useState(() => taskPicker.sessionId)
       const [rowMenu, setRowMenu] = useState(null)
       const [renameTarget, setRenameTarget] = useState(null)
@@ -419,7 +421,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       for (const item of workspaceSnapshot.items) workspaceTitles.set(normalizePath(item.path), item.title)
       const archived = new Set(Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [])
       const linkedSessionIds = new Set()
-      for (const task of tasks) for (const id of task.sessionIds) linkedSessionIds.add(id)
+      for (const task of tasks) {
+        if (typeof task.sessionId === 'string' && task.sessionId !== '') linkedSessionIds.add(task.sessionId)
+      }
+      const subtasksByParent = new Map()
+      for (const task of tasks) {
+        if (task.parentTaskId === null) continue
+        const list = subtasksByParent.get(task.parentTaskId) ?? []
+        list.push(task)
+        subtasksByParent.set(task.parentTaskId, list)
+      }
 
       const titleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
       const searchText = projectSearch.trim().toLowerCase()
@@ -469,12 +480,12 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         })
       }
 
-      const toggleTask = (taskId) => {
-        setExpandedTasks((previous) => {
+      const toggleSubtasks = (taskId) => {
+        setCollapsedTasks((previous) => {
           const next = new Set(previous)
           if (next.has(taskId)) next.delete(taskId)
           else next.add(taskId)
-          persistIdSet(EXPANDED_TASKS_KEY, next)
+          persistIdSet(COLLAPSED_TASKS_KEY, next)
           return next
         })
       }
@@ -505,6 +516,20 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         setDraft('')
       }
 
+      const beginNewSubtask = (task) => {
+        setProjectSearch('')
+        setSearchExpanded(false)
+        setCollapsedTasks((previous) => {
+          if (!previous.has(task.id)) return previous
+          const next = new Set(previous)
+          next.delete(task.id)
+          persistIdSet(COLLAPSED_TASKS_KEY, next)
+          return next
+        })
+        setEditing({ kind: 'subtask', parentTaskId: task.id, projectId: task.projectId })
+        setDraft('')
+      }
+
       const commitEdit = () => {
         if (editing === null) return
         const name = draft.trim()
@@ -512,16 +537,20 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         cancelEdit()
         if (name === '') return
         if (current.kind === 'project') void runAction({ action: 'createProject', name })
-        else void runAction({ action: 'createTask', projectId: current.projectId, title: name })
+        else if (current.kind === 'task') void runAction({ action: 'createTask', projectId: current.projectId, title: name })
+        else void runAction({ action: 'createSubtask', parentTaskId: current.parentTaskId, title: name })
       }
 
-      const openPicker = (taskId, isOpen) => {
-        if (pickingTask === taskId) {
-          setPickingTask(null)
-          return
+      const openPicker = (taskId) => {
+        setPickingTask((current) => current === taskId ? null : taskId)
+      }
+
+      const openTaskSession = (task) => {
+        if (typeof task.sessionId === 'string' && task.sessionId !== '') {
+          ctx.uiWorkspace.openSession(task.sessionId)
+        } else {
+          openPicker(task.id)
         }
-        setPickingTask(taskId)
-        if (!isOpen) toggleTask(taskId)
       }
 
       const openRowMenu = (event, kind, id, title) => {
@@ -529,7 +558,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const rect = event.currentTarget.getBoundingClientRect()
         const menuWidth = 180
         const x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8))
-        const estimatedHeight = kind === 'task' ? 140 : 95
+        const estimatedHeight = kind === 'task' ? 250 : 95
         const below = rect.bottom + 4
         const y = below + estimatedHeight > window.innerHeight
           ? Math.max(8, rect.top - estimatedHeight - 4)
@@ -588,9 +617,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         })
       }
 
-      const renderEditInput = (placeholder) => h(
+      const renderEditInput = (placeholder, extraClass = '') => h(
         'div',
-        { className: 'dadp-inputRow' },
+        { className: 'dadp-inputRow' + (extraClass === '' ? '' : ' ' + extraClass) },
         h('input', {
           className: 'dadp-input',
           value: draft,
@@ -610,60 +639,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           },
         }),
       )
-
-      const renderSession = (task, sessionId) => {
-        const title = titleOf(sessionId)
-        const workspace = workspaceOf(sessionId)
-        const open = () => { ctx.uiWorkspace.openSession(sessionId) }
-        return h(
-          'div',
-          {
-            key: sessionId,
-            className: 'dadp-row dadp-sessionRow',
-            role: 'treeitem',
-            tabIndex: 0,
-            onClick: open,
-            onKeyDown: (event) => activateRowKey(event, open),
-          },
-          h(
-            'span',
-            { className: 'dadp-sessionGlyph', 'aria-hidden': true },
-            h(
-              'svg',
-              {
-                width: 12,
-                height: 12,
-                viewBox: '0 0 16 16',
-                fill: 'none',
-                stroke: 'currentColor',
-                strokeWidth: 1.2,
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-                focusable: false,
-              },
-              h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
-            ),
-          ),
-          h('span', { className: 'dadp-sessionTitle', title }, title),
-          workspace === '' ? null : h(
-            'span',
-            { className: 'dadp-resting' },
-            h('span', { className: 'dadp-chip', title: workspace }, workspace),
-          ),
-          h(
-            'span',
-            { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
-            h('button', {
-              type: 'button',
-              className: 'dadp-iconBtn',
-              title: '从任务解除关联',
-              'aria-label': `从任务解除关联：${title}`,
-              disabled: busy,
-              onClick: () => { void runAction({ action: 'unlinkSession', taskId: task.id, sessionId }) },
-            }, h(IconCloseOutlineRegular, { size: 14 })),
-          ),
-        )
-      }
 
       const renderPicker = (task) => {
         if (availableSessionIds.length === 0) {
@@ -692,7 +667,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 void runAction({ action: 'linkSession', taskId: task.id, sessionId })
               },
             },
-            h('option', { value: '' }, '选择要关联的会话…'),
+            h('option', { value: '' }, task.sessionId === null ? '选择要关联的会话…' : '更换为其他会话…'),
             availableSessionIds.map((id) => h('option', { key: id, value: id }, titleOf(id) + ' · ' + workspaceOf(id))),
           ),
           h('button', { type: 'button', className: 'dadp-iconBtn', title: '关闭', onClick: () => setPickingTask(null) }, '×'),
@@ -702,25 +677,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const pickTaskForSession = (taskId) => {
         if (taskPickerSession === null) return
         const sessionId = taskPickerSession
-        const owner = tasks.find((task) => task.sessionIds.includes(sessionId))
         closeTaskPicker()
-        if (owner === undefined) {
-          void runAction({ action: 'linkSession', taskId, sessionId })
-          return
-        }
-        if (owner.id === taskId) return
-        // Two existing actions instead of requiring moveSession from the host:
-        // a page refresh picks up this client code, while a host-side action
-        // name needs a host reload. Re-link only after the unlink succeeds.
-        void (async () => {
-          const unlinked = await runAction({ action: 'unlinkSession', taskId: owner.id, sessionId })
-          if (unlinked) await runAction({ action: 'linkSession', taskId, sessionId })
-        })()
+        const owner = tasks.find((task) => task.sessionId === sessionId)
+        if (owner !== undefined && owner.id === taskId) return
+        // moveSession also replaces a target task's old session and clears the source.
+        void runAction({ action: 'moveSession', taskId, sessionId })
       }
 
       const renderTaskPickerModal = () => {
         if (taskPickerSession === null) return null
-        const owner = tasks.find((task) => task.sessionIds.includes(taskPickerSession)) ?? null
+        const owner = tasks.find((task) => task.sessionId === taskPickerSession) ?? null
         const groups = []
         for (const project of projects) {
           const projectTasks = tasks.filter((task) => task.projectId === project.id)
@@ -752,7 +718,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             h('div', { className: 'dadp-modalHint' }, '会话：' + titleOf(taskPickerSession)),
             owner === null
               ? null
-              : h('div', { className: 'dadp-modalHint' }, '当前已关联到「' + owner.title + '」；选择其他任务会改为关联到它。'),
+              : h('div', { className: 'dadp-modalHint' }, '当前已关联到「' + owner.title + '」；选择其他任务或子任务会改为关联到它。'),
+            h('div', { className: 'dadp-modalHint' }, '一个任务/子任务只绑一个会话；目标已有会话时会被替换，原会话本身仍保留。'),
             groups.length === 0
               ? h('div', { className: 'dadp-modalEmpty' }, '还没有任务；请先在项目区新建项目和任务。')
               : h(
@@ -762,12 +729,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                   'div',
                   { key: project.id, className: 'dadp-modalGroup' },
                   h('div', { className: 'dadp-modalProject' }, project.name),
-                  projectTasks.map((task) => h(
+                  projectTasks.flatMap((task) => {
+                    if (task.parentTaskId !== null) return []
+                    const children = (subtasksByParent.get(task.id) ?? []).map((subtask) => ({ task: subtask, isSubtask: true }))
+                    return [{ task, isSubtask: false }, ...children]
+                  }).map(({ task, isSubtask }) => h(
                     'button',
                     {
                       key: task.id,
                       type: 'button',
-                      className: 'dadp-modalTask',
+                      className: 'dadp-modalTask' + (isSubtask ? ' dadp-modalTaskSub' : ''),
                       disabled: busy,
                       onClick: () => pickTaskForSession(task.id),
                     },
@@ -785,15 +756,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             ),
           ),
         )
-        try {
-          const ReactDOM = require('react-dom')
-          if (ReactDOM !== null && typeof ReactDOM.createPortal === 'function') {
-            return ReactDOM.createPortal(content, document.body)
-          }
-        } catch {
-          // If react-dom is unavailable the modal still renders inline.
-        }
-        return content
+        return toBody(content)
       }
 
       const toBody = (content) => {
@@ -831,20 +794,41 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             onClick: () => beginDelete('project', project.id, project.name),
           }, h(IconTrashOutlineRegular, { size: 14, 'aria-hidden': true }), '删除项目…'))
         } else {
+          const isSubtask = task.parentTaskId !== null
+          const word = isSubtask ? '子任务' : '任务'
+          const hasSession = typeof task.sessionId === 'string' && task.sessionId !== ''
+          if (!isSubtask) {
+            items.push(h('button', {
+              key: 'new-subtask', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+              onClick: () => { setRowMenu(null); beginNewSubtask(task) },
+            }, h(IconListPenOutlineRegular, { size: 14, 'aria-hidden': true }), '新建子任务'))
+          }
           items.push(h('button', {
             key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => beginRename('task', task.id, task.title),
-          }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '重命名任务…'))
+          }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), `重命名${word}…`))
           items.push(h('button', {
-            key: 'move', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
-            onClick: () => beginMoveTask(task),
-          }, h(IconFolderOpenRegular, { size: 14, 'aria-hidden': true }), '移动到项目…'))
+            key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => { setRowMenu(null); openPicker(task.id) },
+          }, h(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true }), hasSession ? '更换会话…' : '选择会话…'))
+          if (hasSession) {
+            items.push(h('button', {
+              key: 'unlink', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+              onClick: () => { setRowMenu(null); void runAction({ action: 'unlinkSession', taskId: task.id, sessionId: task.sessionId }) },
+            }, h(IconCloseOutlineRegular, { size: 14, 'aria-hidden': true }), '解除会话关联'))
+          }
+          if (!isSubtask) {
+            items.push(h('button', {
+              key: 'move', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+              onClick: () => beginMoveTask(task),
+            }, h(IconFolderOpenRegular, { size: 14, 'aria-hidden': true }), '移动到项目…'))
+          }
           items.push(h('div', { key: 'sep', className: 'dadp-menuSeparator', role: 'separator' }))
           items.push(h('button', {
             key: 'delete', type: 'button', role: 'menuitem',
             className: 'dadp-menuItem dadp-menuItemDanger',
             onClick: () => beginDelete('task', task.id, task.title),
-          }, h(IconTrashOutlineRegular, { size: 14, 'aria-hidden': true }), '删除任务…'))
+          }, h(IconTrashOutlineRegular, { size: 14, 'aria-hidden': true }), `删除${word}…`))
         }
         return toBody(h(
           'div',
@@ -857,7 +841,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h('div', {
             className: 'dadp-rowMenu',
             role: 'menu',
-            'aria-label': rowMenu.kind === 'project' ? '项目菜单' : '任务菜单',
+            'aria-label': rowMenu.kind === 'project' ? '项目菜单' : (task.parentTaskId === null ? '任务菜单' : '子任务菜单'),
             style: { left: rowMenu.x + 'px', top: rowMenu.y + 'px' },
           }, items),
         ))
@@ -866,6 +850,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const renderRenameModal = () => {
         if (renameTarget === null) return null
         const isProject = renameTarget.kind === 'project'
+        const renameTask = isProject ? null : tasks.find((task) => task.id === renameTarget.id)
+        const word = isProject ? '项目' : (renameTask !== undefined && renameTask.parentTaskId !== null ? '子任务' : '任务')
         const blocked = busy || renameDraft.trim() === '' || renameDraft.trim() === renameTarget.title
         const close = () => { if (!busy) setRenameTarget(null) }
         return toBody(h(
@@ -877,11 +863,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h('style', null, TASK_MODAL_CSS),
           h(
             'div',
-            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': isProject ? '重命名项目' : '重命名任务' },
+            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '重命名' + word },
             h(
               'div',
               { className: 'dadp-modalHead' },
-              h('span', { className: 'dadp-modalTitle' }, isProject ? '重命名项目' : '重命名任务'),
+              h('span', { className: 'dadp-modalTitle' }, '重命名' + word),
               h('button', { type: 'button', className: 'dadp-modalClose', title: '关闭', 'aria-label': '关闭', disabled: busy, onClick: close }, '×'),
             ),
             h(
@@ -892,7 +878,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 value: renameDraft,
                 autoFocus: true,
                 disabled: busy,
-                'aria-label': isProject ? '项目名称' : '任务名称',
+                'aria-label': word + '名称',
                 onFocus: (event) => { event.target.select() },
                 onChange: (event) => setRenameDraft(event.target.value),
                 onKeyDown: (event) => {
@@ -924,12 +910,19 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const renderDeleteModal = () => {
         if (deleteTarget === null) return null
         const isProject = deleteTarget.kind === 'project'
-        const count = isProject
-          ? tasks.filter((task) => task.projectId === deleteTarget.id).length
-          : (tasks.find((task) => task.id === deleteTarget.id)?.sessionIds.length ?? 0)
+        const deleteTaskNode = isProject ? null : tasks.find((task) => task.id === deleteTarget.id)
+        const isSubtask = deleteTaskNode !== undefined && deleteTaskNode.parentTaskId !== null
+        const word = isProject ? '项目' : (isSubtask ? '子任务' : '任务')
+        const childCount = isProject || isSubtask
+          ? 0
+          : tasks.filter((task) => task.parentTaskId === deleteTarget.id).length
         const message = isProject
-          ? `删除项目「${deleteTarget.title}」？\n项目下的 ${count} 个任务会一起删除；会话和工作区不会被删除。`
-          : `删除任务「${deleteTarget.title}」？\n任务与 ${count} 个会话的关联会被移除；会话本身不会被删除。`
+          ? `删除项目「${deleteTarget.title}」？\n项目下的所有任务和子任务会一起删除；会话和工作区不会被删除。`
+          : isSubtask
+            ? `删除子任务「${deleteTarget.title}」？\n这个子任务与它的会话关联会解除；会话本身不会被删除。`
+            : childCount > 0
+              ? `删除任务「${deleteTarget.title}」？\n它的 ${childCount} 个子任务会一起删除；相关会话本身不会被删除。`
+              : `删除任务「${deleteTarget.title}」？\n任务与它的会话关联会解除；会话本身不会被删除。`
         const close = () => { if (!busy) setDeleteTarget(null) }
         return toBody(h(
           'div',
@@ -940,11 +933,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h('style', null, TASK_MODAL_CSS),
           h(
             'div',
-            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': isProject ? '删除项目' : '删除任务' },
+            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '删除' + word },
             h(
               'div',
               { className: 'dadp-modalHead' },
-              h('span', { className: 'dadp-modalTitle' }, isProject ? '删除项目' : '删除任务'),
+              h('span', { className: 'dadp-modalTitle' }, '删除' + word),
               h('button', { type: 'button', className: 'dadp-modalClose', title: '关闭', 'aria-label': '关闭', disabled: busy, onClick: close }, '×'),
             ),
             h('div', { className: 'dadp-modalText' }, message),
@@ -1012,39 +1005,111 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ))
       }
 
-      const renderTask = (task, forceOpen = false) => {
-        const isOpen = forceOpen || expandedTasks.has(task.id)
+      const renderSubtask = (task) => {
+        const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
+        const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
+        const workspace = sessionId === null ? '' : workspaceOf(sessionId)
+        const open = () => openTaskSession(task)
+        const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
+        return h(
+          'div',
+          { key: task.id, className: 'dadp-subtask' },
+          h(
+            'div',
+            {
+              className: 'dadp-row dadp-subtaskRow' + (menuOpen ? ' dadp-menuOpen' : ''),
+              role: 'treeitem',
+              tabIndex: 0,
+              onClick: open,
+              onKeyDown: (event) => activateRowKey(event, open),
+            },
+            h(
+              'span',
+              { className: 'dadp-lead' },
+              h('span', { className: 'dadp-leadBase' }, h(IconChecklistOutlineRegular, { 'aria-hidden': true })),
+            ),
+            h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
+            h(
+              'span',
+              { className: 'dadp-resting' },
+              h('span', {
+                className: 'dadp-chip' + (sessionId === null ? ' dadp-chipMuted' : ''),
+                title: sessionId === null ? '未关联会话' : sessionTitle,
+              }, sessionId === null ? '未关联会话' : (workspace === '' ? '已关联会话' : workspace)),
+            ),
+            h(
+              'span',
+              { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+              h('button', {
+                type: 'button',
+                className: 'dadp-iconBtn',
+                title: '子任务菜单',
+                'aria-label': `子任务「${task.title}」菜单`,
+                'aria-haspopup': 'menu',
+                'aria-expanded': menuOpen,
+                disabled: busy,
+                onClick: (event) => openRowMenu(event, 'task', task.id, task.title),
+              }, h(IconEllipsisOutlineRegular, { size: 14 })),
+            ),
+          ),
+          pickingTask === task.id ? renderPicker(task) : null,
+        )
+      }
+
+      const renderTask = (task, forceOpen = false, allowedSubtaskIds = null) => {
+        const subtasks = (subtasksByParent.get(task.id) ?? [])
+          .filter((subtask) => allowedSubtaskIds === null || allowedSubtaskIds.has(subtask.id))
+        const hasSubtasks = subtasks.length > 0
+        const isOpen = forceOpen || !collapsedTasks.has(task.id)
+        const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
+        const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
+        const workspace = sessionId === null ? '' : workspaceOf(sessionId)
+        const open = () => openTaskSession(task)
+        const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
+        const addingSubtask = editing !== null && editing.kind === 'subtask' && editing.parentTaskId === task.id
         return h(
           'div',
           { key: task.id, className: 'dadp-task' },
           h(
             'div',
             {
-              className: 'dadp-row dadp-taskRow' + (rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id ? ' dadp-menuOpen' : ''),
+              className: 'dadp-row dadp-taskRow' + (hasSubtasks ? ' dadp-hasSubtasks' : '') + (menuOpen ? ' dadp-menuOpen' : ''),
               role: 'treeitem',
               tabIndex: 0,
-              'aria-expanded': isOpen,
-              onClick: () => toggleTask(task.id),
-              onKeyDown: (event) => activateRowKey(event, () => toggleTask(task.id)),
+              'aria-expanded': hasSubtasks ? isOpen : undefined,
+              onClick: open,
+              onKeyDown: (event) => activateRowKey(event, open),
             },
-            h(
-              'span',
-              { className: 'dadp-lead' },
-              h(
-                'span',
-                { className: 'dadp-leadBase' },
-                h(IconGoalOutlineRegular, { 'aria-hidden': true }),
-              ),
-              h(
-                'span',
-                { className: 'dadp-leadArrow' },
-                h(IconTriangleRightFillRegular, {
+            hasSubtasks
+              ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dadp-lead dadp-leadButton',
+                  'aria-label': (isOpen ? '收起' : '展开') + `「${task.title}」的子任务`,
+                  'aria-expanded': isOpen,
+                  onClick: (event) => { event.stopPropagation(); toggleSubtasks(task.id) },
+                },
+                h('span', { className: 'dadp-leadBase' }, h(IconGoalOutlineRegular, { 'aria-hidden': true })),
+                h('span', { className: 'dadp-leadArrow' }, h(IconTriangleRightFillRegular, {
                   className: isOpen ? 'dadp-arrowOpen' : undefined,
                   'aria-hidden': true,
-                }),
+                })),
+              )
+              : h(
+                'span',
+                { className: 'dadp-lead' },
+                h('span', { className: 'dadp-leadBase' }, h(IconGoalOutlineRegular, { 'aria-hidden': true })),
               ),
+            h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
+            h(
+              'span',
+              { className: 'dadp-resting' },
+              h('span', {
+                className: 'dadp-chip' + (sessionId === null ? ' dadp-chipMuted' : ''),
+                title: sessionId === null ? '未关联会话' : sessionTitle,
+              }, sessionId === null ? '未关联会话' : (workspace === '' ? '已关联会话' : workspace)),
             ),
-            h('span', { className: 'dadp-name', title: task.title }, task.title),
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
@@ -1054,46 +1119,59 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 title: '任务菜单',
                 'aria-label': `任务「${task.title}」菜单`,
                 'aria-haspopup': 'menu',
-                'aria-expanded': rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id,
+                'aria-expanded': menuOpen,
                 disabled: busy,
                 onClick: (event) => openRowMenu(event, 'task', task.id, task.title),
               }, h(IconEllipsisOutlineRegular, { size: 14 })),
               h('button', {
                 type: 'button',
                 className: 'dadp-iconBtn',
-                title: '关联会话',
-                'aria-label': `为任务「${task.title}」关联会话`,
+                title: '新建子任务',
+                'aria-label': `为任务「${task.title}」新建子任务`,
                 disabled: busy,
-                onClick: () => openPicker(task.id, isOpen),
-              }, h(IconLinkOutlineRegular, { size: 14 })),
+                onClick: () => beginNewSubtask(task),
+              }, h(IconListPenOutlineRegular, { size: 14 })),
             ),
           ),
-          isOpen === false ? null : h(
-            'div',
-            { className: 'dadp-taskChildren' },
-            task.sessionIds.length === 0
-              ? h('div', { className: 'dadp-empty' }, '还没有关联会话')
-              : task.sessionIds.map((sessionId) => renderSession(task, sessionId)),
-          ),
           pickingTask === task.id ? renderPicker(task) : null,
+          isOpen && (subtasks.length > 0 || addingSubtask)
+            ? h(
+              'div',
+              { className: 'dadp-taskChildren' },
+              subtasks.map((subtask) => renderSubtask(subtask)),
+              addingSubtask
+                ? h('div', { key: 'new-subtask' }, renderEditInput('子任务名称，回车确认', 'dadp-inputRowSubtask'))
+                : null,
+            )
+            : null,
         )
       }
 
       const renderProject = (project, search = null) => {
-        let projectTasks = tasks.filter((task) => task.projectId === project.id)
+        let projectTasks = tasks.filter((task) => task.projectId === project.id && task.parentTaskId === null)
         let forceOpen = false
+        let subtaskFilters = null
         if (search !== null) {
           const projectHit = matchesSearch(project.name)
           const matched = []
+          const filters = new Map()
           for (const task of projectTasks) {
             const taskHit = matchesSearch(task.title)
-            const matchingSessionIds = task.sessionIds.filter((sessionId) => matchesSearch(titleOf(sessionId)))
-            if (projectHit || taskHit) matched.push(task)
-            else if (matchingSessionIds.length > 0) matched.push({ ...task, sessionIds: matchingSessionIds })
+              || (task.sessionId !== null && matchesSearch(titleOf(task.sessionId)))
+            const children = subtasksByParent.get(task.id) ?? []
+            const matchedChildren = children.filter((subtask) => matchesSearch(subtask.title)
+              || (subtask.sessionId !== null && matchesSearch(titleOf(subtask.sessionId))))
+            if (projectHit || taskHit) {
+              matched.push(task)
+            } else if (matchedChildren.length > 0) {
+              matched.push(task)
+              filters.set(task.id, new Set(matchedChildren.map((subtask) => subtask.id)))
+            }
           }
           if (!projectHit && matched.length === 0) return null
           projectTasks = matched
           forceOpen = true
+          subtaskFilters = projectHit ? null : filters
         }
         const collapsed = forceOpen ? false : collapsedProjects.has(project.id)
         const children = []
@@ -1103,7 +1181,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         if (projectTasks.length === 0 && !(editing !== null && editing.kind === 'task' && editing.projectId === project.id)) {
           children.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有任务'))
         }
-        for (const task of projectTasks) children.push(renderTask(task, forceOpen))
+        for (const task of projectTasks) {
+          children.push(renderTask(task, forceOpen, subtaskFilters === null ? null : (subtaskFilters.get(task.id) ?? null)))
+        }
         return h(
           'div',
           { key: project.id, className: 'dadp-project' },
@@ -1180,7 +1260,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }
       if (!loading && error === '' && searchActive && projects.length > 0 && visibleProjects === 0) {
-        body.push(h('div', { key: 'no-results', className: 'dadp-empty' }, '没有匹配的项目、任务或会话'))
+        body.push(h('div', { key: 'no-results', className: 'dadp-empty' }, '没有匹配的项目、任务、子任务或会话'))
       }
 
       const section = h(

@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 数据/交互已由 [任务 → 可选子任务 → 单会话](2026-12-20-ai-desk-task-subtasks.md) 取代（任务/子任务各最多 1 个会话，不渲染会话行）；本 note 保留当时的决策与理由。
+
 > 默认形态已被 [点击展开搜索](2026-12-20-ai-desk-search-expand.md) 调整：默认只显示图标，点击后才展开输入框；筛选算法与范围沿用本 note。
 
 ## Problem

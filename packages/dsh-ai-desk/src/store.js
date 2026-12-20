@@ -2,12 +2,17 @@
  * Durable store for the 项目区 tree.
  *
  * The data lives outside every workspace: a project is a long-lived container
- * for tasks, and a task links the sessions (threads) that execute it. No
- * workspace id is stored here — a session already carries its own cwd.
+ * for tasks; a task may have one level of user-defined subtasks. Every task
+ * node (task or subtask) owns at most one sessionId — the conversation that
+ * executes that goal. No workspace id is stored here; a session already
+ * carries its own cwd.
  *
  * State is one small JSON file under `$DSH_HOME/ai-desk`. Every mutation is a
  * pure `applyAction` call followed by an atomic write by the caller, so tests
- * can exercise the whole model without HTTP or the filesystem.
+ * can exercise the whole model without HTTP or the filesystem. Version-1 files
+ * (`task.sessionIds[]`, unlimited sessions) are migrated in memory by
+ * `normalizeState`: the first session stays on the task, extra sessions become
+ * "子任务 N" subtasks so no session link is lost.
  *
  * @module dsh-ai-desk/src/store
  */
@@ -18,7 +23,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Current state-file schema. */
-export const STATE_VERSION = 1
+export const STATE_VERSION = 2
 
 /** A new empty store. */
 export function emptyState() {
@@ -49,11 +54,9 @@ function requireString(value, label) {
   return value.trim()
 }
 
-function normalizeState(value) {
-  if (!isRecord(value) || typeof value.version !== 'number' || !Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
-    throw new Error('invalid ai-desk state shape')
-  }
-  const projects = value.projects.map((project) => {
+function normalizeProjects(value) {
+  if (!Array.isArray(value)) throw new Error('invalid ai-desk state shape')
+  const projects = value.map((project) => {
     if (!isRecord(project) || typeof project.id !== 'string' || typeof project.name !== 'string') {
       throw new Error('invalid ai-desk project row')
     }
@@ -63,28 +66,105 @@ function normalizeState(value) {
       updatedAt: typeof project.updatedAt === 'string' ? project.updatedAt : '',
     }
   })
+  return projects
+}
+
+/**
+ * Version-1 files stored `task.sessionIds[]`. Keep the first as the task's
+ * session and turn each extra into a subtask. Subtask ids are deterministic so
+ * reading the same v1 file twice yields the same tree before a write occurs.
+ */
+function migrateV1(value) {
+  if (!Array.isArray(value.tasks)) throw new Error('invalid ai-desk state shape')
+  const projects = normalizeProjects(value.projects)
   const projectsById = new Map(projects.map((project) => [project.id, project]))
-  const tasks = value.tasks.map((task) => {
+  const tasks = []
+  for (const task of value.tasks) {
     if (!isRecord(task) || typeof task.id !== 'string' || typeof task.title !== 'string'
       || typeof task.projectId !== 'string' || !Array.isArray(task.sessionIds)
       || task.sessionIds.some((id) => typeof id !== 'string')) {
       throw new Error('invalid ai-desk task row')
     }
     if (!projectsById.has(task.projectId)) throw new Error('ai-desk task references a missing project')
+    const sessionIds = Array.from(new Set(task.sessionIds))
+    tasks.push({
+      id: task.id,
+      projectId: task.projectId,
+      parentTaskId: null,
+      title: task.title,
+      sessionId: sessionIds[0] ?? null,
+      createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
+      updatedAt: typeof task.updatedAt === 'string' ? task.updatedAt : '',
+    })
+    for (let index = 1; index < sessionIds.length; index += 1) {
+      tasks.push({
+        id: `${task.id}__sub_${index}`,
+        projectId: task.projectId,
+        parentTaskId: task.id,
+        title: `子任务 ${index}`,
+        sessionId: sessionIds[index],
+        createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
+        updatedAt: typeof task.updatedAt === 'string' ? task.updatedAt : '',
+      })
+    }
+  }
+  return { version: STATE_VERSION, projects, tasks }
+}
+
+function normalizeState(value) {
+  if (!isRecord(value) || typeof value.version !== 'number') {
+    throw new Error('invalid ai-desk state shape')
+  }
+  if (value.version === 1) return migrateV1(value)
+  if (value.version !== STATE_VERSION) throw new Error('unsupported ai-desk state version')
+  if (!Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
+    throw new Error('invalid ai-desk state shape')
+  }
+  const projects = normalizeProjects(value.projects)
+  const projectsById = new Map(projects.map((project) => [project.id, project]))
+  const tasks = value.tasks.map((task) => {
+    if (!isRecord(task) || typeof task.id !== 'string' || typeof task.title !== 'string'
+      || typeof task.projectId !== 'string'
+      || (task.sessionId !== null && typeof task.sessionId !== 'string')
+      || (task.parentTaskId !== null && task.parentTaskId !== undefined && typeof task.parentTaskId !== 'string')) {
+      throw new Error('invalid ai-desk task row')
+    }
+    if (!projectsById.has(task.projectId)) throw new Error('ai-desk task references a missing project')
     return {
       ...task,
-      sessionIds: Array.from(new Set(task.sessionIds)),
+      sessionId: task.sessionId === '' ? null : task.sessionId,
+      parentTaskId: typeof task.parentTaskId === 'string' && task.parentTaskId !== '' ? task.parentTaskId : null,
       createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
       updatedAt: typeof task.updatedAt === 'string' ? task.updatedAt : '',
     }
   })
-  return { version: value.version, projects, tasks }
+  const tasksById = new Map()
+  for (const task of tasks) {
+    if (tasksById.has(task.id)) throw new Error('invalid ai-desk duplicate task id')
+    tasksById.set(task.id, task)
+  }
+  for (const task of tasks) {
+    if (task.parentTaskId !== null) {
+      const parent = tasksById.get(task.parentTaskId)
+      if (parent === undefined) throw new Error('ai-desk subtask references a missing task')
+      if (parent.parentTaskId !== null) throw new Error('ai-desk subtasks can only be one level deep')
+      if (parent.projectId !== task.projectId) throw new Error('ai-desk subtask belongs to a different project')
+    }
+  }
+  const sessions = new Set()
+  for (const task of tasks) {
+    if (task.sessionId === null) continue
+    if (sessions.has(task.sessionId)) throw new Error('ai-desk session is assigned to more than one task')
+    sessions.add(task.sessionId)
+  }
+  return { version: STATE_VERSION, projects, tasks }
 }
 
 /**
  * Read the store. A missing file is an empty store. An unreadable state is
  * moved aside as `state.json.corrupt-<timestamp>` so the next write cannot
- * silently destroy the damaged bytes.
+ * silently destroy the damaged bytes. Version-1 files are migrated in memory;
+ * the next action persists the version-2 shape.
  *
  * @param {string} file absolute state-file path.
  * @returns {{version:number, projects:object[], tasks:object[]}} validated state.
@@ -140,11 +220,16 @@ function findTask(state, taskId) {
 /**
  * Apply one state action without mutating the input.
  *
- * Actions: createProject, renameProject, deleteProject, createTask, renameTask,
- * deleteTask, moveTask, linkSession, moveSession, unlinkSession. linkSession
- * keeps the one-task-per-session invariant strict; moveSession performs the
- * one-step reassignment used by the session context menu; moveTask changes a
- * task's owning project.
+ * Actions: createProject, renameProject, deleteProject, createTask,
+ * createSubtask, renameTask, deleteTask, moveTask, linkSession, moveSession,
+ * unlinkSession.
+ *
+ * A task node has one `sessionId` slot. linkSession replaces the task's
+ * previous session (the old session is unlinked, not deleted) and rejects a
+ * session owned by another task; moveSession does the one-step reassignment
+ * used by the session context menu. moveTask only accepts a top-level task
+ * and carries its subtasks to the target project. Deleting a task also deletes
+ * its subtasks; deleting a project deletes all of its task nodes.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
  * @param {{action:string} & Record<string, unknown>} action action payload.
@@ -152,10 +237,11 @@ function findTask(state, taskId) {
  */
 export function applyAction(previous, action) {
   if (!isRecord(action) || typeof action.action !== 'string') throw new Error('无效操作')
+  const base = previous.version === STATE_VERSION ? previous : normalizeState(previous)
   const state = {
-    version: previous.version,
-    projects: previous.projects.map((project) => ({ ...project })),
-    tasks: previous.tasks.map((task) => ({ ...task, sessionIds: [...task.sessionIds] })),
+    version: STATE_VERSION,
+    projects: base.projects.map((project) => ({ ...project })),
+    tasks: base.tasks.map((task) => ({ ...task })),
   }
   const at = new Date().toISOString()
 
@@ -184,11 +270,28 @@ export function applyAction(previous, action) {
       state.tasks.push({
         id: 't_' + randomUUID(),
         projectId: project.id,
+        parentTaskId: null,
         title,
-        sessionIds: [],
+        sessionId: null,
         createdAt: at,
         updatedAt: at,
       })
+      return state
+    }
+    case 'createSubtask': {
+      const parent = findTask(state, requireString(action.parentTaskId, '任务'))
+      if (parent.parentTaskId !== null) throw new Error('子任务下不能再创建子任务')
+      const title = requireString(action.title, '子任务名称')
+      state.tasks.push({
+        id: 't_' + randomUUID(),
+        projectId: parent.projectId,
+        parentTaskId: parent.id,
+        title,
+        sessionId: null,
+        createdAt: at,
+        updatedAt: at,
+      })
+      parent.updatedAt = at
       return state
     }
     case 'renameTask': {
@@ -199,43 +302,51 @@ export function applyAction(previous, action) {
     }
     case 'moveTask': {
       const task = findTask(state, requireString(action.taskId, '任务'))
+      if (task.parentTaskId !== null) throw new Error('子任务不能移动到其他项目')
       const project = findProject(state, requireString(action.projectId, '项目'))
-      task.projectId = project.id
-      task.updatedAt = at
+      for (const candidate of state.tasks) {
+        if (candidate.id === task.id || candidate.parentTaskId === task.id) {
+          candidate.projectId = project.id
+          candidate.updatedAt = at
+        }
+      }
       return state
     }
     case 'deleteTask': {
       const task = findTask(state, requireString(action.taskId, '任务'))
-      state.tasks = state.tasks.filter((candidate) => candidate.id !== task.id)
+      const removed = new Set(state.tasks.filter((candidate) => candidate.parentTaskId === task.id).map((candidate) => candidate.id))
+      removed.add(task.id)
+      state.tasks = state.tasks.filter((candidate) => !removed.has(candidate.id))
       return state
     }
     case 'linkSession': {
       const task = findTask(state, requireString(action.taskId, '任务'))
       const sessionId = requireString(action.sessionId, '会话')
-      const owner = state.tasks.find((candidate) => candidate.id !== task.id && candidate.sessionIds.includes(sessionId))
+      const owner = state.tasks.find((candidate) => candidate.id !== task.id && candidate.sessionId === sessionId)
       if (owner !== undefined) throw new Error(`该会话已属于任务「${owner.title}」`)
-      if (!task.sessionIds.includes(sessionId)) task.sessionIds.push(sessionId)
-      task.updatedAt = at
+      if (task.sessionId !== sessionId) {
+        task.sessionId = sessionId
+        task.updatedAt = at
+      }
       return state
     }
     case 'moveSession': {
       const task = findTask(state, requireString(action.taskId, '任务'))
       const sessionId = requireString(action.sessionId, '会话')
       for (const candidate of state.tasks) {
-        if (candidate.id === task.id) continue
-        if (candidate.sessionIds.includes(sessionId)) {
-          candidate.sessionIds = candidate.sessionIds.filter((id) => id !== sessionId)
-        }
+        if (candidate.sessionId === sessionId) candidate.sessionId = null
       }
-      if (!task.sessionIds.includes(sessionId)) task.sessionIds.push(sessionId)
+      task.sessionId = sessionId
       task.updatedAt = at
       return state
     }
     case 'unlinkSession': {
       const task = findTask(state, requireString(action.taskId, '任务'))
       const sessionId = requireString(action.sessionId, '会话')
-      task.sessionIds = task.sessionIds.filter((id) => id !== sessionId)
-      task.updatedAt = at
+      if (task.sessionId === sessionId) {
+        task.sessionId = null
+        task.updatedAt = at
+      }
       return state
     }
     default:

@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 数据/交互已由 [任务 → 可选子任务 → 单会话](2026-12-20-ai-desk-task-subtasks.md) 取代（任务/子任务各最多 1 个会话，不渲染会话行）；本 note 保留当时的决策与理由。
+
 ## Problem
 
 项目区和任务行只有 hover 的 `＋`/`×` 快捷动作，用户找不到重命名、删除、移动任务到项目等常用管理动作；项目/任务数据放在 `$DSH_HOME/ai-desk/state.json`，编辑和删除也缺少 UI。

@@ -5,18 +5,17 @@
 - 左侧栏 `sidebar.panellist` 顶层入口：工作台（`id: ai-desk`、`order: -100`）。
 - `main` 插槽的工作台页面壳（`key: ai-desk`）——仍是占位。
 - **项目区**：插在官方 `工作区` 浏览器之前（`data-dsh-ai-desk-projects`）。
-  - 树：项目 → 任务 → 会话；会话行显示工作区角标（由 `session.cwd` 与工作区快照对比得出）。
-  - 图标/交互对齐官方工作区：项目行默认叠层图标 `IconLayersOutlineRegular`，任务行默认靶心图标 `IconGoalOutlineRegular`；hover 行时换成官方 `IconTriangleRightFillRegular`（16px lead 槽、展开时 rotate 90°）；会话行固定气泡图标。
-  - 整行点击切换项目/任务展开；会话行整行点击打开。右侧操作区默认隐藏，hover（或 html[data-input-modality=keyboard] 的 focus）才显示：项目/任务 `＋`、会话 `×`；会话 `[工作区]` 角标在 hover 时让位。
-  - 新建/增加图标（用户选定）：新建项目 = `IconAppsAddOutlineRegular`；新建任务 = `IconListPenOutlineRegular`；关联已有会话 = `IconLinkOutlineRegular`。
-  - 新建项目、新建任务、关联/解除会话；点会话通过官方 `uiWorkspace.openSession` 打开。
-  - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务，未关联的调 `linkSession`；已关联的先 `unlinkSession`、成功后 `linkSession`（客户端两步，兼容尚未重载的宿主；store 另有 `moveSession` 可一步完成）。
-  - 项目/任务展开状态在 localStorage（`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.expandedTasks`）。
-  - 搜索照官方工作区：标题栏默认只在「新建项目」左侧显示搜索图标按钮（`IconSearchOutlineRegular`）；点击展开为整条 32px 输入框（标题/新建按钮隐去、自动聚焦、placeholder「搜索项目/任务/会话」、右侧清空按钮），带 180ms 展开过渡。Esc/清空按钮清空并收起；无查询时点击外部收起，有查询时保留。筛选按项目/任务/会话名即时进行，祖先自动展开；无匹配给出提示；只读当前快照，不请求后端。
+  - 树：项目 → 任务 →（可选）子任务；每个任务/子任务最多绑一个 `sessionId`，**不单独渲染会话行**。任务/子任务行右侧显示工作区角标（由 `session.cwd` 与工作区快照对比得出），没有会话时显示「未关联会话」。
+  - 图标/交互对齐官方工作区：项目行叠层 `IconLayersOutlineRegular`，任务行靶心 `IconGoalOutlineRegular`，子任务行清单 `IconChecklistOutlineRegular`；有子任务的根任务 hover 行首换成官方 `IconTriangleRightFillRegular`（16px lead 槽、展开时 rotate 90°），只有这个箭头负责展开/收起子任务。
+  - 点击项目行整行展开/收起任务；点击任务/子任务行其余区域直接打开它绑定的会话（`ctx.uiWorkspace.openSession`），没有会话就打开选择框。右侧操作区默认隐藏，hover / 键盘 focus 才显示：项目 `⋯` + 新建任务、任务 `⋯` + 新建子任务、子任务 `⋯`；无会话的角标在 hover 时让位。
+  - 新建/增加图标（用户选定）：新建项目 = `IconAppsAddOutlineRegular`；新建任务/子任务 = `IconListPenOutlineRegular`；选择会话 = `IconLinkOutlineRegular`。
+  - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务和子任务（子任务缩进）。未关联的调 `linkSession`，已关联的调 `moveSession`（一步改绑，目标节点原有会话解除关联）。
+  - 项目/任务折叠状态在 localStorage：`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.collapsedSubtasks`（子任务默认展开）。
+  - 搜索照官方工作区：标题栏默认只在「新建项目」左侧显示搜索图标按钮（`IconSearchOutlineRegular`）；点击展开为整条 32px 输入框（标题/新建按钮隐去、自动聚焦、placeholder「搜索项目/任务/会话」、右侧清空按钮），带 180ms 展开过渡。Esc/清空按钮清空并收起；无查询时点击外部收起，有查询时保留。筛选按项目/任务/子任务/会话标题即时进行，祖先自动展开；无匹配给出提示；只读当前快照，不请求后端。
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
-- 项目行的 `⋯`（hover 显示）：新建任务、重命名项目…、删除项目…；任务行的 `⋯`：重命名任务…、移动到项目…、删除任务…。
-- 重命名/删除走官方风格的弹窗：输入框自动全选、回车确认；删除有确认，项目删除级联其任务，但会话和工作区不删；任务移动调用 `moveTask`，会话关联保留。
-- `moveSession`：保持「一个会话最多属于一个任务」，把会话从旧任务移到新任务（store 有测试；当前 UI 用 unlink→link 两步，避免要求宿主先重载）。
+- 项目行 `⋯`：新建任务、重命名项目…、删除项目…；根任务行 `⋯`：新建子任务、重命名任务…、选择/更换会话…、解除会话关联、移动到项目…、删除任务…；子任务行 `⋯`：重命名子任务…、选择/更换会话…、解除会话关联、删除子任务…。
+- 重命名/删除走弹窗：输入框自动全选、回车确认；删除有确认，项目删除级联其所有任务和子任务（会话、工作区不删）；根任务删除级联子任务；移动根任务会带子任务一起走，会话关联保留（`moveTask`）。
+- State v2：`parentTaskId`（一层子任务）与单个 `sessionId`；读 v1 自动迁移：旧任务第一个会话留作主会话，多余会话生成 `子任务 N`，写动作后落盘为 v2。`moveSession` 改绑到目标节点（目标原会话解除关联）。
 
 ## 没做 / 边界
 
@@ -25,7 +24,7 @@
 - 不改官方 `sidebar.workspaces`（工作区浏览器）：它照旧渲染；同一会话会同时出现在项目区（任务下）与官方工作区列表里，是同一对象的两个入口。
 - 项目区没有改写工作区 registry，也不改变会话的 cwd / 权限边界。
 - 临时会话仍从官方工作区列表进入，不在项目区。
-- Shell 外壳（新建项目/任务输入框、选会话 select）是最小样式；没有虚拟列表、全文搜索、拖拽。
+- Shell 外壳（新建项目/任务/子任务输入框、选会话 select）是最小样式；没有虚拟列表、全文搜索、拖拽；暂不自动新建空白会话。
 
 ## 涉及的官方扩展点
 
