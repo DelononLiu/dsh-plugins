@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 状态菜单已收成单个「下一步」动作（不再列两个非当前状态），见 [状态菜单只显示下一步](2026-12-20-ai-desk-status-next-action.md)。
+
 > 状态图标已由 [三态自绘圆角方框](2026-12-20-ai-desk-task-status-checkbox.md) 取代（原来的靶心/loading/圆框勾不再用）。
 
 ## Problem
