@@ -30,3 +30,5 @@ DSH 的侧栏只有 `sidebar.workspaces`（single）且被官方工作区浏览�
 - 临时会话不进入项目区，只能从官方工作区列表进入（或后续「临时会话」入口）。
 - 项目数据在 `$DSH_HOME`，与任何工作区解耦；路由不读写工作区 registry，也不改 cwd/权限边界。
 - 工作台页面仍是占位，入口与项目区是本切片新增的全部内容。
+
+会话右键菜单关联任务见 [ai-desk-session-menu-task-link](2026-12-20-ai-desk-session-menu-task-link.md)。

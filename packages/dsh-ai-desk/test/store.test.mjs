@@ -61,6 +61,21 @@ test('the same session cannot belong to two tasks; inputs are not mutated', () =
   assert.deepEqual(state, before)
 })
 
+test('moveSession reassigns a session to exactly one task', () => {
+  let state = applyAction(emptyState(), { action: 'createProject', name: 'move' })
+  const projectId = state.projects[0].id
+  state = applyAction(state, { action: 'createTask', projectId, title: 'first' })
+  state = applyAction(state, { action: 'createTask', projectId, title: 'second' })
+  const [first, second] = state.tasks
+  state = applyAction(state, { action: 'linkSession', taskId: first.id, sessionId: 'session-a' })
+  state = applyAction(state, { action: 'moveSession', taskId: second.id, sessionId: 'session-a' })
+  assert.deepEqual(state.tasks.find((task) => task.id === first.id).sessionIds, [])
+  assert.deepEqual(state.tasks.find((task) => task.id === second.id).sessionIds, ['session-a'])
+  // Moving an unlinked session is the same association, without duplicating it.
+  state = applyAction(state, { action: 'moveSession', taskId: first.id, sessionId: 'session-b' })
+  assert.deepEqual(state.tasks.find((task) => task.id === first.id).sessionIds, ['session-b'])
+})
+
 test('rename and delete actions keep task ownership consistent', () => {
   let state = applyAction(emptyState(), { action: 'createProject', name: 'one' })
   const projectId = state.projects[0].id

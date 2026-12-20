@@ -83,6 +83,11 @@ test('client registers the 工作台 panellist entry and its page', async () => 
   assert.equal(page.meta.key, 'ai-desk')
   assert.equal(page.meta.locale, entry.meta.locale)
 
+  const menu = registrations.find((r) => r.meta.name === 'sidebar.workspaces.session.menu.item')
+  assert.ok(menu, 'session context-menu registration is missing')
+  assert.equal(menu.meta.id, 'dsh-ai-desk/task-link')
+  assert.ok(menu.meta.order > 500, 'the task link row follows the official and focus-session entries')
+
   const tree = page.component({ t: (key) => dictionaries.aiDesk.zh[key] ?? key })
   const rendered = JSON.stringify(tree)
   assert.match(rendered, /"data-ai-desk"\s*:\s*"page"/)

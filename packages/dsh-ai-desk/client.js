@@ -29,6 +29,27 @@ window.__ModuleLoader__.load({
     const PROJECT_SECTION_ATTR = 'data-dsh-ai-desk-projects'
     const COLLAPSED_PROJECTS_KEY = 'dsh.aiDesk.collapsedProjects'
     const EXPANDED_TASKS_KEY = 'dsh.aiDesk.expandedTasks'
+    const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
+    const taskPicker = { sessionId: null, listeners: new Set() }
+
+    function subscribeTaskPicker(listener) {
+      taskPicker.listeners.add(listener)
+      return () => { taskPicker.listeners.delete(listener) }
+    }
+
+    function notifyTaskPicker() {
+      for (const listener of Array.from(taskPicker.listeners)) listener(taskPicker.sessionId)
+    }
+
+    function openTaskPicker(sessionId) {
+      taskPicker.sessionId = sessionId
+      notifyTaskPicker()
+    }
+
+    function closeTaskPicker() {
+      taskPicker.sessionId = null
+      notifyTaskPicker()
+    }
 
     const zh = {
       'panel.title': '工作台',
@@ -86,6 +107,28 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-select{flex:1;min-width:0;height:26px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px}
 [data-dsh-ai-desk-projects] .dadp-error{padding:2px var(--dsh-sidebar-row-padding,12px) 4px;color:var(--dsw-alias-state-error-primary,#cf222e);font-size:12px}
 [data-dsh-ai-desk-projects] .dadp-loading{padding:2px var(--dsh-sidebar-row-padding,12px) 4px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+`
+
+    const TASK_MODAL_CSS = `
+.dadp-modalBackdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.32)}
+.dadp-modal{display:flex;flex-direction:column;box-sizing:border-box;width:min(460px,100%);max-height:min(76vh,560px);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);box-shadow:0 16px 50px rgba(0,0,0,.25);font-size:14px;line-height:20px;overflow:hidden}
+.dadp-modalHead{display:flex;align-items:center;gap:8px;padding:14px 14px 4px 18px}
+.dadp-modalTitle{flex:1;font-size:15px;font-weight:600}
+.dadp-modalClose{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+.dadp-modalClose:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
+.dadp-modalHint{padding:0 18px 8px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dadp-modalEmpty{padding:18px;font-size:13px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dadp-modalBody{flex:1;min-height:0;overflow:auto;padding:0 8px 8px}
+.dadp-modalGroup{padding-bottom:6px}
+.dadp-modalProject{padding:8px 10px 4px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dadp-modalTask{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 10px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;text-align:left;font:inherit;font-size:14px;cursor:pointer}
+.dadp-modalTask:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.dadp-modalTask:disabled{opacity:.55;cursor:default}
+.dadp-modalTaskTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dadp-modalTaskBadge{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dadp-modalFooter{display:flex;justify-content:flex-end;padding:8px 14px 14px}
+.dadp-modalCancel{height:30px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.dadp-modalCancel:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 `
 
     function messageOf(error) {
@@ -165,6 +208,45 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Session context-menu entry. Uses the official menu item component shape
+     * and opens the task picker modal rendered by ProjectsSection.
+     */
+    function SessionMenuLinkItem(props) {
+      const { MenuItemButton } = require('@deepseek-ai/dsh-client-ui-primitives')
+      const [, setMenuOpen] = props.useMenuOpenState()
+      return h(MenuItemButton, {
+        icon: h(
+          'svg',
+          {
+            width: 16,
+            height: 16,
+            viewBox: '0 0 16 16',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 1.2,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+            'aria-hidden': true,
+            focusable: false,
+          },
+          h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
+        ),
+        onSelect: () => {
+          setMenuOpen(false)
+          openTaskPicker(String(props.sessionId))
+        },
+        children: '关联到任务…',
+      })
+    }
+
+    function installSessionMenuLink(ctx) {
+      ctx.slots.inject(SESSION_MENU_SLOT, () => ctx.slots.register(
+        { name: SESSION_MENU_SLOT, id: 'dsh-ai-desk/task-link', order: 600 },
+        SessionMenuLinkItem,
+      ))
+    }
+
+    /**
      * 项目区 — the DOM-injected sidebar section. Reads/writes the host state via
      * /api/dsh-ai-desk and reads session/workspace labels from the official
      * client snapshots. It never writes workspace state.
@@ -179,6 +261,7 @@ window.__ModuleLoader__.load({
       const [pickingTask, setPickingTask] = useState(null)
       const [collapsedProjects, setCollapsedProjects] = useState(() => readIdSet(COLLAPSED_PROJECTS_KEY))
       const [expandedTasks, setExpandedTasks] = useState(() => readIdSet(EXPANDED_TASKS_KEY))
+      const [taskPickerSession, setTaskPickerSession] = useState(() => taskPicker.sessionId)
       const [, rerender] = useReducer((count) => count + 1, 0)
 
       useEffect(() => {
@@ -203,6 +286,8 @@ window.__ModuleLoader__.load({
           offWorkspaces()
         }
       }, [ctx])
+
+      useEffect(() => subscribeTaskPicker(setTaskPickerSession), [])
 
       const projects = state === null ? [] : state.projects
       const tasks = state === null ? [] : state.tasks
@@ -413,6 +498,96 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const pickTaskForSession = (taskId) => {
+        if (taskPickerSession === null) return
+        const sessionId = taskPickerSession
+        const owner = tasks.find((task) => task.sessionIds.includes(sessionId))
+        closeTaskPicker()
+        void runAction({
+          action: owner === undefined ? 'linkSession' : 'moveSession',
+          taskId,
+          sessionId,
+        })
+      }
+
+      const renderTaskPickerModal = () => {
+        if (taskPickerSession === null) return null
+        const owner = tasks.find((task) => task.sessionIds.includes(taskPickerSession)) ?? null
+        const groups = []
+        for (const project of projects) {
+          const projectTasks = tasks.filter((task) => task.projectId === project.id)
+          if (projectTasks.length > 0) groups.push({ project, tasks: projectTasks })
+        }
+        const content = h(
+          'div',
+          {
+            className: 'dadp-modalBackdrop',
+            'data-dsh-ai-desk-task-modal': '',
+            onMouseDown: (event) => { if (event.target === event.currentTarget) closeTaskPicker() },
+          },
+          h('style', null, TASK_MODAL_CSS),
+          h(
+            'div',
+            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '关联到任务' },
+            h(
+              'div',
+              { className: 'dadp-modalHead' },
+              h('span', { className: 'dadp-modalTitle' }, '关联到任务'),
+              h('button', {
+                type: 'button',
+                className: 'dadp-modalClose',
+                title: '关闭',
+                'aria-label': '关闭',
+                onClick: closeTaskPicker,
+              }, '×'),
+            ),
+            h('div', { className: 'dadp-modalHint' }, '会话：' + titleOf(taskPickerSession)),
+            owner === null
+              ? null
+              : h('div', { className: 'dadp-modalHint' }, '当前已关联到「' + owner.title + '」；选择其他任务会改为关联到它。'),
+            groups.length === 0
+              ? h('div', { className: 'dadp-modalEmpty' }, '还没有任务；请先在项目区新建项目和任务。')
+              : h(
+                'div',
+                { className: 'dadp-modalBody' },
+                groups.map(({ project, tasks: projectTasks }) => h(
+                  'div',
+                  { key: project.id, className: 'dadp-modalGroup' },
+                  h('div', { className: 'dadp-modalProject' }, project.name),
+                  projectTasks.map((task) => h(
+                    'button',
+                    {
+                      key: task.id,
+                      type: 'button',
+                      className: 'dadp-modalTask',
+                      disabled: busy,
+                      onClick: () => pickTaskForSession(task.id),
+                    },
+                    h('span', { className: 'dadp-modalTaskTitle' }, task.title),
+                    owner !== null && owner.id === task.id
+                      ? h('span', { className: 'dadp-modalTaskBadge' }, '当前')
+                      : null,
+                  )),
+                )),
+              ),
+            h(
+              'div',
+              { className: 'dadp-modalFooter' },
+              h('button', { type: 'button', className: 'dadp-modalCancel', onClick: closeTaskPicker }, '取消'),
+            ),
+          ),
+        )
+        try {
+          const ReactDOM = require('react-dom')
+          if (ReactDOM !== null && typeof ReactDOM.createPortal === 'function') {
+            return ReactDOM.createPortal(content, document.body)
+          }
+        } catch {
+          // If react-dom is unavailable the modal still renders inline.
+        }
+        return content
+      }
+
       const renderTask = (task) => {
         const isOpen = expandedTasks.has(task.id)
         return h(
@@ -501,7 +676,7 @@ window.__ModuleLoader__.load({
       }
       for (const project of projects) body.push(renderProject(project))
 
-      return h(
+      const section = h(
         'section',
         {
           className: 'dadp-root',
@@ -524,6 +699,7 @@ window.__ModuleLoader__.load({
         ),
         body,
       )
+      return h(React.Fragment, null, section, renderTaskPickerModal())
     }
 
     /**
@@ -684,6 +860,8 @@ window.__ModuleLoader__.load({
           { name: 'main', key: PANEL_ID, locale: NS },
           WorkbenchPage,
         ))
+
+        installSessionMenuLink(ctx)
 
         const disposeProjects = startProjectsSection(ctx)
         ctx.effect(() => () => disposeProjects(), 'dsh-ai-desk: 项目区 sidebar section')
