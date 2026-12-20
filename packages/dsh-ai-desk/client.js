@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
       IconLayersOutlineRegular,
       IconLinkOutlineRegular,
       IconNewChatOutlineRegular,
-      IconProjectAddOutlineRegular,
+      IconPlusOutlineRegular,
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -98,6 +98,8 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-iconBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+[data-dsh-ai-desk-projects] .dadp-addProjectGlyph{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px}
+[data-dsh-ai-desk-projects] .dadp-addProjectPlus{position:absolute;right:-3px;bottom:-3px;display:inline-flex;align-items:center;justify-content:center;width:10px;height:10px;border-radius:50%;background:var(--dsw-alias-bg-base,#fff);box-shadow:0 0 0 1px var(--dsw-alias-bg-base,#fff)}
 [data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,6px);min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px);cursor:pointer;outline:none}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -305,6 +307,19 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         event.preventDefault()
         action()
       }
+    }
+
+    /**
+     * 新建项目 button glyph: the project's layers icon with a small plus badge
+     * at the bottom-right. The official set has no single layers-plus glyph.
+     */
+    function ProjectAddGlyph() {
+      return h(
+        'span',
+        { className: 'dadp-addProjectGlyph', 'aria-hidden': true },
+        h(IconLayersOutlineRegular, {}),
+        h('span', { className: 'dadp-addProjectPlus' }, h(IconPlusOutlineRegular, { size: 8 })),
+      )
     }
 
     /**
@@ -1129,7 +1144,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             'aria-label': '新建项目',
             disabled: busy,
             onClick: beginNewProject,
-          }, h(IconProjectAddOutlineRegular, { size: 16 })),
+          }, h(ProjectAddGlyph, {})),
         ),
         body,
       )
