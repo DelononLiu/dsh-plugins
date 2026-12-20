@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
     const PROJECT_SECTION_ATTR = 'data-dsh-ai-desk-projects'
     const COLLAPSED_PROJECTS_KEY = 'dsh.aiDesk.collapsedProjects'
     const COLLAPSED_TASKS_KEY = 'dsh.aiDesk.collapsedSubtasks'
+    const COLLAPSED_UNASSIGNED_KEY = 'dsh.aiDesk.collapsedUnassigned'
     const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
     const STATE_EVENT = 'dsh-ai-desk:state-changed'
     const WORKBENCH_TARGET_EVENT = 'dsh-ai-desk:open-workbench-target'
@@ -303,9 +304,7 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-archivedToggle{display:inline-flex;align-items:center;gap:5px;margin:8px 0 4px;padding:2px 6px 2px var(--dsh-sidebar-row-padding,12px);border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:12px;line-height:20px;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-archivedToggle:hover{color:var(--dsw-alias-label-primary,#1f2328)}
 [data-dsh-ai-desk-projects] .dadp-archivedToggle:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-[data-dsh-ai-desk-projects] .dadp-unassigned{margin-top:6px;padding-top:5px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
-[data-dsh-ai-desk-projects] .dadp-unassignedHead{display:flex;align-items:center;gap:6px;padding:2px 6px 2px var(--dsh-sidebar-row-padding,12px);font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-[data-dsh-ai-desk-projects] .dadp-unassignedTitle{flex:1;min-width:0}
+[data-dsh-ai-desk-projects] .dadp-unassigned{margin-top:6px}
 [data-dsh-ai-desk-projects] .dadp-unassignedCount{font-variant-numeric:tabular-nums}
 [data-dsh-ai-desk-projects] .dadp-unassignedRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
 [data-dsh-ai-desk-projects] .dadp-unassignedGlyph{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
@@ -436,6 +435,22 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
     }
 
+    function readCollapsed(key) {
+      try {
+        return window.localStorage.getItem(key) !== '0'
+      } catch {
+        return true
+      }
+    }
+
+    function persistCollapsed(key, collapsed) {
+      try {
+        window.localStorage.setItem(key, collapsed ? '1' : '0')
+      } catch {
+        // localStorage can be unavailable in hardened webviews; collapse state is optional.
+      }
+    }
+
     /**
      * Sidebar workspace/session browser seat: the flex column inside the
      * sidebar that sits right before the official 工作区 section.
@@ -533,6 +548,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [pickingTask, setPickingTask] = useState(null)
       const [collapsedProjects, setCollapsedProjects] = useState(() => readIdSet(COLLAPSED_PROJECTS_KEY))
       const [collapsedTasks, setCollapsedTasks] = useState(() => readIdSet(COLLAPSED_TASKS_KEY))
+      const [unassignedCollapsed, setUnassignedCollapsed] = useState(() => readCollapsed(COLLAPSED_UNASSIGNED_KEY))
       const [taskPickerSession, setTaskPickerSession] = useState(() => taskPicker.sessionId)
       const [rowMenu, setRowMenu] = useState(null)
       const [renameTarget, setRenameTarget] = useState(null)
@@ -750,6 +766,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           if (next.has(taskId)) next.delete(taskId)
           else next.add(taskId)
           persistIdSet(COLLAPSED_TASKS_KEY, next)
+          return next
+        })
+      }
+
+      const toggleUnassigned = () => {
+        setUnassignedCollapsed((previous) => {
+          const next = !previous
+          persistCollapsed(COLLAPSED_UNASSIGNED_KEY, next)
           return next
         })
       }
@@ -1810,16 +1834,40 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 
       const renderUnassignedSessions = () => {
         if (visibleUnassignedIds.length === 0) return null
+        const collapsed = unassignedCollapsed && !searchActive
         return h(
           'div',
           { key: 'unassigned', className: 'dadp-unassigned', role: 'group', 'aria-label': '未归属会话' },
           h(
             'div',
-            { className: 'dadp-unassignedHead' },
-            h('span', { className: 'dadp-unassignedTitle' }, '未归属会话'),
-            h('span', { className: 'dadp-unassignedCount' }, String(visibleUnassignedIds.length)),
+            {
+              className: 'dadp-row dadp-projectRow dadp-unassignedHeader',
+              role: 'treeitem',
+              tabIndex: 0,
+              'aria-expanded': !collapsed,
+              onClick: toggleUnassigned,
+              onKeyDown: (event) => activateRowKey(event, toggleUnassigned),
+            },
+            h(
+              'span',
+              { className: 'dadp-lead' },
+              h('span', { className: 'dadp-leadBase' }, h(IconLayersOutlineRegular, { 'aria-hidden': true })),
+              h(
+                'span',
+                { className: 'dadp-leadArrow' },
+                h(IconTriangleRightFillRegular, {
+                  className: collapsed ? undefined : 'dadp-arrowOpen',
+                  'aria-hidden': true,
+                }),
+              ),
+            ),
+            h('span', { className: 'dadp-name', title: '未归属会话' }, '未归属会话'),
+            h('span', {
+              className: 'dadp-progress dadp-unassignedCount',
+              title: `${visibleUnassignedIds.length} 个未归属会话`,
+            }, String(visibleUnassignedIds.length)),
           ),
-          visibleUnassignedIds.map((sessionId) => {
+          collapsed ? null : visibleUnassignedIds.map((sessionId) => {
             const title = titleOf(sessionId)
             const workspace = workspaceOf(sessionId)
             const open = () => { ctx.uiWorkspace.openSession(sessionId) }

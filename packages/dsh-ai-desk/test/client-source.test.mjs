@@ -56,6 +56,15 @@ test('unassigned sessions render with a bind-to-task action', () => {
   assert.match(source, /openTaskPicker\(sessionId\)/u)
 })
 
+test('unassigned group has a project-icon collapsible header, collapsed by default and no divider', () => {
+  assert.match(source, /COLLAPSED_UNASSIGNED_KEY = 'dsh\.aiDesk\.collapsedUnassigned'/u)
+  assert.match(source, /const collapsed = unassignedCollapsed && !searchActive/u)
+  assert.match(source, /className: 'dadp-row dadp-projectRow dadp-unassignedHeader'/u)
+  assert.match(source, /\.dadp-unassigned\{margin-top:6px\}/u)
+  assert.doesNotMatch(source, /\.dadp-unassigned\{[^}\n]*border-top/u)
+  assert.match(source, /window\.localStorage\.getItem\(key\) !== '0'/u)
+})
+
 test('task rows show official session runtime state separately from task status', () => {
   assert.match(source, /ctx\.get\('uiSession'\)\?\.sessionStatus/u)
   assert.match(source, /pendingInteraction/u)
