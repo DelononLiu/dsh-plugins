@@ -37,6 +37,7 @@ test('client registers the 工作台 panellist entry and its page', async () => 
   }
   const plugin = loaded.factory((name) => {
     if (name === 'react') return fakeReact
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}
     throw new Error(`unexpected client require: ${name}`)
   })
 
