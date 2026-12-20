@@ -16,6 +16,7 @@
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
 - 项目行 `⋯`：新建任务、重命名项目…、删除项目…；根任务行 `⋯`：新建子任务、重命名任务…、选择/更换会话…、解除会话关联、移动到项目…、删除任务…；子任务行 `⋯`：重命名子任务…、选择/更换会话…、解除会话关联、删除子任务…。
 - 重命名/删除走弹窗：输入框自动全选、回车确认；删除有确认，项目删除级联其所有任务和子任务（会话、工作区不删）；根任务删除级联子任务；移动根任务会带子任务一起走，会话关联保留（`moveTask`）。
+- 项目 / 任务 / 子任务行的 `onContextMenu` 打开和 `⋯` 同一个浮层（`rowMenu` 状态共用），位置锚定鼠标；键盘触发的 contextmenu（clientX/clientY 为 0）回退到行内位置；`preventDefault` 阻止浏览器菜单，且不触发左键行为。
 - State v3：`parentTaskId`（一层子任务）、单个 `sessionId`、`status`（todo/doing/done，默认 todo）。读 v1 自动迁移为 v2（旧任务第一个会话留作主会话，多余会话生成 `子任务 N`），v2→v3 补 status 默认 todo；写动作后落盘为 v3。`moveSession` 改绑到目标节点（目标原会话解除关联）；`setTaskStatus` 改状态。
 
 ## 没做 / 边界
