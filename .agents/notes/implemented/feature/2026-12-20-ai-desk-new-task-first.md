@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 后续补充：新建任务/子任务成功后还会在项目区本地选中新节点（不创建、不绑定会话），见 [新建任务后本地选中新节点](2026-12-20-ai-desk-new-task-selected.md)。
+
 ## Problem
 
 工作台/项目区列表按 `tasks` 数组顺序显示；`createTask` / `createSubtask` 之前用 `push`，按回车创建的新任务总出现在同级列表末尾。用户希望新建后立刻在第一行看到它。

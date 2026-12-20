@@ -20,6 +20,7 @@
   - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务和子任务（子任务缩进）。未关联的调 `linkSession`，已关联的调 `moveSession`（一步改绑，目标节点原有会话解除关联）。
   - 项目/任务折叠状态在 localStorage：`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.collapsedSubtasks`（子任务默认展开）。
   - 当前任务选中：从官方 `sessions.byId[*].retainedBy.mainView`（并按官方规则向上追溯 subagent/side 的 parentId）算当前会话；`sessionId` 等于当前会话的任务/子任务加 `.dadp-selected` 背景 + `aria-selected`（和官方 session 行同一个 hover token）。从任务打开、从工作区打开同一会话、切换会话，选中都会跟随。
+  - 新建后的临时选中：`createTask` / `createSubtask` 成功后从新 state 里找出新 id 写入本地 `selectedTaskId`（不创建、不绑定会话）；`highlightedTaskId` 覆盖任务/子任务及未归属会话行的选中判断，避免旧会话仍高亮；`currentSessionId` 改变时 `selectedTaskId` 清空，回到会话驱动。仅存在组件 state，不持久化。
   - 搜索照官方工作区：标题栏默认只在「新建项目」左侧显示搜索图标按钮（`IconSearchOutlineRegular`）；点击展开为整条 32px 输入框（标题/新建按钮隐去、自动聚焦、placeholder「搜索项目/任务/会话」、右侧清空按钮），带 180ms 展开过渡。Esc/清空按钮清空并收起；无查询时点击外部收起，有查询时保留。筛选按项目/任务/子任务/会话标题即时进行，祖先自动展开；无匹配给出提示；只读当前快照，不请求后端。
 - 未绑定任务点击 / 菜单「新建会话并绑定…」：选当前会话所在的 workspace（否则第一个）→ `sessions.create({workspaceId})` → `uiWorkspace.openSession(sessionId)` 打开官方新会话界面 → 用 `ctx.get('conversation').input.requestDraftInitialization(ctx.sessions.binding(sessionId), { prompt: buildTaskDraftPrompt(task, project), whenDraftExists: 'replace' })` 把项目/任务上下文组合的草稿预填进输入框（不发送，等用户回车）→ `linkSession` 自动绑定。自定义「新建会话」弹窗已删除；「绑定已有会话」仍走原 picker（已绑定任务要先解除会话关联才会出现）。
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。

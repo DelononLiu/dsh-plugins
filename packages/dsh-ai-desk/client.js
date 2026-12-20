@@ -556,6 +556,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [deleteTarget, setDeleteTarget] = useState(null)
       const [moveTaskId, setMoveTaskId] = useState(null)
       const [showArchived, setShowArchived] = useState(false)
+      const [selectedTaskId, setSelectedTaskId] = useState(null)
       const [creatingSession, setCreatingSession] = useState(false)
       const [projectSearch, setProjectSearch] = useState('')
       const [searchExpanded, setSearchExpanded] = useState(false)
@@ -708,6 +709,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         currentSession = parent
       }
       const currentSessionId = currentSession?.id
+      // A freshly created (still unbound) task has no session to highlight.
+      // Keep it selected locally until the main-view session changes; once it
+      // changes, the official session-driven selection takes over again.
+      const highlightedTaskId = selectedTaskId !== null && tasks.some((task) => task.id === selectedTaskId)
+        ? selectedTaskId
+        : null
+      const selectedSessionId = highlightedTaskId === null ? currentSessionId : undefined
+      useEffect(() => { setSelectedTaskId(null) }, [currentSessionId])
       const searchText = projectSearch.trim().toLowerCase()
       const searchActive = searchText !== ''
       const matchesSearch = (text) => text.toLowerCase().includes(searchText)
@@ -769,8 +778,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(payload),
           })
+          const knownTaskIds = new Set(tasks.map((task) => task.id))
           setState(payloadResult.state)
           window.dispatchEvent(new CustomEvent(STATE_EVENT, { detail: payloadResult.state }))
+          if (payload.action === 'createTask' || payload.action === 'createSubtask') {
+            const created = payloadResult.state.tasks.find((task) => !knownTaskIds.has(task.id))
+            if (created !== undefined) setSelectedTaskId(created.id)
+          }
           return true
         } catch (reason) {
           setError(messageOf(reason))
@@ -906,6 +920,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
 
       const openTaskSession = (task) => {
+        // Row-click selection always yields the local post-create highlight;
+        // session-follow selection takes over again (including re-clicking the
+        // current session, where currentSessionId itself does not change).
+        setSelectedTaskId(null)
         if (typeof task.sessionId === 'string' && task.sessionId !== '') {
           ctx.uiWorkspace.openSession(task.sessionId)
         } else {
@@ -1605,7 +1623,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const statusMeta = TASK_STATUS_META[status]
         const running = sessionId !== null && runtimeOf(sessionId)?.kind === 'running'
         const leadColor = running ? TASK_STATUS_META.doing.color : statusMeta.color
-        const selected = sessionId !== null && sessionId === currentSessionId
+        const selected = highlightedTaskId !== null
+          ? task.id === highlightedTaskId
+          : sessionId !== null && sessionId === selectedSessionId
         const dropClass = dropTarget !== null && dropTarget.taskId === task.id
           ? (dropTarget.position === 'before' ? ' dadp-dropBefore' : ' dadp-dropAfter')
           : ''
@@ -1677,7 +1697,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const statusMeta = TASK_STATUS_META[status]
         const running = sessionId !== null && runtimeOf(sessionId)?.kind === 'running'
         const leadColor = running ? TASK_STATUS_META.doing.color : statusMeta.color
-        const selected = sessionId !== null && sessionId === currentSessionId
+        const selected = highlightedTaskId !== null
+          ? task.id === highlightedTaskId
+          : sessionId !== null && sessionId === selectedSessionId
         const dropClass = dropTarget !== null && dropTarget.taskId === task.id
           ? (dropTarget.position === 'before' ? ' dadp-dropBefore' : ' dadp-dropAfter')
           : ''
@@ -1924,10 +1946,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               'div',
               {
                 key: sessionId,
-                className: 'dadp-row dadp-unassignedRow' + (sessionId === currentSessionId ? ' dadp-selected' : ''),
+                className: 'dadp-row dadp-unassignedRow' + (sessionId === selectedSessionId ? ' dadp-selected' : ''),
                 role: 'treeitem',
                 tabIndex: 0,
-                'aria-selected': sessionId === currentSessionId,
+                'aria-selected': sessionId === selectedSessionId,
                 onClick: open,
                 onKeyDown: (event) => activateRowKey(event, open),
               },

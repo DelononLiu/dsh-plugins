@@ -133,3 +133,15 @@ test('task session menu is state-simple: bound shows only unlink, unbound shows 
   assert.match(unboundBlock, /'绑定已有会话'/u)
   assert.doesNotMatch(source, /更换会话…|更换为其他会话…/u)
 })
+
+test('a newly created task is locally selected until the main-view session changes', () => {
+  assert.match(source, /const \[selectedTaskId, setSelectedTaskId\] = useState\(null\)/u)
+  assert.match(source, /const highlightedTaskId = selectedTaskId !== null && tasks\.some\(\(task\) => task\.id === selectedTaskId\)/u)
+  assert.match(source, /const selectedSessionId = highlightedTaskId === null \? currentSessionId : undefined/u)
+  assert.match(source, /useEffect\(\(\) => \{ setSelectedTaskId\(null\) \}, \[currentSessionId\]\)/u)
+  assert.match(source, /payload\.action === 'createTask' \|\| payload\.action === 'createSubtask'/u)
+  assert.match(source, /const created = payloadResult\.state\.tasks\.find\(\(task\) => !knownTaskIds\.has\(task\.id\)\)/u)
+  assert.match(source, /if \(created !== undefined\) setSelectedTaskId\(created\.id\)/u)
+  assert.match(source, /task\.id === highlightedTaskId/u)
+  assert.match(source, /const openTaskSession = \(task\) => \{[\s\S]{0,400}setSelectedTaskId\(null\)/u)
+})
