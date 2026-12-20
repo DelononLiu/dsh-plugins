@@ -67,16 +67,12 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:4px;min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px)}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
-[data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 20px)}
+[data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
 [data-dsh-ai-desk-projects] .dadp-sessionRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
 [data-dsh-ai-desk-projects] .dadp-caret{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-caret:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-[data-dsh-ai-desk-projects] .dadp-sessionToggle{flex:none;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 4px;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:12px;line-height:1;cursor:pointer}
-[data-dsh-ai-desk-projects] .dadp-sessionToggle:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
-[data-dsh-ai-desk-projects] .dadp-sessionToggle:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-[data-dsh-ai-desk-projects] .dadp-sessionToggle svg{flex:none;display:block}
-[data-dsh-ai-desk-projects] .dadp-sessionCount{flex:none;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-[data-dsh-ai-desk-projects] .dadp-sessionChevron{font-size:10px;line-height:1}
+[data-dsh-ai-desk-projects] .dadp-sessionGlyph{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-sessionGlyph svg{display:block}
 [data-dsh-ai-desk-projects] .dadp-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-dsh-ai-desk-projects] .dadp-count{flex:none;min-width:12px;text-align:right;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-empty{padding:2px 12px 4px calc(var(--dsh-sidebar-row-padding,12px) + 26px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
@@ -350,6 +346,25 @@ window.__ModuleLoader__.load({
               title,
               onClick: () => { ctx.uiWorkspace.openSession(sessionId) },
             },
+            h(
+              'span',
+              { className: 'dadp-sessionGlyph', 'aria-hidden': true },
+              h(
+                'svg',
+                {
+                  width: 12,
+                  height: 12,
+                  viewBox: '0 0 16 16',
+                  fill: 'none',
+                  stroke: 'currentColor',
+                  strokeWidth: 1.2,
+                  strokeLinecap: 'round',
+                  strokeLinejoin: 'round',
+                  focusable: false,
+                },
+                h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
+              ),
+            ),
             h('span', { className: 'dadp-sessionTitle' }, title),
           ),
           workspace === '' ? null : h('span', { className: 'dadp-chip', title: workspace }, workspace),
@@ -400,46 +415,21 @@ window.__ModuleLoader__.load({
 
       const renderTask = (task) => {
         const isOpen = expandedTasks.has(task.id)
-        const sessionCount = task.sessionIds.length
-        const sessionToggle = sessionCount === 0
-          ? h('span', { className: 'dadp-sessionCount', title: '还没有关联会话' }, '0 个会话')
-          : h(
-            'button',
-            {
-              type: 'button',
-              className: 'dadp-sessionToggle',
-              title: isOpen ? '收起会话' : '展开会话',
-              'aria-expanded': isOpen,
-              'aria-label': `${isOpen ? '收起' : '展开'}任务「${task.title}」的 ${sessionCount} 个会话`,
-              onClick: () => toggleTask(task.id),
-            },
-            h(
-              'svg',
-              {
-                width: 12,
-                height: 12,
-                viewBox: '0 0 16 16',
-                fill: 'none',
-                stroke: 'currentColor',
-                strokeWidth: 1.2,
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-                'aria-hidden': true,
-                focusable: false,
-              },
-              h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
-            ),
-            h('span', { className: 'dadp-sessionToggleLabel' }, sessionCount + ' 个会话'),
-            h('span', { className: 'dadp-sessionChevron', 'aria-hidden': true }, isOpen ? '▴' : '▾'),
-          )
         return h(
           'div',
           { key: task.id, className: 'dadp-task' },
           h(
             'div',
             { className: 'dadp-row dadp-taskRow' },
+            h('button', {
+              type: 'button',
+              className: 'dadp-caret',
+              title: isOpen ? '收起会话' : '展开会话',
+              'aria-expanded': isOpen,
+              'aria-label': `${isOpen ? '收起' : '展开'}任务「${task.title}」的会话`,
+              onClick: () => toggleTask(task.id),
+            }, isOpen ? '▾' : '▸'),
             h('span', { className: 'dadp-name', title: task.title }, task.title),
-            sessionToggle,
             h('button', {
               type: 'button',
               className: 'dadp-iconBtn',

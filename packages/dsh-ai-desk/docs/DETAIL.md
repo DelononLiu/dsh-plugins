@@ -6,7 +6,7 @@
 - `main` 插槽的工作台页面壳（`key: ai-desk`）——仍是占位。
 - **项目区**：插在官方 `工作区` 浏览器之前（`data-dsh-ai-desk-projects`）。
   - 树：项目 → 任务 → 会话；会话行显示工作区角标（由 `session.cwd` 与工作区快照对比得出）。
-  - 项目行用行首树形箭头展开任务；任务行不用箭头，用带线程图标的「N 个会话 ▾」按钮展开会话。
+  - 项目行与任务行都用行首箭头展开/收起；展开后的会话行前带会话（气泡）图标。
   - 新建项目、新建任务、关联/解除会话；点会话通过官方 `uiWorkspace.openSession` 打开。
   - 项目/任务展开状态在 localStorage（`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.expandedTasks`）。
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
