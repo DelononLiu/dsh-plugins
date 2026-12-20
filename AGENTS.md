@@ -27,7 +27,7 @@ pnpm typecheck    # pnpm -r typecheck
 pnpm test         # pnpm -r test
 ```
 
-各包脚本以各自 package.json 为准：TS 包 build（tsc -p tsconfig.build.json）/ typecheck（tsc --noEmit）/ test（vitest run）；纯 ESM JS 包（dsh-remote-dev / dsh-source-control / dsh-ai-project）无 build/typecheck，test 用 `node --test`。
+各包脚本以各自 package.json 为准：TS 包 build（tsc -p tsconfig.build.json）/ typecheck（tsc --noEmit）/ test（vitest run）；纯 ESM JS 包（dsh-remote-dev / dsh-source-control / dsh-ai-project / dsh-ai-desk）无 build/typecheck，test 用 `node --test`。
 开发期接入：`dsh plugin --profile <实例profile> add <本地包路径>`（linked 安装），改代码后重新 build 或刷新页面。
 
 ## 分层与依赖纪律（最高优先级）
