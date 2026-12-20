@@ -41,3 +41,36 @@ test('workbench exposes overview and project/task management editing', () => {
   assert.match(source, /window\.addEventListener\(STATE_EVENT/u)
   assert.match(source, /window\.dispatchEvent\(new CustomEvent\(STATE_EVENT/u)
 })
+
+test('archive/restore UI and archived task filtering exist', () => {
+  assert.match(source, /action: archived \? 'restoreProject' : 'archiveProject'/u)
+  assert.match(source, /action: archived \? 'restoreTask' : 'archiveTask'/u)
+  assert.match(source, /setShowArchived/u)
+  assert.match(source, /archivedCount/u)
+  assert.match(source, /project\.archivedAt !== null/u)
+})
+
+test('unassigned sessions render with a bind-to-task action', () => {
+  assert.match(source, /未归属会话/u)
+  assert.match(source, /visibleUnassignedIds/u)
+  assert.match(source, /openTaskPicker\(sessionId\)/u)
+})
+
+test('task rows show official session runtime state separately from task status', () => {
+  assert.match(source, /ctx\.get\('uiSession'\)\?\.sessionStatus/u)
+  assert.match(source, /pendingInteraction/u)
+  assert.match(source, /completionUnread/u)
+  assert.match(source, /renderRuntimeBadge\(sessionId\)/u)
+  assert.match(source, /dadp-runtime-/u)
+})
+
+test('project/task menus include workbench edit links and open-session shortcut', () => {
+  assert.match(source, /edit-project/u)
+  assert.match(source, /edit-task/u)
+  assert.match(source, /open-session/u)
+  assert.match(source, /layout\.selectPanel\(PANEL_ID\)/u)
+  assert.match(source, /WORKBENCH_TARGET_EVENT/u)
+  assert.match(source, /pendingWorkbenchTarget/u)
+  assert.match(source, /openWorkbench\(\{ kind: 'project', id: project\.id \}\)/u)
+  assert.match(source, /openWorkbench\(\{ kind: 'task', id: task\.id \}\)/u)
+})

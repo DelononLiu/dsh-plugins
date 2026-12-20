@@ -22,18 +22,23 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
+      IconArchiveOutlineRegular,
       IconCloseFillRegular,
       IconCloseOutlineRegular,
       IconEditOutlineRegular,
       IconEllipsisOutlineRegular,
       IconFolderOpenRegular,
       IconLayersOutlineRegular,
+      IconLoadingOutlineRegular,
       IconLinkOutlineRegular,
+      IconNewChatOutlineRegular,
+      IconRightUpOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
       IconSearchOutlineRegular,
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
+      IconUnarchiveOutlineRegular,
       useRowDragPreview,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const { useEffect, useReducer, useRef, useState } = React
@@ -46,6 +51,7 @@ window.__ModuleLoader__.load({
     const COLLAPSED_TASKS_KEY = 'dsh.aiDesk.collapsedSubtasks'
     const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
     const STATE_EVENT = 'dsh-ai-desk:state-changed'
+    const WORKBENCH_TARGET_EVENT = 'dsh-ai-desk:open-workbench-target'
 
     const DRAG_PREVIEW_PROPERTIES = [
       '--dsh-sidebar-row-padding',
@@ -281,6 +287,28 @@ window.__ModuleLoader__.load({
 .dadp-dragPreview{margin:0;border-radius:var(--dsw-radius-md,6px);overflow:hidden;background:var(--dsw-specific-sidebar-fill,#fff)}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-selected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+[data-dsh-ai-desk-projects] .dadp-runtime{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:16px;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-runtimeDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+[data-dsh-ai-desk-projects] .dadp-runtimeSpin{display:inline-flex;animation:dadpSpin 1.2s linear infinite}
+[data-dsh-ai-desk-projects] .dadp-runtime-running{color:var(--dsw-alias-state-business-primary,#0969da)}
+[data-dsh-ai-desk-projects] .dadp-runtime-pending{color:var(--dsw-alias-state-warn-primary,#9a6700)}
+[data-dsh-ai-desk-projects] .dadp-runtime-failed{color:var(--dsw-alias-state-error-primary,#cf222e)}
+[data-dsh-ai-desk-projects] .dadp-runtime-unread{color:var(--dsw-alias-state-business-primary,#0969da)}
+@keyframes dadpSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){[data-dsh-ai-desk-projects] .dadp-runtimeSpin{animation:none}}
+[data-dsh-ai-desk-projects] .dadp-archivedTag{flex:none;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;line-height:16px}
+[data-dsh-ai-desk-projects] .dadp-row.dadp-archivedRow{opacity:.55}
+[data-dsh-ai-desk-projects] .dadp-archivedToggle{display:inline-flex;align-items:center;gap:5px;margin:8px 0 4px;padding:2px 6px 2px var(--dsh-sidebar-row-padding,12px);border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:12px;line-height:20px;cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-archivedToggle:hover{color:var(--dsw-alias-label-primary,#1f2328)}
+[data-dsh-ai-desk-projects] .dadp-archivedToggle:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+[data-dsh-ai-desk-projects] .dadp-unassigned{margin-top:6px;padding-top:5px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+[data-dsh-ai-desk-projects] .dadp-unassignedHead{display:flex;align-items:center;gap:6px;padding:2px 6px 2px var(--dsh-sidebar-row-padding,12px);font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-unassignedTitle{flex:1;min-width:0}
+[data-dsh-ai-desk-projects] .dadp-unassignedCount{font-variant-numeric:tabular-nums}
+[data-dsh-ai-desk-projects] .dadp-unassignedRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
+[data-dsh-ai-desk-projects] .dadp-unassignedGlyph{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-unassignedGlyph svg{display:block}
+[data-dsh-ai-desk-projects] .dadp-sessionWorkspace{font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 [data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
 [data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
@@ -509,6 +537,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [renameDraft, setRenameDraft] = useState('')
       const [deleteTarget, setDeleteTarget] = useState(null)
       const [moveTaskId, setMoveTaskId] = useState(null)
+      const [showArchived, setShowArchived] = useState(false)
       const [creatingSession, setCreatingSession] = useState(false)
       const [projectSearch, setProjectSearch] = useState('')
       const [searchExpanded, setSearchExpanded] = useState(false)
@@ -538,9 +567,12 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       useEffect(() => {
         const offSessions = ctx.sessions.list.subscribe(rerender)
         const offWorkspaces = ctx.workspaces.list.subscribe(rerender)
+        const statuses = ctx.get('uiSession')?.sessionStatus
+        const offStatuses = typeof statuses?.subscribe === 'function' ? statuses.subscribe(rerender) : () => {}
         return () => {
           offSessions()
           offWorkspaces()
+          offStatuses()
         }
       }, [ctx])
 
@@ -643,6 +675,41 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         .filter((id) => !linkedSessionIds.has(id) && !archived.has(id) && sessions[id]?.blank !== true)
         .sort((left, right) => (sessions[right]?.updatedAt ?? 0) - (sessions[left]?.updatedAt ?? 0))
         .slice(0, 50)
+      // Runtime state stays separate from the user-owned task status: these
+      // facts come from the official session-status service (or the list's
+      // running fallback) and are shown as a small secondary badge.
+      const sessionStatusService = ctx.get('uiSession')?.sessionStatus
+      const sessionStatusMap = typeof sessionStatusService?.getSnapshot === 'function'
+        ? sessionStatusService.getSnapshot()
+        : null
+      const pendingLabelOf = (kind) => kind === 'approval'
+        ? '等待审批'
+        : kind === 'question'
+          ? '等待回答'
+          : kind === 'plan-review'
+            ? '等待确认'
+            : '等待确认'
+      const runtimeOf = (sessionId) => {
+        if (sessionId === null) return null
+        const status = sessionStatusMap?.get(sessionId)
+        if (status?.pendingInteraction !== undefined && status?.pendingInteraction !== null) {
+          return { kind: 'pending', label: pendingLabelOf(status.pendingInteraction.kind) }
+        }
+        if (status?.running === true || sessions[sessionId]?.running === true) return { kind: 'running', label: '运行中' }
+        if (status?.completionFailed === true) return { kind: 'failed', label: '上次执行失败' }
+        if (status?.completionUnread === true) return { kind: 'unread', label: '有新回复' }
+        return null
+      }
+
+      const archivedTaskIds = new Set(tasks.filter((task) => task.archivedAt !== null).map((task) => task.id))
+      for (const task of tasks) {
+        if (task.parentTaskId !== null && archivedTaskIds.has(task.parentTaskId)) archivedTaskIds.add(task.id)
+      }
+      const archivedProjectIds = new Set(projects.filter((project) => project.archivedAt !== null).map((project) => project.id))
+      const isTaskArchived = (task) => archivedTaskIds.has(task.id) || archivedProjectIds.has(task.projectId)
+      const visibleUnassignedIds = availableSessionIds.filter((id) => !searchActive || matchesSearch(titleOf(id)))
+      const archivedCount = projects.filter((project) => project.archivedAt !== null).length
+        + tasks.filter((task) => task.archivedAt !== null).length
 
       const runAction = async (payload) => {
         if (busy) return false
@@ -790,6 +857,24 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }
 
+
+      const openWorkbench = (target) => {
+        setRowMenu(null)
+        const layout = ctx.get('layout')
+        if (layout === undefined || typeof layout.selectPanel !== 'function') {
+          setError('工作台暂不可用')
+          return
+        }
+        if (target !== undefined) pendingWorkbenchTarget = { kind: target.kind, id: target.id }
+        try {
+          layout.selectPanel(PANEL_ID)
+        } catch (reason) {
+          setError(messageOf(reason))
+          return
+        }
+        if (target !== undefined) window.dispatchEvent(new CustomEvent(WORKBENCH_TARGET_EVENT, { detail: target }))
+      }
+
       const updateDropTarget = (next) => {
         dropTargetRef.current = next
         setDropTarget(next)
@@ -895,7 +980,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const openRowMenu = (event, kind, id, title, point = null) => {
         event.stopPropagation()
         const menuWidth = 180
-        const estimatedHeight = kind === 'task' ? 330 : 95
+        const estimatedHeight = kind === 'task' ? 450 : 240
         let x
         let y
         if (point === null) {
@@ -1137,6 +1222,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         if (rowMenu.kind === 'task' && task === undefined) return null
         if (rowMenu.kind === 'project' && project === undefined) return null
         const items = []
+        const separator = (key) => items.push(h('div', { key, className: 'dadp-menuSeparator', role: 'separator' }))
+
         if (rowMenu.kind === 'project') {
           items.push(h('button', {
             key: 'new-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
@@ -1146,7 +1233,19 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => beginRename('project', project.id, project.name),
           }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '重命名项目…'))
-          items.push(h('div', { key: 'sep', className: 'dadp-menuSeparator', role: 'separator' }))
+          items.push(h('button', {
+            key: 'edit-project', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => openWorkbench({ kind: 'project', id: project.id }),
+          }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '编辑项目信息…'))
+          separator('sep-project-manage')
+          const archived = project.archivedAt !== null
+          items.push(h('button', {
+            key: 'archive-project', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => {
+              setRowMenu(null)
+              void runAction({ action: archived ? 'restoreProject' : 'archiveProject', projectId: project.id })
+            },
+          }, h(archived ? IconUnarchiveOutlineRegular : IconArchiveOutlineRegular, { size: 14, 'aria-hidden': true }), archived ? '恢复项目' : '归档项目'))
           items.push(h('button', {
             key: 'delete', type: 'button', role: 'menuitem',
             className: 'dadp-menuItem dadp-menuItemDanger',
@@ -1160,12 +1259,18 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           const nextStatus = status === 'todo' ? 'doing' : status === 'doing' ? 'done' : 'todo'
           const nextStatusMeta = TASK_STATUS_META[nextStatus]
           const statusActionLabel = status === 'done' ? '重新打开（待办）' : `标记为${nextStatusMeta.label}`
+
+          if (hasSession) {
+            items.push(h('button', {
+              key: 'open-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+              onClick: () => { setRowMenu(null); ctx.uiWorkspace.openSession(task.sessionId) },
+            }, h(IconRightUpOutlineRegular, { size: 14, 'aria-hidden': true }), '打开会话'))
+          }
           items.push(h('button', {
             key: 'status-next', type: 'button', role: 'menuitem',
             className: 'dadp-menuItem', style: { color: nextStatusMeta.color },
             onClick: () => { setRowMenu(null); void runAction({ action: 'setTaskStatus', taskId: task.id, status: nextStatus }) },
           }, h(nextStatusMeta.icon, { status: nextStatus, size: 14, 'aria-hidden': true }), statusActionLabel))
-          items.push(h('div', { key: 'sep-status', className: 'dadp-menuSeparator', role: 'separator' }))
           if (!isSubtask) {
             items.push(h('button', {
               key: 'new-subtask', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
@@ -1177,9 +1282,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             onClick: () => beginRename('task', task.id, task.title),
           }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), `重命名${word}…`))
           items.push(h('button', {
+            key: 'edit-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => openWorkbench({ kind: 'task', id: task.id }),
+          }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '编辑任务信息…'))
+          separator('sep-session')
+          items.push(h('button', {
             key: 'new-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => { setRowMenu(null); void createNewSession(task) },
-          }, h(IconListPenOutlineRegular, { size: 14, 'aria-hidden': true }), '新建会话并绑定…'))
+          }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }), '新建会话并绑定…'))
           items.push(h('button', {
             key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => { setRowMenu(null); openPicker(task.id) },
@@ -1196,7 +1306,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               onClick: () => beginMoveTask(task),
             }, h(IconFolderOpenRegular, { size: 14, 'aria-hidden': true }), '移动到项目…'))
           }
-          items.push(h('div', { key: 'sep', className: 'dadp-menuSeparator', role: 'separator' }))
+          separator('sep-task-manage')
+          const archived = task.archivedAt !== null
+          items.push(h('button', {
+            key: 'archive-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => {
+              setRowMenu(null)
+              void runAction({ action: archived ? 'restoreTask' : 'archiveTask', taskId: task.id })
+            },
+          }, h(archived ? IconUnarchiveOutlineRegular : IconArchiveOutlineRegular, { size: 14, 'aria-hidden': true }), archived ? `恢复${word}` : `归档${word}`))
           items.push(h('button', {
             key: 'delete', type: 'button', role: 'menuitem',
             className: 'dadp-menuItem dadp-menuItemDanger',
@@ -1378,6 +1496,19 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ))
       }
 
+      const renderRuntimeBadge = (sessionId) => {
+        const runtime = runtimeOf(sessionId)
+        if (runtime === null) return null
+        return h(
+          'span',
+          { className: 'dadp-runtime dadp-runtime-' + runtime.kind, title: runtime.label },
+          runtime.kind === 'running'
+            ? h('span', { className: 'dadp-runtimeSpin', 'aria-hidden': true }, h(IconLoadingOutlineRegular, { size: 12 }))
+            : h('span', { className: 'dadp-runtimeDot', 'aria-hidden': true }),
+          h('span', null, runtime.label),
+        )
+      }
+
       const renderSubtask = (task) => {
         const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
         const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
@@ -1396,7 +1527,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             'div',
             {
               className: 'dadp-row dadp-subtaskRow' + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : '')
-                + (draggingTaskId === task.id ? ' dadp-dragging' : '') + dropClass,
+                + (draggingTaskId === task.id ? ' dadp-dragging' : '') + dropClass + (isTaskArchived(task) ? ' dadp-archivedRow' : ''),
               role: 'treeitem',
               tabIndex: 0,
               'aria-selected': selected,
@@ -1416,6 +1547,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
             ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
+            renderRuntimeBadge(sessionId),
+            isTaskArchived(task) ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
@@ -1437,7 +1570,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 
       const renderTask = (task, forceOpen = false, allowedSubtaskIds = null) => {
         const subtasks = (subtasksByParent.get(task.id) ?? [])
-          .filter((subtask) => allowedSubtaskIds === null || allowedSubtaskIds.has(subtask.id))
+          .filter((subtask) => (allowedSubtaskIds === null || allowedSubtaskIds.has(subtask.id))
+            && (showArchived || !isTaskArchived(subtask)))
         const hasSubtasks = subtasks.length > 0
         const isOpen = forceOpen || !collapsedTasks.has(task.id)
         const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
@@ -1458,7 +1592,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             'div',
             {
               className: 'dadp-row dadp-taskRow' + (hasSubtasks ? ' dadp-hasSubtasks' : '') + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : '')
-                + (draggingTaskId === task.id ? ' dadp-dragging' : '') + dropClass,
+                + (draggingTaskId === task.id ? ' dadp-dragging' : '') + dropClass + (isTaskArchived(task) ? ' dadp-archivedRow' : ''),
               role: 'treeitem',
               tabIndex: 0,
               'aria-selected': selected,
@@ -1496,6 +1630,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
               ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
+            renderRuntimeBadge(sessionId),
+            isTaskArchived(task) ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
@@ -1534,7 +1670,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
 
       const renderProject = (project, search = null) => {
-        let projectTasks = tasks.filter((task) => task.projectId === project.id && task.parentTaskId === null)
+        let projectTasks = tasks.filter((task) => task.projectId === project.id && task.parentTaskId === null
+          && (showArchived || !isTaskArchived(task)))
         let forceOpen = false
         let subtaskFilters = null
         if (search !== null) {
@@ -1544,7 +1681,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           for (const task of projectTasks) {
             const taskHit = matchesSearch(task.title)
               || (task.sessionId !== null && matchesSearch(titleOf(task.sessionId)))
-            const children = subtasksByParent.get(task.id) ?? []
+            const children = (subtasksByParent.get(task.id) ?? []).filter((subtask) => showArchived || !isTaskArchived(subtask))
             const matchedChildren = children.filter((subtask) => matchesSearch(subtask.title)
               || (subtask.sessionId !== null && matchesSearch(titleOf(subtask.sessionId))))
             if (projectHit || taskHit) {
@@ -1559,7 +1696,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           forceOpen = true
           subtaskFilters = projectHit ? null : filters
         }
-        const projectTaskNodes = tasks.filter((task) => task.projectId === project.id)
+        const projectTaskNodes = tasks.filter((task) => task.projectId === project.id && !archivedTaskIds.has(task.id))
         const doneTaskCount = projectTaskNodes.filter((task) => taskStatusOf(task) === 'done').length
         const totalTaskCount = projectTaskNodes.length
         const collapsed = forceOpen ? false : collapsedProjects.has(project.id)
@@ -1579,7 +1716,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h(
             'div',
             {
-              className: 'dadp-row dadp-projectRow' + (rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id ? ' dadp-menuOpen' : ''),
+              className: 'dadp-row dadp-projectRow' + (rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id ? ' dadp-menuOpen' : '') + (project.archivedAt !== null ? ' dadp-archivedRow' : ''),
               role: 'treeitem',
               tabIndex: 0,
               'aria-expanded': !collapsed,
@@ -1605,6 +1742,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               ),
             ),
             h('span', { className: 'dadp-name', title: project.name }, project.name),
+            project.archivedAt !== null ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
               { className: 'dadp-resting' },
@@ -1641,6 +1779,68 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
+      const renderUnassignedSessions = () => {
+        if (visibleUnassignedIds.length === 0) return null
+        return h(
+          'div',
+          { key: 'unassigned', className: 'dadp-unassigned', role: 'group', 'aria-label': '未归属会话' },
+          h(
+            'div',
+            { className: 'dadp-unassignedHead' },
+            h('span', { className: 'dadp-unassignedTitle' }, '未归属会话'),
+            h('span', { className: 'dadp-unassignedCount' }, String(visibleUnassignedIds.length)),
+          ),
+          visibleUnassignedIds.map((sessionId) => {
+            const title = titleOf(sessionId)
+            const workspace = workspaceOf(sessionId)
+            const open = () => { ctx.uiWorkspace.openSession(sessionId) }
+            return h(
+              'div',
+              {
+                key: sessionId,
+                className: 'dadp-row dadp-unassignedRow' + (sessionId === currentSessionId ? ' dadp-selected' : ''),
+                role: 'treeitem',
+                tabIndex: 0,
+                'aria-selected': sessionId === currentSessionId,
+                onClick: open,
+                onKeyDown: (event) => activateRowKey(event, open),
+              },
+              h(
+                'span',
+                { className: 'dadp-unassignedGlyph', 'aria-hidden': true },
+                h(
+                  'svg',
+                  {
+                    width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                    strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false,
+                  },
+                  h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
+                ),
+              ),
+              h('span', { className: 'dadp-name', title }, title),
+              renderRuntimeBadge(sessionId),
+              workspace === '' ? null : h(
+                'span',
+                { className: 'dadp-resting' },
+                h('span', { className: 'dadp-sessionWorkspace', title: workspace }, workspace),
+              ),
+              h(
+                'span',
+                { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+                h('button', {
+                  type: 'button',
+                  className: 'dadp-iconBtn',
+                  title: '关联到任务…',
+                  'aria-label': `把会话「${title}」关联到任务…`,
+                  disabled: busy,
+                  onClick: () => openTaskPicker(sessionId),
+                }, h(IconLinkOutlineRegular, { size: 14 })),
+              ),
+            )
+          }),
+        )
+      }
+
       const body = []
       if (editing !== null && editing.kind === 'project') {
         body.push(h('div', { key: 'new-project' }, renderEditInput('项目名称，回车确认')))
@@ -1652,14 +1852,26 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
       let visibleProjects = 0
       for (const project of projects) {
+        if (!showArchived && project.archivedAt !== null) continue
         const node = renderProject(project, searchActive ? searchText : null)
         if (node !== null) {
           body.push(node)
           visibleProjects += 1
         }
       }
-      if (!loading && error === '' && searchActive && projects.length > 0 && visibleProjects === 0) {
+      const unassignedNode = renderUnassignedSessions()
+      if (unassignedNode !== null) body.push(unassignedNode)
+      if (!loading && error === '' && searchActive && projects.length > 0 && visibleProjects === 0 && visibleUnassignedIds.length === 0) {
         body.push(h('div', { key: 'no-results', className: 'dadp-empty' }, '没有匹配的项目、任务、子任务或会话'))
+      }
+      if (!loading && error === '' && archivedCount > 0) {
+        body.push(h('button', {
+          key: 'archived-toggle',
+          type: 'button',
+          className: 'dadp-archivedToggle',
+          'aria-pressed': showArchived,
+          onClick: () => setShowArchived((visible) => !visible),
+        }, showArchived ? `隐藏已归档（${archivedCount}）` : `已归档（${archivedCount}）`))
       }
 
       const section = h(
@@ -1857,6 +2069,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
     }
 
     let workbenchContext = null
+    let pendingWorkbenchTarget = null
 
     /**
      * Workbench page: the project/task home. It is the management surface, while
@@ -1938,8 +2151,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         return () => window.removeEventListener('keydown', onKeyDown)
       }, [deleteTarget, busy])
 
-      const projects = state === null ? [] : state.projects
-      const tasks = state === null ? [] : state.tasks
+      const allProjects = state === null ? [] : state.projects
+      const allTasks = state === null ? [] : state.tasks
+      // The workbench is the active management surface: archived projects and
+      // tasks are hidden here too (restore from the 项目区's 已归档 toggle).
+      const workbenchArchivedTaskIds = new Set(allTasks.filter((task) => task.archivedAt !== null).map((task) => task.id))
+      for (const task of allTasks) {
+        if (task.parentTaskId !== null && workbenchArchivedTaskIds.has(task.parentTaskId)) workbenchArchivedTaskIds.add(task.id)
+      }
+      const workbenchArchivedProjectIds = new Set(allProjects.filter((project) => project.archivedAt !== null).map((project) => project.id))
+      const projects = allProjects.filter((project) => project.archivedAt === null)
+      const tasks = allTasks.filter((task) => !workbenchArchivedTaskIds.has(task.id) && !workbenchArchivedProjectIds.has(task.projectId))
       const sessions = ctx.sessions.list.getSnapshot().byId
       const sessionTitleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
       const subtasksByParent = new Map()
@@ -1987,6 +2209,24 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         setMoveTarget(task.projectId)
         setNotice('')
       }
+
+      useEffect(() => {
+        const openTarget = (target) => {
+          if (target === null || typeof target !== 'object') return false
+          if (target.kind === 'project') {
+            const project = projects.find((candidate) => candidate.id === target.id)
+            if (project !== undefined) { openProject(project); return true }
+          } else if (target.kind === 'task') {
+            const task = tasks.find((candidate) => candidate.id === target.id)
+            if (task !== undefined) { openTask(task); return true }
+          }
+          return false
+        }
+        const onTarget = (event) => { if (openTarget(event.detail)) pendingWorkbenchTarget = null }
+        window.addEventListener(WORKBENCH_TARGET_EVENT, onTarget)
+        if (pendingWorkbenchTarget !== null && openTarget(pendingWorkbenchTarget)) pendingWorkbenchTarget = null
+        return () => window.removeEventListener(WORKBENCH_TARGET_EVENT, onTarget)
+      }, [projects, tasks])
 
       const act = async (payload) => {
         if (busy) return null
