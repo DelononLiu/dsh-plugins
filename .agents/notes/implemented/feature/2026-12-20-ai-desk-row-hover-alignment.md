@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-- 项目行：左 16px 槽默认 `IconFolderOpenRegular` / `IconFolderCloseRegular`；任务行：默认 `IconChecklistOutlineRegular`；hover 时换成官方 `IconTriangleRightFillRegular`（展开时 `rotate(90deg)`，150ms）。尺寸/行高/图标槽沿用官方工作区（32px 行、16px 槽、`--dsh-sidebar-label-gap`）。
+- 项目行：左 16px 槽默认 `IconLayersOutlineRegular`（用户从候选中选 A；不再用工作区的文件夹图标）；任务行：默认 `IconChecklistOutlineRegular`；hover 时换成官方 `IconTriangleRightFillRegular`（展开时 `rotate(90deg)`，150ms）。尺寸/行高/图标槽沿用官方工作区（32px 行、16px 槽、`--dsh-sidebar-label-gap`）。
 - 会话行：左固定气泡图标；右侧常态 `[工作区]` 角标，hover 时隐藏、换成 `×` 解除关联。
 - 右侧操作区 `.dadp-actions` 默认 `display:none`，`@media (hover:hover)` 的 `:hover` 才显示；键盘模态（`html[data-input-modality=keyboard]`）的 `:focus-within` 同样显示。触屏（`hover:none`）去掉常量 `×` 常显。
 - 项目/任务整行 `onClick` 切换展开；会话整行 `onClick` 打开会话；行内 `Enter`/`Space` 同效。动作按钮容器 `stopPropagation`，不触发行切换。展开状态继续存 localStorage。

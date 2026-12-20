@@ -24,8 +24,7 @@ window.__ModuleLoader__.load({
     const {
       IconChecklistOutlineRegular,
       IconCloseOutlineRegular,
-      IconFolderCloseRegular,
-      IconFolderOpenRegular,
+      IconLayersOutlineRegular,
       IconPlusOutlineRegular,
       IconTriangleRightFillRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -725,7 +724,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               h(
                 'span',
                 { className: 'dadp-leadBase' },
-                h(collapsed ? IconFolderCloseRegular : IconFolderOpenRegular, { 'aria-hidden': true }),
+                h(IconLayersOutlineRegular, { 'aria-hidden': true }),
               ),
               h(
                 'span',
