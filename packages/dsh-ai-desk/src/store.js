@@ -141,9 +141,10 @@ function findTask(state, taskId) {
  * Apply one state action without mutating the input.
  *
  * Actions: createProject, renameProject, deleteProject, createTask, renameTask,
- * deleteTask, linkSession, moveSession, unlinkSession. linkSession keeps the
- * one-task-per-session invariant strict; moveSession performs the one-step
- * reassignment used by the session context menu.
+ * deleteTask, moveTask, linkSession, moveSession, unlinkSession. linkSession
+ * keeps the one-task-per-session invariant strict; moveSession performs the
+ * one-step reassignment used by the session context menu; moveTask changes a
+ * task's owning project.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
  * @param {{action:string} & Record<string, unknown>} action action payload.
@@ -193,6 +194,13 @@ export function applyAction(previous, action) {
     case 'renameTask': {
       const task = findTask(state, requireString(action.taskId, '任务'))
       task.title = requireString(action.title, '任务名称')
+      task.updatedAt = at
+      return state
+    }
+    case 'moveTask': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      const project = findProject(state, requireString(action.projectId, '项目'))
+      task.projectId = project.id
       task.updatedAt = at
       return state
     }
