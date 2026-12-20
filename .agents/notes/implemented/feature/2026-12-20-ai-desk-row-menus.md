@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 入口已扩展为 `⋯` 或右键，见 [项目 / 任务行右键菜单](2026-12-20-ai-desk-row-context-menu.md)。
+
 > 数据/交互已由 [任务 → 可选子任务 → 单会话](2026-12-20-ai-desk-task-subtasks.md) 取代（任务/子任务各最多 1 个会话，不渲染会话行）；本 note 保留当时的决策与理由。
 
 ## Problem

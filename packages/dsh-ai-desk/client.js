@@ -581,17 +581,37 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }
 
-      const openRowMenu = (event, kind, id, title) => {
+      const openRowMenu = (event, kind, id, title, point = null) => {
+        event.stopPropagation()
+        const menuWidth = 180
+        const estimatedHeight = kind === 'task' ? 330 : 95
+        let x
+        let y
+        if (point === null) {
+          const rect = event.currentTarget.getBoundingClientRect()
+          x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8))
+          const below = rect.bottom + 4
+          y = below + estimatedHeight > window.innerHeight
+            ? Math.max(8, rect.top - estimatedHeight - 4)
+            : below
+        } else {
+          x = Math.max(8, Math.min(point.x, window.innerWidth - menuWidth - 8))
+          y = point.y + estimatedHeight + 4 > window.innerHeight
+            ? Math.max(8, point.y - estimatedHeight)
+            : point.y + 4
+        }
+        setRowMenu({ kind, id, title, x, y })
+      }
+
+      const openRowContextMenu = (event, kind, id, title) => {
+        event.preventDefault()
         event.stopPropagation()
         const rect = event.currentTarget.getBoundingClientRect()
-        const menuWidth = 180
-        const x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8))
-        const estimatedHeight = kind === 'task' ? 330 : 95
-        const below = rect.bottom + 4
-        const y = below + estimatedHeight > window.innerHeight
-          ? Math.max(8, rect.top - estimatedHeight - 4)
-          : below
-        setRowMenu({ kind, id, title, x, y })
+        const keyboard = event.clientX === 0 && event.clientY === 0
+        const point = keyboard
+          ? { x: rect.left + 24, y: rect.bottom }
+          : { x: event.clientX, y: event.clientY }
+        openRowMenu(event, kind, id, title, point)
       }
 
       const beginRename = (kind, id, title) => {
@@ -1065,6 +1085,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               'aria-selected': selected,
               'data-task-status': status,
               onClick: open,
+              onContextMenu: (event) => openRowContextMenu(event, 'task', task.id, task.title),
               onKeyDown: (event) => activateRowKey(event, open),
             },
             h(
@@ -1127,6 +1148,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               'aria-expanded': hasSubtasks ? isOpen : undefined,
               'data-task-status': status,
               onClick: open,
+              onContextMenu: (event) => openRowContextMenu(event, 'task', task.id, task.title),
               onKeyDown: (event) => activateRowKey(event, open),
             },
             hasSubtasks
@@ -1245,6 +1267,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               tabIndex: 0,
               'aria-expanded': !collapsed,
               onClick: () => toggleProject(project.id),
+              onContextMenu: (event) => openRowContextMenu(event, 'project', project.id, project.name),
               onKeyDown: (event) => activateRowKey(event, () => toggleProject(project.id)),
             },
             h(
