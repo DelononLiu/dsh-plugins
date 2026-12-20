@@ -15,6 +15,7 @@
   - 项目/任务折叠状态在 localStorage：`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.collapsedSubtasks`（子任务默认展开）。
   - 当前任务选中：从官方 `sessions.byId[*].retainedBy.mainView`（并按官方规则向上追溯 subagent/side 的 parentId）算当前会话；`sessionId` 等于当前会话的任务/子任务加 `.dadp-selected` 背景 + `aria-selected`（和官方 session 行同一个 hover token）。从任务打开、从工作区打开同一会话、切换会话，选中都会跟随。
   - 搜索照官方工作区：标题栏默认只在「新建项目」左侧显示搜索图标按钮（`IconSearchOutlineRegular`）；点击展开为整条 32px 输入框（标题/新建按钮隐去、自动聚焦、placeholder「搜索项目/任务/会话」、右侧清空按钮），带 180ms 展开过渡。Esc/清空按钮清空并收起；无查询时点击外部收起，有查询时保留。筛选按项目/任务/子任务/会话标题即时进行，祖先自动展开；无匹配给出提示；只读当前快照，不请求后端。
+- 未绑定任务点击 / 菜单「新建会话并绑定…」：选当前会话所在的 workspace（否则第一个）→ `sessions.create({workspaceId})` → `uiWorkspace.openSession(sessionId)` 打开官方新会话界面 → 用 `ctx.get('conversation').input.requestDraftInitialization(ctx.sessions.binding(sessionId), { prompt: task.title, whenDraftExists: 'replace' })` 把任务标题预填进输入框（草稿，不发送，等用户回车）→ `linkSession` 自动绑定。自定义「新建会话」弹窗已删除；「选择已有会话… / 更换会话…」仍走原 picker。
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
 - 项目行 `⋯`：新建任务、重命名项目…、删除项目…；根任务行 `⋯`：新建子任务、重命名任务…、选择/更换会话…、解除会话关联、移动到项目…、删除任务…；子任务行 `⋯`：重命名子任务…、选择/更换会话…、解除会话关联、删除子任务…。
 - 重命名/删除走弹窗：输入框自动全选、回车确认；删除有确认，项目删除级联其所有任务和子任务（会话、工作区不删）；根任务删除级联子任务；移动根任务会带子任务一起走，会话关联保留（`moveTask`）。

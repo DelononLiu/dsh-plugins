@@ -402,10 +402,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [renameDraft, setRenameDraft] = useState('')
       const [deleteTarget, setDeleteTarget] = useState(null)
       const [moveTaskId, setMoveTaskId] = useState(null)
-      const [newSessionTask, setNewSessionTask] = useState(null)
-      const [newSessionWorkspaceId, setNewSessionWorkspaceId] = useState('')
-      const [newSessionPrompt, setNewSessionPrompt] = useState('')
-      const [newSessionError, setNewSessionError] = useState('')
       const [creatingSession, setCreatingSession] = useState(false)
       const [projectSearch, setProjectSearch] = useState('')
       const [searchExpanded, setSearchExpanded] = useState(false)
@@ -444,18 +440,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       useEffect(() => subscribeTaskPicker(setTaskPickerSession), [])
 
       useEffect(() => {
-        if (rowMenu === null && renameTarget === null && deleteTarget === null && moveTaskId === null && newSessionTask === null) return undefined
+        if (rowMenu === null && renameTarget === null && deleteTarget === null && moveTaskId === null) return undefined
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return
           setRowMenu(null)
           setRenameTarget(null)
           setDeleteTarget(null)
           setMoveTaskId(null)
-          setNewSessionTask(null)
         }
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
-      }, [rowMenu, renameTarget, deleteTarget, moveTaskId, newSessionTask])
+      }, [rowMenu, renameTarget, deleteTarget, moveTaskId])
 
       useEffect(() => {
         if (searchExpanded) searchInputRef.current?.focus({ preventScroll: true })
@@ -627,44 +622,42 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         setPickingTask((current) => current === taskId ? null : taskId)
       }
 
-      const beginNewSession = (task) => {
+      const createNewSession = async (task) => {
+        if (creatingSession) return
         const currentCwd = currentSessionId === undefined ? '' : sessions[currentSessionId]?.cwd
         const workspace = workspaceItems.find((item) => normalizePath(item.path) === normalizePath(currentCwd))
           ?? workspaceItems[0]
-        setNewSessionTask(task)
-        setNewSessionWorkspaceId(workspace?.workspaceId ?? '')
-        setNewSessionPrompt('')
-        setNewSessionError('')
-      }
-
-      const createNewSession = async () => {
-        if (newSessionTask === null || creatingSession) return
-        if (newSessionWorkspaceId === '') {
-          setNewSessionError('请选择一个工作区')
+        if (workspace === undefined) {
+          setError('没有可用工作区')
           return
         }
         setCreatingSession(true)
-        setNewSessionError('')
+        setError('')
         try {
-          const sessionId = await ctx.sessions.create({ workspaceId: newSessionWorkspaceId })
+          const sessionId = await ctx.sessions.create({ workspaceId: workspace.workspaceId })
           ctx.uiWorkspace.openSession(sessionId)
-          const linked = await runAction({ action: 'linkSession', taskId: newSessionTask.id, sessionId })
-          if (!linked) {
-            setNewSessionError('新会话已创建，但任务绑定失败')
-            return
+          let draftError = ''
+          try {
+            // The official new-session composer draft API: fill the input and
+            // stop there. Sending stays with the user pressing Enter.
+            const binding = ctx.sessions.binding(sessionId)
+            const conversation = ctx.get('conversation')
+            const input = conversation?.input
+            const result = binding === undefined || input === undefined
+              ? 'blocked'
+              : input.requestDraftInitialization(binding, {
+                prompt: task.title,
+                whenDraftExists: 'replace',
+              })
+            if (result === 'blocked') draftError = '新会话已打开，但任务描述未能填入输入框'
+          } catch (reason) {
+            draftError = '新会话已打开，但任务描述未能填入输入框：' + messageOf(reason)
           }
-          const prompt = newSessionPrompt.trim()
-          if (prompt !== '') {
-            const scope = ctx.sessions.scope(sessionId)
-            if (scope === undefined || scope.conversation === undefined) {
-              setNewSessionError('新会话已创建并绑定，但暂时无法发送提示词')
-              return
-            }
-            await scope.conversation.send(prompt)
-          }
-          setNewSessionTask(null)
+          const linked = await runAction({ action: 'linkSession', taskId: task.id, sessionId })
+          if (!linked) setError('新会话已打开，但任务绑定失败')
+          else if (draftError !== '') setError(draftError)
         } catch (reason) {
-          setNewSessionError(messageOf(reason))
+          setError(messageOf(reason))
         } finally {
           setCreatingSession(false)
         }
@@ -674,7 +667,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         if (typeof task.sessionId === 'string' && task.sessionId !== '') {
           ctx.uiWorkspace.openSession(task.sessionId)
         } else {
-          beginNewSession(task)
+          void createNewSession(task)
         }
       }
 
@@ -1066,7 +1059,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), `重命名${word}…`))
           items.push(h('button', {
             key: 'new-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
-            onClick: () => { setRowMenu(null); beginNewSession(task) },
+            onClick: () => { setRowMenu(null); void createNewSession(task) },
           }, h(IconListPenOutlineRegular, { size: 14, 'aria-hidden': true }), '新建会话并绑定…'))
           items.push(h('button', {
             key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
@@ -1529,74 +1522,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
-      const renderNewSessionModal = () => {
-        if (newSessionTask === null) return null
-        const task = newSessionTask
-        const close = () => { if (!creatingSession) setNewSessionTask(null) }
-        const canCreate = !creatingSession && newSessionWorkspaceId !== ''
-        return toBody(h(
-          'div',
-          {
-            className: 'dadp-modalBackdrop',
-            onMouseDown: (event) => { if (event.target === event.currentTarget) close() },
-          },
-          h('style', null, TASK_MODAL_CSS),
-          h(
-            'div',
-            { className: 'dadp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '为任务新建会话' },
-            h(
-              'div',
-              { className: 'dadp-modalHead' },
-              h('span', { className: 'dadp-modalTitle' }, '新建会话'),
-              h('button', { type: 'button', className: 'dadp-modalClose', title: '关闭', 'aria-label': '关闭', disabled: creatingSession, onClick: close }, '×'),
-            ),
-            h('div', { className: 'dadp-modalHint' }, '任务「' + task.title + '」还没有绑定会话。新会话会打开并自动绑定到此任务。'),
-            h(
-              'div',
-              { className: 'dadp-newSessionBody', style: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '0 18px 10px' } },
-              workspaceItems.length === 0
-                ? h('div', { className: 'dadp-modalEmpty' }, '没有可用工作区，请先在左侧添加工作区。')
-                : h('label', { style: { display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: 'var(--dsw-alias-label-secondary,#57606a)' } },
-                  '工作区',
-                  h('select', {
-                    className: 'dadp-input',
-                    value: newSessionWorkspaceId,
-                    disabled: creatingSession,
-                    'aria-label': '新会话工作区',
-                    onChange: (event) => setNewSessionWorkspaceId(event.target.value),
-                  }, workspaceItems.map((item) => h('option', { key: item.workspaceId, value: item.workspaceId },
-                    (item.title || item.path) + ' · ' + item.path))),
-                ),
-              h('label', { style: { display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: 'var(--dsw-alias-label-secondary,#57606a)' } },
-                '提示词（可选）',
-                h('textarea', {
-                  className: 'dadp-input',
-                  rows: 4,
-                  value: newSessionPrompt,
-                  disabled: creatingSession,
-                  placeholder: '例如：请先读任务契约，再开始实现；留空则只打开新会话',
-                  style: { height: 'auto', minHeight: '84px', padding: '6px', resize: 'vertical', lineHeight: '18px' },
-                  onChange: (event) => setNewSessionPrompt(event.target.value),
-                }),
-              ),
-              newSessionError === '' ? null : h('div', { className: 'dadp-error', role: 'alert' }, newSessionError),
-            ),
-            h(
-              'div',
-              { className: 'dadp-modalFooter', style: { display: 'flex', gap: '8px', justifyContent: 'flex-end', padding: '10px 18px 14px' } },
-              h('button', {
-                type: 'button', className: 'dadp-modalCancel', disabled: creatingSession,
-                onClick: () => { setNewSessionTask(null); openPicker(task.id) },
-              }, '选择已有会话…'),
-              h('button', { type: 'button', className: 'dadp-modalCancel', disabled: creatingSession, onClick: close }, '取消'),
-              h('button', {
-                type: 'button', className: 'dadp-modalConfirm', disabled: !canCreate, onClick: () => { void createNewSession() },
-              }, creatingSession ? '创建中…' : '创建并打开'),
-            ),
-          ),
-        ))
-      }
-
       const body = []
       if (editing !== null && editing.kind === 'project') {
         body.push(h('div', { key: 'new-project' }, renderEditInput('项目名称，回车确认')))
@@ -1699,7 +1624,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ),
         body,
       )
-      return h(React.Fragment, null, section, renderTaskPickerModal(), renderRowMenu(), renderRenameModal(), renderDeleteModal(), renderMoveTaskModal(), renderNewSessionModal())
+      return h(React.Fragment, null, section, renderTaskPickerModal(), renderRowMenu(), renderRenameModal(), renderDeleteModal(), renderMoveTaskModal())
     }
 
     /**
