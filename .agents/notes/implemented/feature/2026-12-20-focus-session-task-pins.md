@@ -12,7 +12,7 @@ Status: implemented
 - **ai-desk 侧**：任务/子任务菜单（含右键同菜单）加 `IconGlobeOutlineRegular` 的「添加到置顶区 / 从置顶区移除」，调 `pinTask` / `unpinTask`；`ProjectsSection` 监 window `dsh-ai-desk:open-task` 后用 `openTaskSession(task)`——有会话打开会话，没有会话仍走官方新建会话 + 上下文草稿。state event 已有 `dsh-ai-desk:state-changed`，pin 后 ProjectsSection 会刷新菜单文案。
 - **focus 侧**：
   - `PinnedStripDeps` 新增可选 `getPinnedTasks / subscribePinnedTasks / openTask / unpinTask`（未接 ai-desk 或读失败 = 空列表，旧行为完全不变）。`index.ts` 从 `GET /api/dsh-ai-desk/state` 读任务，监听 `dsh-ai-desk:state-changed` 更新；按 `pinnedAt` 倒序、过滤 archived（含父归档/所属项目归档），映射 `PinnedTaskRow {id,title,status,projectName}`。
-  - `syncRows` 在有任务 pin 但无会话 pin 时也保留置顶区；session 行同步表仍用 `data-dsh-pinned-row`，task 行用独立 `data-dsh-pinned-task-row`（不参与会话编号、标签、拖拽），会话行在前，任务行在后。任务行是 32px 同样的 hover 行 + ⋯ 菜单按钮：状态方块（todo 灰空框 / doing 蓝框 / done 绿实心）、标题、项目名小字；点击或 Enter/Space 走 `openTask`；⋯ 菜单为「打开任务 / 从置顶区移除」。
+  - `syncRows` 在有任务 pin 但无会话 pin 时也保留置顶区；session 行同步表仍用 `data-dsh-pinned-row`，task 行用独立 `data-dsh-pinned-task-row`（不参与会话编号、标签、拖拽），会话行在前，任务行在后。任务行是 32px 同样的 hover 行 + ⋯ 菜单按钮：状态方块（todo 灰空框 / doing 蓝框 / done 绿实心 + 白勾 `::after`，与项目区任务复选框一致）、标题、项目名小字；点击或 Enter/Space 走 `openTask`；⋯ 菜单为「打开任务 / 从置顶区移除」。
   - 任务行的 open 回调只派发 `dsh-ai-desk:open-task`（detail `{taskId}`），由 ai-desk 处理「未绑定任务新建会话」等标准任务行为；`unpinTask` 回调 POST `/api/dsh-ai-desk/action {action:'unpinTask',taskId}`，成功后把返回 state 通过 `dsh-ai-desk:state-changed` 广播，ai-desk 两个界面一起更新。
   - 只在 focus 的 `PinnedStrip` 增加可选任务能力，**不改会话 pin 的数据/菜单/活跃区/tag 等行为**。
 - **验证**：dsh-ai-desk `node --test` 37 tests；dsh-focus-session `tsc --noEmit` + `vitest run` 134 tests（新增 2 个任务行混排测试）；`scripts/build-client.mjs` 能构建 focus client。

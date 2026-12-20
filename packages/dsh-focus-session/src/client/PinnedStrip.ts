@@ -205,9 +205,11 @@ function pinnedCss(): string {
     `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;height:32px;padding:0 8px;border:none;border-radius:8px;background:transparent;cursor:pointer;overflow:hidden;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:14px;line-height:20px;text-align:left}`,
     `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
     `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary);outline-offset:-1px}`,
-    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state]{flex:none;box-sizing:border-box;width:12px;height:12px;border-radius:3px;border:1.5px solid currentColor;color:var(--dsw-alias-label-tertiary)}`,
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state]{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:12px;height:12px;border-radius:3px;border:1.5px solid currentColor;color:var(--dsw-alias-label-tertiary)}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='doing']{color:var(--dsw-alias-state-business-primary)}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='done']{color:var(--dsw-alias-state-success-primary);background:currentColor}`,
+    // done 的状态方块要有和项目区任务复选框一样的白色对勾（纯 CSS，不增加 DOM）。
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='done']::after{content:'';display:block;box-sizing:border-box;width:3.5px;height:6.5px;margin-top:-1px;border:solid var(--dsw-alias-label-on-color,#fff);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-title]{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-project]{flex:none;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}`,
     // 官方折叠（rail）：AppFrame 折叠时给 frame 加 data-sidebar-collapsed，整区隐藏。
