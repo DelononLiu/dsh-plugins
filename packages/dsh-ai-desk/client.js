@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
-      IconChecklistOutlineRegular,
+      IconCheckCircleFillRegular,
       IconCloseFillRegular,
       IconCloseOutlineRegular,
       IconEditOutlineRegular,
@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
       IconGoalOutlineRegular,
       IconLayersOutlineRegular,
       IconLinkOutlineRegular,
+      IconLoadingOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
       IconSearchOutlineRegular,
@@ -46,6 +47,16 @@ window.__ModuleLoader__.load({
     const COLLAPSED_PROJECTS_KEY = 'dsh.aiDesk.collapsedProjects'
     const COLLAPSED_TASKS_KEY = 'dsh.aiDesk.collapsedSubtasks'
     const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
+
+    const TASK_STATUS_ORDER = ['todo', 'doing', 'done']
+    const TASK_STATUS_META = {
+      todo: { label: '待办', icon: IconGoalOutlineRegular, color: 'var(--dsw-alias-label-tertiary,#8c959f)' },
+      doing: { label: '进行中', icon: IconLoadingOutlineRegular, color: 'var(--dsw-alias-state-business-primary,#0969da)' },
+      done: { label: '已完成', icon: IconCheckCircleFillRegular, color: 'var(--dsw-alias-state-success-primary,#1a7f37)' },
+    }
+    function taskStatusOf(task) {
+      return TASK_STATUS_ORDER.includes(task.status) ? task.status : 'todo'
+    }
     const taskPicker = { sessionId: null, listeners: new Set() }
 
     function subscribeTaskPicker(listener) {
@@ -123,13 +134,14 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 [data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,6px);min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px);cursor:pointer;outline:none}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+[data-dsh-ai-desk-projects] .dadp-row.dadp-selected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 [data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
 [data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
 [data-dsh-ai-desk-projects] .dadp-subtaskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
 [data-dsh-ai-desk-projects] .dadp-lead{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-leadBase{display:inline-flex;align-items:center;justify-content:center}
-[data-dsh-ai-desk-projects] .dadp-leadArrow{display:none;align-items:center;justify-content:center}
+[data-dsh-ai-desk-projects] .dadp-leadArrow{display:none;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-leadButton{padding:0;border:0;background:transparent;cursor:pointer;font:inherit}
 [data-dsh-ai-desk-projects] .dadp-arrowOpen{transform:rotate(90deg);transition:transform 150ms var(--ds-ease-in-out)}
 @media (hover:hover){
@@ -433,6 +445,22 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
 
       const titleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
+
+      // Official sidebar rows highlight the session retained by the main view.
+      // Mirror that lookup (and climb subagent/side lineages) so a task is
+      // selected whenever its conversation is the one currently in view.
+      let currentSession = Object.values(sessions).find((row) => (row?.retainedBy?.mainView ?? 0) > 0)
+      const seenCurrent = new Set()
+      while (currentSession !== undefined
+        && (currentSession.origin === 'subagent' || currentSession.origin === 'side')
+        && typeof currentSession.parentId === 'string'
+        && !seenCurrent.has(currentSession.id)) {
+        seenCurrent.add(currentSession.id)
+        const parent = sessions[currentSession.parentId]
+        if (parent === undefined) break
+        currentSession = parent
+      }
+      const currentSessionId = currentSession?.id
       const searchText = projectSearch.trim().toLowerCase()
       const searchActive = searchText !== ''
       const matchesSearch = (text) => text.toLowerCase().includes(searchText)
@@ -558,7 +586,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const rect = event.currentTarget.getBoundingClientRect()
         const menuWidth = 180
         const x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8))
-        const estimatedHeight = kind === 'task' ? 250 : 95
+        const estimatedHeight = kind === 'task' ? 330 : 95
         const below = rect.bottom + 4
         const y = below + estimatedHeight > window.innerHeight
           ? Math.max(8, rect.top - estimatedHeight - 4)
@@ -797,6 +825,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           const isSubtask = task.parentTaskId !== null
           const word = isSubtask ? '子任务' : '任务'
           const hasSession = typeof task.sessionId === 'string' && task.sessionId !== ''
+          const status = taskStatusOf(task)
+          for (const statusValue of TASK_STATUS_ORDER) {
+            if (statusValue === status) continue
+            const statusMeta = TASK_STATUS_META[statusValue]
+            items.push(h('button', {
+              key: 'status-' + statusValue, type: 'button', role: 'menuitem',
+              className: 'dadp-menuItem', style: { color: statusMeta.color },
+              onClick: () => { setRowMenu(null); void runAction({ action: 'setTaskStatus', taskId: task.id, status: statusValue }) },
+            }, h(statusMeta.icon, { size: 14, 'aria-hidden': true }), `标记为${statusMeta.label}`))
+          }
+          items.push(h('div', { key: 'sep-status', className: 'dadp-menuSeparator', role: 'separator' }))
           if (!isSubtask) {
             items.push(h('button', {
               key: 'new-subtask', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
@@ -1011,22 +1050,27 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const workspace = sessionId === null ? '' : workspaceOf(sessionId)
         const open = () => openTaskSession(task)
         const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
+        const status = taskStatusOf(task)
+        const statusMeta = TASK_STATUS_META[status]
+        const selected = sessionId !== null && sessionId === currentSessionId
         return h(
           'div',
           { key: task.id, className: 'dadp-subtask' },
           h(
             'div',
             {
-              className: 'dadp-row dadp-subtaskRow' + (menuOpen ? ' dadp-menuOpen' : ''),
+              className: 'dadp-row dadp-subtaskRow' + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : ''),
               role: 'treeitem',
               tabIndex: 0,
+              'aria-selected': selected,
+              'data-task-status': status,
               onClick: open,
               onKeyDown: (event) => activateRowKey(event, open),
             },
             h(
               'span',
-              { className: 'dadp-lead' },
-              h('span', { className: 'dadp-leadBase' }, h(IconChecklistOutlineRegular, { 'aria-hidden': true })),
+              { className: 'dadp-lead', style: { color: statusMeta.color } },
+              h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
             ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
             h(
@@ -1067,16 +1111,21 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const open = () => openTaskSession(task)
         const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
         const addingSubtask = editing !== null && editing.kind === 'subtask' && editing.parentTaskId === task.id
+        const status = taskStatusOf(task)
+        const statusMeta = TASK_STATUS_META[status]
+        const selected = sessionId !== null && sessionId === currentSessionId
         return h(
           'div',
           { key: task.id, className: 'dadp-task' },
           h(
             'div',
             {
-              className: 'dadp-row dadp-taskRow' + (hasSubtasks ? ' dadp-hasSubtasks' : '') + (menuOpen ? ' dadp-menuOpen' : ''),
+              className: 'dadp-row dadp-taskRow' + (hasSubtasks ? ' dadp-hasSubtasks' : '') + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : ''),
               role: 'treeitem',
               tabIndex: 0,
+              'aria-selected': selected,
               'aria-expanded': hasSubtasks ? isOpen : undefined,
+              'data-task-status': status,
               onClick: open,
               onKeyDown: (event) => activateRowKey(event, open),
             },
@@ -1086,11 +1135,12 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 {
                   type: 'button',
                   className: 'dadp-lead dadp-leadButton',
+                  style: { color: statusMeta.color },
                   'aria-label': (isOpen ? '收起' : '展开') + `「${task.title}」的子任务`,
                   'aria-expanded': isOpen,
                   onClick: (event) => { event.stopPropagation(); toggleSubtasks(task.id) },
                 },
-                h('span', { className: 'dadp-leadBase' }, h(IconGoalOutlineRegular, { 'aria-hidden': true })),
+                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
                 h('span', { className: 'dadp-leadArrow' }, h(IconTriangleRightFillRegular, {
                   className: isOpen ? 'dadp-arrowOpen' : undefined,
                   'aria-hidden': true,
@@ -1098,8 +1148,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               )
               : h(
                 'span',
-                { className: 'dadp-lead' },
-                h('span', { className: 'dadp-leadBase' }, h(IconGoalOutlineRegular, { 'aria-hidden': true })),
+                { className: 'dadp-lead', style: { color: statusMeta.color } },
+                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
               ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
             h(

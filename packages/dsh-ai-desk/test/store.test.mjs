@@ -1,7 +1,7 @@
 /**
  * Store model: project → task → optional one-level subtasks, with one
- * sessionId slot per task node. Tests also cover the version-1 migration,
- * persistence, and corruption recovery using a real temp directory.
+ * sessionId slot and a user-owned status per task node. Tests also cover the
+ * v1/v2 migrations, persistence, and corruption recovery with a real temp directory.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,9 +30,10 @@ test('create task and subtask, then link / replace / unlink the single session s
   let state = applyAction(setupProject(), { action: 'createProject', name: 'next' })
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: '统一侧栏' })
-  assert.equal(state.version, 2)
+  assert.equal(state.version, 3)
   assert.equal(state.tasks[0].parentTaskId, null)
   assert.equal(state.tasks[0].sessionId, null)
+  assert.equal(state.tasks[0].status, 'todo')
   const taskId = state.tasks[0].id
 
   state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: '整理接口' })
@@ -138,6 +139,23 @@ test('deleteTask cascades subtasks; deleteProject removes every task node', () =
   assert.equal(state.tasks.length, 0)
 })
 
+test('setTaskStatus updates only the chosen task node and rejects unknown statuses', () => {
+  let state = setupProject()
+  const projectId = state.projects[0].id
+  state = applyAction(state, { action: 'createTask', projectId, title: 'task' })
+  const taskId = state.tasks[0].id
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: 'child' })
+  const child = state.tasks.find((task) => task.parentTaskId === taskId)
+  const before = structuredClone(state)
+  state = applyAction(state, { action: 'setTaskStatus', taskId, status: 'doing' })
+  assert.equal(state.tasks.find((task) => task.id === taskId).status, 'doing')
+  assert.equal(state.tasks.find((task) => task.id === child.id).status, 'todo')
+  state = applyAction(state, { action: 'setTaskStatus', taskId: child.id, status: 'done' })
+  assert.equal(state.tasks.find((task) => task.id === child.id).status, 'done')
+  assert.throws(() => applyAction(state, { action: 'setTaskStatus', taskId, status: 'nope' }), /无效的任务状态/)
+  assert.deepEqual(before.tasks.map((task) => task.status), ['todo', 'todo'])
+})
+
 test('a version-1 file migrates: first session stays, extras become subtasks', () => {
   const { dir, file } = tempFile()
   try {
@@ -151,10 +169,11 @@ test('a version-1 file migrates: first session stays, extras become subtasks', (
     }
     writeFileSync(file, JSON.stringify(v1), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 2)
+    assert.equal(migrated.version, 3)
     const root = migrated.tasks.find((task) => task.id === 't1')
     assert.equal(root.sessionId, 's1')
     assert.equal(root.parentTaskId, null)
+    assert.equal(root.status, 'todo')
     const child = migrated.tasks.find((task) => task.parentTaskId === 't1')
     assert.equal(child.id, 't1__sub_1')
     assert.equal(child.sessionId, 's2')
@@ -162,6 +181,24 @@ test('a version-1 file migrates: first session stays, extras become subtasks', (
     assert.equal(migrated.tasks.find((task) => task.id === 't2').sessionId, null)
     // Deterministic ids let repeated reads (and later writes) refer to the same subtask.
     assert.deepEqual(readState(file), migrated)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a version-2 file gains the optional status field with todo default', () => {
+  const { dir, file } = tempFile()
+  try {
+    const v2 = {
+      version: 2,
+      projects: [{ id: 'p1', name: 'v2', createdAt: '', updatedAt: '' }],
+      tasks: [{ id: 't1', projectId: 'p1', parentTaskId: null, title: 'old v2 task', sessionId: null, createdAt: '', updatedAt: '' }],
+    }
+    writeFileSync(file, JSON.stringify(v2), 'utf8')
+    const migrated = readState(file)
+    assert.equal(migrated.version, 3)
+    assert.equal(migrated.tasks[0].status, 'todo')
+    assert.equal(migrated.tasks[0].title, 'old v2 task')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
