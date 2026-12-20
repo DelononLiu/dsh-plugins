@@ -1,14 +1,15 @@
 /**
  * Browser half of dsh-source-control: a VS Code-style Source Control panel.
  *
- * Registers the original main-column pair plus the right-Sidebar path:
- *  - `sidebar.panellist` — the sidebar row (id `source-control`) with a branch
- *    glyph; clicking it selects the panel through the layout store.
- *  - `main` (keyed, key `source-control`) — the panel itself.
+ * Registers the right-Sidebar path and the composer entry:
  *  - right Sidebar tab type `source-control` (`sidebarRightTabs` + the keyed
  *    `sidebar.right.pane.tab` body) with a guide entry, and
  *  - `conversation.input.left` — the branch button in the composer input row,
  *    opens that tab.
+ *
+ * The old left-sidebar `sidebar.panellist` row and its root `main` panel were
+ * removed: the panel is opened from the composer branch button or the right
+ * Sidebar guide instead.
  *
  * All Git work happens on the Host through `/api/dsh-source-control`; this file
  * only renders state and posts operations.
@@ -481,15 +482,7 @@ window.__ModuleLoader__.load({
     }
 
     // ── components ──────────────────────────────────────────────────────────
-    function SourceControlIcon(props) {
-      return h(
-        'span',
-        { className: 'dsc-panelIcon', 'data-active': props.active === true ? 'true' : undefined },
-        h(Glyph, { name: 'branch', size: props.size ?? 16 }),
-      )
-    }
-
-    /** Guide-page glyph: the branch mark without the sidebar row's selected-state wrapper. */
+    /** Guide-page glyph: the branch mark without a sidebar row wrapper. */
     function BranchIcon(props) {
       return h(Glyph, { name: 'branch', size: props.size ?? 16 })
     }
@@ -1227,17 +1220,6 @@ window.__ModuleLoader__.load({
           : (status.head !== null && status.head !== undefined ? 'HEAD ' + status.head : t('branch.noHead')))
         : ''
 
-      // The right-Sidebar tab already shows `panel.title` in its tab strip, so the
-      // in-panel title row exists for the root-scoped `main` panel only.
-      const titleRow = props.showTitle === true
-        ? h(
-          'div',
-          { className: 'dsc-titleRow' },
-          h('span', { className: 'dsc-brand' }, h(Glyph, { name: 'branch', size: 16 })),
-          h('span', { className: 'dsc-title' }, t('panel.title')),
-        )
-        : null
-
       // Every worktree is a row: the primary one doubles as the workspace header,
       // and any row is clickable — the session's own row clears the selection,
       // another one switches CHANGES/COMMITS/operations to that working tree.
@@ -1524,9 +1506,9 @@ window.__ModuleLoader__.load({
         'div',
         { className: panelClass, 'data-dsc-panel': PANEL_ID },
         styleTag,
-        titleRow === null && worktreeRows === null
+        worktreeRows === null
           ? null
-          : h('div', { className: 'dsc-header' }, titleRow, worktreeRows),
+          : h('div', { className: 'dsc-header' }, worktreeRows),
         h('div', { className: 'dsc-main' }, body),
         footer,
       )
@@ -1540,9 +1522,6 @@ window.__ModuleLoader__.load({
 .dsc-root *{box-sizing:border-box}
 .dsc-flex{flex:1}
 .dsc-header{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
-.dsc-titleRow{display:flex;align-items:center;gap:8px;position:relative;min-height:24px}
-.dsc-brand{display:inline-flex;color:var(--dsw-alias-label-secondary,#57606a)}
-.dsc-title{font-size:13px;font-weight:600;letter-spacing:.01em}
 .dsc-iconBtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);cursor:pointer}
 .dsc-iconBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 .dsc-iconBtn:disabled{opacity:.45;cursor:default}
@@ -1646,7 +1625,6 @@ window.__ModuleLoader__.load({
 .dsc-statusBar{flex:none;padding:5px 12px;font-size:11px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dsc-statusBar[data-tone="info"]{color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-statusBar[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dsc-panelIcon{display:inline-flex;align-items:center;justify-content:center}
 `
 
     // Composer input-row branch control: sits in `conversation.input.left`, right
@@ -1674,21 +1652,11 @@ window.__ModuleLoader__.load({
         }
         const label = () => translate('panel.title')
 
-        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
-          { name: 'sidebar.panellist', id: PANEL_ID, order: 20, label, locale: NS },
-          SourceControlIcon,
-        ))
+        // The right Sidebar owns the panel entry: the tab type plus the input-row
+        // branch button that opens it. There is no left-sidebar row anymore.
 
-        ctx.slots.inject('main', () => ctx.slots.register(
-          { name: 'main', key: PANEL_ID, locale: NS },
-          function MainSourceControlPanel(props) {
-            return h(SourceControlPanel, { ...props, showTitle: true })
-          },
-        ))
-
-        // The right Sidebar is composition-optional: a deployment without it keeps
-        // the left panel, and a deployment with it gets the tab and the input-row
-        // branch button that opens that tab.
+        // The right Sidebar is composition-optional: without it the panel has no
+        // entry (the old left-sidebar row and root main panel are gone).
         ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
           scope.effect(() => scope.sidebarRightTabs.register({
             id: TAB_ID,
