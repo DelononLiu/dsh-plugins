@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Workbench",
-    "description": "The personal AI IDE workbench entry: opens the workbench page from the left sidebar. This slice provides the entry and page shell; tasks, runtime state, and projects come next.",
+    "description": "Workbench entry and the 项目区 section: 项目 → 任务 → 会话; projects/tasks persist in $DSH_HOME/ai-desk. The official 工作区 block stays.",
     "detail": "docs/DETAIL.md"
   }
 }

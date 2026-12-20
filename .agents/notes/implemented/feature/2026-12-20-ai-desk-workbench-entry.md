@@ -30,3 +30,5 @@ DSH 的默认侧栏以工作区和会话为中心，打开后没有「现在要�
 - 工作台没有业务状态与数据；后续由任务层/工作台功能替换占位页的内容。
 - 卸载/关闭 `dsh-ai-desk` 时入口与页面一起消失；`dsh-source-control` 卸载不影响右栏功能。
 - 仅使用官方公开的 `sidebar.panellist` 与 `main` slot，不注入 DOM、不改内核。
+
+项目区第一版见 [ai-desk-projects-section](2026-12-20-ai-desk-projects-section.md)。

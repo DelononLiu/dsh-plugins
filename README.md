@@ -6,7 +6,7 @@ DSH（DeepSeek Harness）是内核，本仓库只产出自研插件（`packages/
 
 | 层 | 插件 | 职责 |
 | --- | --- | --- |
-| UI | dsh-focus-session · dsh-show-me · dsh-ai-desk | 侧栏关注区（置顶 / 活跃 / 标签）· 消息内复杂内容呈现（约定围栏 → 图）· 侧栏「工作台」入口与占位页 |
+| UI | dsh-focus-session · dsh-show-me · dsh-ai-desk | 侧栏关注区（置顶 / 活跃 / 标签）· 消息内复杂内容呈现（约定围栏 → 图）· 侧栏「工作台」入口与项目区（项目 → 任务 → 会话） |
 | 工作流（业务 app） | dsh-ai-project | `/task` 命令面：用项目文件定义验收契约、派发、判定；状态只在 `tasks/*.md` 的 `turn`，不经过模型，v0 不执行命令 |
 | 适配层（执行面） | dsh-remote-dev | WSL / SSH 统一设备模型：设置页「远程开发」、右栏远程文件浏览、常驻 shell 与 `rd_*` 执行工具、Remote SSH 会话模式 |
 | 源码管理 | dsh-source-control | VS Code 风格 Source Control 面板：CHANGES 在上、COMMITS 在下（可拖动分区），右侧边栏标签页 + 输入框分支按钮（左侧栏入口已移除） |

@@ -34,7 +34,7 @@ pnpm test         # pnpm -r test
 
 ```
 业务 app（功能应用）        dsh-ai-project（自研工作流：`/task` 命令面 + `/task_list`/`/task_show` 直接命令 + `task_list`/`task_show` 模型工具，人侧定义/派发/判定；状态只在 tasks/*.md 的 turn，经 ctx.fs 读写；命令结果不进模型，start 默认起子 Agent 并把结果回传当前会话（也可创建 Task 专属会话/注入当前会话））· 无 vendored 成员（task-board/ssh/git-graph/skill-explorer 与 dst-agent-teams 均 2026-09-26 移除；协作编排改用官方 agent-team）
-UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-ai-desk（侧栏「工作台」入口，占位页）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
+UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-ai-desk（侧栏「工作台」入口 + 项目区：项目 → 任务 → 会话）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
 管理组件                    dsh-console（档案/生命周期/部署编排/inbox + **内置通信面**：发现/心跳·事件总线·鉴权·控制指令，升级回滚为遗留项）
 系统                        dsh-user（身份）· 认证网关（社区 clarknu/dsh-gateway，2026-09-26 起不内置实例——独立部署为 backlog）· LLM 记忆（社区 dsh-memento，选定未接入）
 适配层（执行面）           dsh-remote-dev（远程开发）——WSL/SSH 统一设备模型 + 设置页「远程开发」+ 右栏远程文件浏览（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ ~/.ssh/config 导入与生效连接诊断 + **Remote SSH 会话模式**（挂载目录 + preset 内标准 bash/read/write/edit/grep/glob）+ **官方 Files 面板与侧栏终端跟随远程工作区** + **composite ctx.fs**（mount 路径/target 读写远端）；**会话执行面已就绪**，剩余为变更监听/内容搜索、选择器集成/后台任务/护栏（内核 ≥0.2.2-rc.5）；旧 WSL/SSH 桥源码已删（2026-10-31 包删除、2026-11-29 桌面 profile 卸载），由 remote-dev 接管

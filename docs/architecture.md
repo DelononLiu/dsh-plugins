@@ -5,7 +5,7 @@
 >
 > **2026-11-29 整理**：仓库收敛为**插件 monorepo**。`profiles/` 模板、`presets/`、`agent-inst1/` 与版本锁（`dsh.lock.json`）已删除，依赖它们的 `pnpm kernel:check`（`scripts/check-kernel-version.mjs`）与 `scripts/release/bump.mjs` 一并移除。本文中涉及发行包模板、版本锁、以及已移出本仓库的 console/user 等包的段落保留为**历史存档**，不再代表现行实现；现行约定以 [AGENTS.md](../AGENTS.md) 与 `packages/*` 为准。
 >
-> **2026-12-20**：`dsh-quick-nav` 已删除（本文中其相关段落为历史存档）；新增 `dsh-ai-desk`（左侧栏「工作台」入口与占位页）；`dsh-source-control` 的左侧栏「源代码管理」入口已移除，右侧边栏标签页与输入框分支按钮保留。
+> **2026-12-20**：`dsh-quick-nav` 已删除（本文中其相关段落为历史存档）；新增 `dsh-ai-desk`（左侧栏「工作台」入口与占位页；项目区按项目 → 任务 → 会话显示，数据落 `$DSH_HOME/ai-desk/state.json`）；`dsh-source-control` 的左侧栏「源代码管理」入口已移除，右侧边栏标签页与输入框分支按钮保留。
 
 ---
 

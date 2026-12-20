@@ -2,20 +2,30 @@
 
 ## 已做
 
-- 左侧栏 `sidebar.panellist` 顶层入口：工作台（`id: ai-desk`，`order: -100`，使用官方 slot 机制）。
-- `main` 插槽的主区页面壳（`key: ai-desk`），显示工作台标题与占位说明。
-- 中英文文案注册（`locale/zh.json` / `locale/en.json` 为插件管理卡片元数据，页面文案在 client.js）。
-- 作为 bundle 的 host 行（`cordis.patch.yml`），可在插件管理里开关。
+- 左侧栏 `sidebar.panellist` 顶层入口：工作台（`id: ai-desk`、`order: -100`）。
+- `main` 插槽的工作台页面壳（`key: ai-desk`）——仍是占位。
+- **项目区**：插在官方 `工作区` 浏览器之前（`data-dsh-ai-desk-projects`）。
+  - 树：项目 → 任务 → 会话；会话行显示工作区角标（由 `session.cwd` 与工作区快照对比得出）。
+  - 新建项目、新建任务、关联/解除会话；点会话通过官方 `uiWorkspace.openSession` 打开。
+  - 项目/任务展开状态在 localStorage（`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.expandedTasks`）。
+- Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
+- `src/store.js` 另支持项目/任务改名、删除（UI 第一版还没有接这两个动作）。
 
-## 没做
+## 没做 / 边界
 
 - 不是默认首页：启动/新会话仍走官方原流程。
-- 工作台没有真实内容：没有任务、运行态、项目、工作区数据，也不读写任何文件。
-- 没有注册任何额外槽位或自定义 API。
+- 工作台页面没有真实内容（任务/运行态视图尚未接入）。
+- 不改官方 `sidebar.workspaces`（工作区浏览器）：它照旧渲染；同一会话会同时出现在项目区（任务下）与官方工作区列表里，是同一对象的两个入口。
+- 项目区没有改写工作区 registry，也不改变会话的 cwd / 权限边界。
+- 临时会话仍从官方工作区列表进入，不在项目区。
+- Shell 外壳（新建项目/任务输入框、选会话 select）是最小样式；没有虚拟列表、搜索、拖拽。
 
-## 涉及的官方 slot
+## 涉及的官方扩展点
 
-| slot | 注册 | 说明 |
-| --- | --- | --- |
-| `sidebar.panellist` | `id: ai-desk`、`order: -100`、`label` 取自 `panel.title` | 左侧栏顶层入口；负 order 让它出现在官方内置项前 |
-| `main` | `key: ai-desk` | 与入口同 id 的主区页面 |
+| 机制 | 用途 |
+| --- | --- |
+| `sidebar.panellist` / `main` slot | 工作台入口与占位页（同前一版） |
+| DOM 注入（同 dsh-focus-session 的 `regionArea` 座位） | 在官方工作区浏览器前插入项目区；官方没有第二个区块的 seat |
+| `ctx.sessions.list`、`ctx.workspaces.list` 快照 | 会话标题、cwd → 工作区标题、订阅 rerender |
+| `ctx.uiWorkspace.openSession` | 打开会话（与官方会话行同一入口） |
+| `/api/dsh-ai-desk/*` 回环路由 | 项目区状态读写 |
