@@ -32,7 +32,6 @@ window.__ModuleLoader__.load({
       IconLayersOutlineRegular,
       IconLoadingOutlineRegular,
       IconLinkOutlineRegular,
-      IconNewChatOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
       IconSearchOutlineRegular,
@@ -1388,10 +1387,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               onClick: () => { setRowMenu(null); void runAction({ action: 'unlinkSession', taskId: task.id, sessionId: task.sessionId }) },
             }, h(IconCloseOutlineRegular, { size: 14, 'aria-hidden': true }), '解除会话关联'))
           } else {
-            items.push(h('button', {
-              key: 'new-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
-              onClick: () => { setRowMenu(null); void createNewSession(task) },
-            }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }), '新建会话并绑定…'))
+            // Clicking the task row already opens a new-session composer for an
+            // unbound task and binds it on first send; no duplicate menu action.
             items.push(h('button', {
               key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
               onClick: () => { setRowMenu(null); openPicker(task.id) },
