@@ -485,3 +485,69 @@ describe('0.3 侧栏结构（root > scrollRegion > scrollArea > [panelList, regi
     expect(strip.previousElementSibling).toBe(panelList)
   })
 })
+
+describe('任务置顶行（与 session 置顶同区共存）', () => {
+  let h: Harness
+  let disposers: Array<() => void>
+  let tasks: Array<{ id: string; title: string; status: 'todo' | 'doing' | 'done'; projectName?: string }>
+  let taskCbs: Array<() => void>
+  let openedTasks: string[]
+
+  beforeEach(() => {
+    // An earlier strip test can leave an empty strip node behind when its
+    // teardown clears body before our DOM; start from a clean document.
+    document.body.innerHTML = ''
+    buildSidebar()
+    h = makeHarness()
+    h.pinned = ['a']
+    h.ids = ['a']
+    h.byId = { a: { displayTitle: '会话甲' } }
+    tasks = [{ id: 't1', title: '任务甲', status: 'doing', projectName: '项目甲' }]
+    taskCbs = []
+    openedTasks = []
+    disposers = []
+  })
+
+  afterEach(() => {
+    for (const dispose of disposers) dispose()
+    closeRowMenu()
+    closeTagEditor()
+    document.body.innerHTML = ''
+  })
+
+  function startWithTasks(): void {
+    disposers.push(startPinnedStrip({
+      ...makeDeps(h),
+      getPinnedTasks: () => tasks,
+      subscribePinnedTasks: (fn) => { taskCbs.push(fn); return () => {} },
+      openTask: (id) => { openedTasks.push(id) },
+      unpinTask: () => {},
+    }))
+  }
+
+  it('会话行之后渲染任务行；状态/标题/项目来自任务数据；点击打开任务', () => {
+    startWithTasks()
+    const strip = stripEl()
+    expect(strip).not.toBeNull()
+    expect(strip?.querySelectorAll('[data-dsh-pinned-row]')).toHaveLength(1)
+    const taskRows = strip?.querySelectorAll<HTMLElement>('[data-dsh-pinned-task-row]') ?? []
+    expect(taskRows).toHaveLength(1)
+    expect(taskRows[0].dataset.taskId).toBe('t1')
+    expect(taskRows[0].querySelector('[data-dsh-pinned-task-title]')?.textContent).toBe('任务甲')
+    expect(taskRows[0].querySelector('[data-dsh-pinned-task-state]')?.getAttribute('data-state')).toBe('doing')
+    expect(taskRows[0].querySelector('[data-dsh-pinned-task-project]')?.textContent).toBe('项目甲')
+    expect(strip?.querySelector('[data-dsh-pinned-list]')?.firstElementChild?.hasAttribute('data-dsh-pinned-row')).toBe(true)
+    taskRows[0].click()
+    expect(openedTasks).toEqual(['t1'])
+  })
+
+  it('只有任务置顶（无会话置顶）时也保留置顶区；任务钉被移除后，空置顶区清理', () => {
+    h.pinned = []
+    h.ids = []
+    startWithTasks()
+    expect(stripEl()).not.toBeNull()
+    tasks = []
+    taskCbs.forEach((cb) => cb())
+    expect(stripEl()).toBeNull()
+  })
+})

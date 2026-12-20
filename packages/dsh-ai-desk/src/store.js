@@ -24,7 +24,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Current state-file schema. */
-export const STATE_VERSION = 5
+export const STATE_VERSION = 6
 
 /** User-owned task status; never derived from AI TODOs. */
 export const TASK_STATUSES = Object.freeze(['todo', 'doing', 'done'])
@@ -122,7 +122,7 @@ function normalizeState(value) {
     throw new Error('invalid ai-desk state shape')
   }
   if (value.version === 1) value = migrateV1(value)
-  if (value.version === 2 || value.version === 3 || value.version === 4) value = { ...value, version: STATE_VERSION }
+  if (value.version === 2 || value.version === 3 || value.version === 4 || value.version === 5) value = { ...value, version: STATE_VERSION }
   if (value.version !== STATE_VERSION) throw new Error('unsupported ai-desk state version')
   if (!Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
     throw new Error('invalid ai-desk state shape')
@@ -146,6 +146,7 @@ function normalizeState(value) {
       context: typeof task.context === 'string' ? task.context : '',
       acceptance: typeof task.acceptance === 'string' ? task.acceptance : '',
       archivedAt: typeof task.archivedAt === 'string' && task.archivedAt !== '' ? task.archivedAt : null,
+      pinnedAt: typeof task.pinnedAt === 'string' && task.pinnedAt !== '' ? task.pinnedAt : null,
       sessionId: task.sessionId === '' ? null : task.sessionId,
       parentTaskId: typeof task.parentTaskId === 'string' && task.parentTaskId !== '' ? task.parentTaskId : null,
       createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
@@ -236,8 +237,8 @@ function findTask(state, taskId) {
  *
  * Actions: createProject, renameProject, deleteProject, createTask,
  * createSubtask, renameTask, setTaskStatus, setProjectContext, setTaskContext,
- * archiveProject, restoreProject, archiveTask, restoreTask, reorderTask, deleteTask,
- * moveTask, linkSession, moveSession, unlinkSession.
+ * archiveProject, restoreProject, archiveTask, restoreTask, pinTask, unpinTask,
+ * reorderTask, deleteTask, moveTask, linkSession, moveSession, unlinkSession.
  *
  * A task node has one `sessionId` slot. linkSession replaces the task's
  * previous session (the old session is unlinked, not deleted) and rejects a
@@ -250,7 +251,8 @@ function findTask(state, taskId) {
  *
  * Context fields are user-owned text: a project has one `context`; a task has
  * `goal`, `context` and `acceptance`; projects and tasks also carry an
- * `archivedAt` timestamp (null when active). setTaskContext updates only the fields
+ * `archivedAt` timestamp (null when active), and tasks carry `pinnedAt`
+ * (null when not in the task pin list). setTaskContext updates only the fields
  * present in the action, so a form can save them independently.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
@@ -323,6 +325,7 @@ export function applyAction(previous, action) {
         context: '',
         acceptance: '',
         archivedAt: null,
+        pinnedAt: null,
         createdAt: at,
         updatedAt: at,
       })
@@ -343,6 +346,7 @@ export function applyAction(previous, action) {
         context: '',
         acceptance: '',
         archivedAt: null,
+        pinnedAt: null,
         createdAt: at,
         updatedAt: at,
       })
@@ -399,6 +403,22 @@ export function applyAction(previous, action) {
           candidate.projectId = project.id
           candidate.updatedAt = at
         }
+      }
+      return state
+    }
+    case 'pinTask': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      if (task.pinnedAt === null) {
+        task.pinnedAt = at
+        task.updatedAt = at
+      }
+      return state
+    }
+    case 'unpinTask': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      if (task.pinnedAt !== null) {
+        task.pinnedAt = null
+        task.updatedAt = at
       }
       return state
     }

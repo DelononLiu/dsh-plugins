@@ -8,7 +8,7 @@
  * 且 target 指向该行会话（SessionTarget 的已知会话 id 分支）。
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../src/client/index.ts'
 
 /** 官方 SidebarRoot.module.css 的 hash 类前缀（css-modules 形式）。 */
@@ -124,9 +124,16 @@ describe('apply 接线：两侧栏区行点击走官方 uiWorkspace.openSession'
       c: { displayTitle: '会话丙', updatedAt: 1 },
     })
     h.pinned = ['a', 'b']
+    // apply() now makes an optional ai-desk state GET for task pins. Stub it
+    // so the wiring spec never starts a real fetch that happy-dom aborts at teardown.
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ state: { projects: [], tasks: [] } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     for (const dispose of h.disposers) dispose()
     document.body.innerHTML = ''
     document.head.innerHTML = ''

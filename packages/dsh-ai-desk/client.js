@@ -28,6 +28,7 @@ window.__ModuleLoader__.load({
       IconEditOutlineRegular,
       IconEllipsisOutlineRegular,
       IconFolderOpenRegular,
+      IconGlobeOutlineRegular,
       IconLayersOutlineRegular,
       IconLoadingOutlineRegular,
       IconLinkOutlineRegular,
@@ -759,7 +760,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const visibleUnassignedIds = availableSessionIds.filter((id) => !searchActive || matchesSearch(titleOf(id)))
       const archivedCount = projects.filter((project) => project.archivedAt != null).length
         + tasks.filter((task) => task.archivedAt != null).length
-
       const runAction = async (payload) => {
         if (busy) return false
         setBusy(true)
@@ -914,6 +914,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }
 
+
+      useEffect(() => {
+        const onOpenTask = (event) => {
+          const taskId = event?.detail?.taskId
+          if (typeof taskId !== 'string') return
+          const task = tasks.find((candidate) => candidate.id === taskId)
+          if (task !== undefined) openTaskSession(task)
+        }
+        window.addEventListener('dsh-ai-desk:open-task', onOpenTask)
+        return () => window.removeEventListener('dsh-ai-desk:open-task', onOpenTask)
+      }, [tasks])
 
       const openWorkbench = (target) => {
         setRowMenu(null)
@@ -1339,6 +1350,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             key: 'edit-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => openWorkbench({ kind: 'task', id: task.id }),
           }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '编辑任务信息…'))
+          const pinned = task.pinnedAt != null
+          items.push(h('button', {
+            key: 'pin-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => {
+              setRowMenu(null)
+              void runAction({ action: pinned ? 'unpinTask' : 'pinTask', taskId: task.id })
+            },
+          }, h(IconGlobeOutlineRegular, { size: 14, 'aria-hidden': true }), pinned ? '从置顶区移除' : '添加到置顶区'))
           separator('sep-session')
           items.push(h('button', {
             key: 'new-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',

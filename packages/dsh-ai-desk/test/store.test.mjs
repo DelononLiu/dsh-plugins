@@ -30,7 +30,7 @@ test('create task and subtask, then link / replace / unlink the single session s
   let state = applyAction(setupProject(), { action: 'createProject', name: 'next' })
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: '统一侧栏' })
-  assert.equal(state.version, 5)
+  assert.equal(state.version, 6)
   assert.equal(state.tasks[0].parentTaskId, null)
   assert.equal(state.tasks[0].sessionId, null)
   assert.equal(state.tasks[0].status, 'todo')
@@ -229,7 +229,7 @@ test('a version-1 file migrates: first session stays, extras become subtasks', (
     }
     writeFileSync(file, JSON.stringify(v1), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 5)
+    assert.equal(migrated.version, 6)
     const root = migrated.tasks.find((task) => task.id === 't1')
     assert.equal(root.sessionId, 's1')
     assert.equal(root.parentTaskId, null)
@@ -258,7 +258,7 @@ test('a version-2 file gains the optional status field with todo default', () =>
     }
     writeFileSync(file, JSON.stringify(v2), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 5)
+    assert.equal(migrated.version, 6)
     assert.equal(migrated.tasks[0].status, 'todo')
     assert.equal(migrated.tasks[0].title, 'old v2 task')
     assert.equal(migrated.projects[0].context, '')
@@ -280,7 +280,7 @@ test('a version-3 file gains empty project/task context fields', () => {
     }
     writeFileSync(file, JSON.stringify(v3), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 5)
+    assert.equal(migrated.version, 6)
     assert.equal(migrated.projects[0].context, '')
     assert.equal(migrated.tasks[0].status, 'doing')
     assert.equal(migrated.tasks[0].goal, '')
@@ -323,7 +323,7 @@ test('a version-4 file gains archivedAt defaults for projects and tasks', () => 
     }
     writeFileSync(file, JSON.stringify(v4), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 5)
+    assert.equal(migrated.version, 6)
     assert.equal(migrated.projects[0].context, 'bg')
     assert.equal(migrated.projects[0].archivedAt, null)
     assert.equal(migrated.tasks[0].goal, 'g')
@@ -362,6 +362,38 @@ test('an invalid state file is moved aside, not silently overwritten', () => {
     writeFileSync(file, '{ not json', 'utf8')
     assert.deepEqual(readState(file), emptyState())
     assert.ok(readdirSync(dir).some((name) => name.startsWith('state.json.corrupt-')))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('pinTask / unpinTask set and clear only the task-level pinnedAt timestamp', () => {
+  let state = setupProject()
+  const projectId = state.projects[0].id
+  state = applyAction(state, { action: 'createTask', projectId, title: 'pinned task' })
+  assert.equal(state.tasks[0].pinnedAt, null)
+  state = applyAction(state, { action: 'pinTask', taskId: state.tasks[0].id })
+  assert.ok(typeof state.tasks[0].pinnedAt === 'string')
+  const pinnedAt = state.tasks[0].pinnedAt
+  state = applyAction(state, { action: 'pinTask', taskId: state.tasks[0].id })
+  assert.equal(state.tasks[0].pinnedAt, pinnedAt)
+  state = applyAction(state, { action: 'unpinTask', taskId: state.tasks[0].id })
+  assert.equal(state.tasks[0].pinnedAt, null)
+  assert.equal(state.tasks[0].title, 'pinned task')
+})
+
+test('a version-5 file gains task pinnedAt null default', () => {
+  const { dir, file } = tempFile()
+  try {
+    const v5 = {
+      version: 5,
+      projects: [{ id: 'p1', name: 'v5', context: '', archivedAt: null, createdAt: '', updatedAt: '' }],
+      tasks: [{ id: 't1', projectId: 'p1', parentTaskId: null, title: 'old v5 task', sessionId: null, status: 'todo', goal: '', context: '', acceptance: '', archivedAt: null, createdAt: '', updatedAt: '' }],
+    }
+    writeFileSync(file, JSON.stringify(v5), 'utf8')
+    const migrated = readState(file)
+    assert.equal(migrated.version, 6)
+    assert.equal(migrated.tasks[0].pinnedAt, null)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
