@@ -17,13 +17,15 @@
 - 在任务下新建子任务（hover 任务行右侧的 `＋`；`⋯` 菜单里也有「新建子任务」）；
 - 任务 / 子任务 `⋯` 菜单：选择会话 / 更换会话、解除会话关联、重命名、删除；根任务还有「移动到项目…」。`任务` 行还提供新建子任务。
 - 官方**会话右键菜单 →「关联到任务…」**：弹出项目 / 任务 / 子任务选择器，选择一个节点即把该会话绑定过去（一个会话只属于一个节点）；当前所属的节点标「当前」。
-- **图标/交互照官方「工作区」**：项目行是叠层图标 `IconLayersOutlineRegular`，任务行是靶心图标 `IconGoalOutlineRegular`，子任务行是清单图标 `IconChecklistOutlineRegular`；根任务有子任务时，hover 行首的靶心会换成官方展开三角 `IconTriangleRightFillRegular`（16px 图标槽，展开时旋转 90°），**只有这个三角负责展开/收起子任务**。点项目行仍整行展开/收起任务；点任务 / 子任务行的标题或其余区域直接打开它绑定的会话。
+- **图标/交互照官方「工作区」**：项目行是叠层图标 `IconLayersOutlineRegular`；任务/子任务行左侧是**任务状态图标**（见下）；根任务有子任务时，hover 行首会换成官方展开三角 `IconTriangleRightFillRegular`（16px 图标槽，展开时旋转 90°），**只有这个三角负责展开/收起子任务**。点项目行仍整行展开/收起任务；点任务 / 子任务行的标题或其余区域直接打开它绑定的会话。
+- **任务状态（用户字段）**：每个任务/子任务有 `status`，默认「待办」。`待办` = 靶心 `IconGoalOutlineRegular`（灰）；`进行中` = `IconLoadingOutlineRegular`（蓝）；`已完成` = `IconCheckCircleFillRegular`（绿）；状态是形状 + 颜色一起表达，不只靠颜色。`⋯` 菜单里点「标记为待办 / 进行中 / 已完成」可改（不列当前状态）。
+- **当前任务选中**：用官方主视图会话信号 `sessions.byId[*].retainedBy.mainView` 找到当前会话，对应任务/子任务行加 `.dadp-selected` 背景和 `aria-selected`（和官方 session 行同一个 hover token）；从任务打开会话后选中跟随，切到官方工作区打开同一会话也一样，子任务会话选中对应子任务。
 - **右侧操作只在 hover / 键盘 focus 时显示**：项目是 `⋯` + 新建任务、任务是 `⋯` + 新建子任务、子任务是 `⋯`；无会话时在右侧显示「未关联会话」，hover 时让位给动作按钮。
 - **新建/增加图标**：新建项目 → `IconAppsAddOutlineRegular`；新建任务 / 子任务 → `IconListPenOutlineRegular`；选择会话 → `IconLinkOutlineRegular`。
 - **`⋯` 菜单内容**：
   - 项目：**新建任务、重命名项目…、删除项目…**
-  - 根任务：**新建子任务、重命名任务…、选择会话… / 更换会话…、解除会话关联（已有时）、移动到项目…、删除任务…**
-  - 子任务：**重命名子任务…、选择会话… / 更换会话…、解除会话关联（已有时）、删除子任务…**
+  - 根任务：**标记为…状态（非当前项）、新建子任务、重命名任务…、选择会话… / 更换会话…、解除会话关联（已有时）、移动到项目…、删除任务…**
+  - 子任务：**标记为…状态（非当前项）、重命名子任务…、选择会话… / 更换会话…、解除会话关联（已有时）、删除子任务…**
   - 重命名是弹窗输入（回车/按钮确认）；删除有确认弹窗。删项目会删项目下的所有任务和子任务，但不删会话 / 工作区；删根任务会级联删它的子任务；移动根任务会带子任务一起走，会话关联保留。
 - 子任务默认展开；折叠状态保存在浏览器 localStorage 的 `dsh.aiDesk.collapsedSubtasks`，项目折叠仍在 `dsh.aiDesk.collapsedProjects`。
 - **搜索**：标题栏默认只在「新建项目」左边显示官方 `IconSearchOutlineRegular` 搜索图标按钮；点击后按官方工作区搜索的方式展开为整条输入框（标题和新建项目按钮暂时隐去，placeholder 是「搜索项目/任务/会话」），自动聚焦。输入即筛选：项目名命中显示整个项目；任务 / 子任务名或它绑定的会话标题命中显示对应节点；命中层级自动展开。清除按钮或 Escape 清空并收起；无查询时点击外部也收起，有查询内容时点击外部保留搜索。没有匹配项时显示「没有匹配的项目、任务、子任务或会话」。
@@ -34,9 +36,9 @@
 
 - 状态保存在 `$DSH_HOME/ai-desk/state.json`（默认 `~/.dsh/ai-desk/state.json`），与工作区无关。
 - Host 半区（`index.js` / `src/`）只在回环地址注册 `/api/dsh-ai-desk/state`（GET）和 `/api/dsh-ai-desk/action`（POST）。
-- State v2：任务节点 `{ id, projectId, parentTaskId, title, sessionId, createdAt, updatedAt }`；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
-- **v1 → v2 迁移**：读旧 `state.json` 时自动迁移；每个旧任务第一个会话留作任务的主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；下一次写入动作后文件落盘为 v2。
-- `moveTask` 改根任务的 `projectId`，连同它的子任务一起移动；`moveSession` 把会话从原节点改绑到目标节点（会把目标节点原会话解除关联）；`deleteTask` 级联删除子任务。
+- State v3：任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
+- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；下一次写入动作后落盘为 v3。
+- `moveTask` 改根任务的 `projectId`，连同它的子任务一起移动；`moveSession` 把会话从原节点改绑到目标节点（会把目标节点原会话解除关联）；`deleteTask` 级联删除子任务；`setTaskStatus` 改任务/子任务的 `status`。
 - 首次读盘缺失 = 空状态；损坏文件会改名为 `state.json.corrupt-<时间戳>`，不静默覆盖。
 
 ## 测试

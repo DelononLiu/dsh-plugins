@@ -23,7 +23,10 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Current state-file schema. */
-export const STATE_VERSION = 2
+export const STATE_VERSION = 3
+
+/** User-owned task status; never derived from AI TODOs. */
+export const TASK_STATUSES = Object.freeze(['todo', 'doing', 'done'])
 
 /** A new empty store. */
 export function emptyState() {
@@ -108,14 +111,15 @@ function migrateV1(value) {
       })
     }
   }
-  return { version: STATE_VERSION, projects, tasks }
+  return { version: 2, projects, tasks }
 }
 
 function normalizeState(value) {
   if (!isRecord(value) || typeof value.version !== 'number') {
     throw new Error('invalid ai-desk state shape')
   }
-  if (value.version === 1) return migrateV1(value)
+  if (value.version === 1) value = migrateV1(value)
+  if (value.version === 2) value = { ...value, version: STATE_VERSION }
   if (value.version !== STATE_VERSION) throw new Error('unsupported ai-desk state version')
   if (!Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
     throw new Error('invalid ai-desk state shape')
@@ -130,8 +134,11 @@ function normalizeState(value) {
       throw new Error('invalid ai-desk task row')
     }
     if (!projectsById.has(task.projectId)) throw new Error('ai-desk task references a missing project')
+    const status = task.status === undefined ? 'todo' : task.status
+    if (!TASK_STATUSES.includes(status)) throw new Error('invalid ai-desk task status')
     return {
       ...task,
+      status,
       sessionId: task.sessionId === '' ? null : task.sessionId,
       parentTaskId: typeof task.parentTaskId === 'string' && task.parentTaskId !== '' ? task.parentTaskId : null,
       createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
@@ -221,8 +228,8 @@ function findTask(state, taskId) {
  * Apply one state action without mutating the input.
  *
  * Actions: createProject, renameProject, deleteProject, createTask,
- * createSubtask, renameTask, deleteTask, moveTask, linkSession, moveSession,
- * unlinkSession.
+ * createSubtask, renameTask, setTaskStatus, deleteTask, moveTask, linkSession,
+ * moveSession, unlinkSession.
  *
  * A task node has one `sessionId` slot. linkSession replaces the task's
  * previous session (the old session is unlinked, not deleted) and rejects a
@@ -273,6 +280,7 @@ export function applyAction(previous, action) {
         parentTaskId: null,
         title,
         sessionId: null,
+        status: 'todo',
         createdAt: at,
         updatedAt: at,
       })
@@ -288,6 +296,7 @@ export function applyAction(previous, action) {
         parentTaskId: parent.id,
         title,
         sessionId: null,
+        status: 'todo',
         createdAt: at,
         updatedAt: at,
       })
@@ -297,6 +306,13 @@ export function applyAction(previous, action) {
     case 'renameTask': {
       const task = findTask(state, requireString(action.taskId, '任务'))
       task.title = requireString(action.title, '任务名称')
+      task.updatedAt = at
+      return state
+    }
+    case 'setTaskStatus': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      if (!TASK_STATUSES.includes(action.status)) throw new Error('无效的任务状态')
+      task.status = action.status
       task.updatedAt = at
       return state
     }
