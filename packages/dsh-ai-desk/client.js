@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
+      IconCloseFillRegular,
       IconCloseOutlineRegular,
       IconEditOutlineRegular,
       IconEllipsisOutlineRegular,
@@ -35,7 +36,7 @@ window.__ModuleLoader__.load({
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
-    const { useEffect, useReducer, useState } = React
+    const { useEffect, useReducer, useRef, useState } = React
 
     const NS = 'aiDesk'
     const PANEL_ID = 'ai-desk'
@@ -94,13 +95,28 @@ window.__ModuleLoader__.load({
     const PROJECTS_CSS = `
 [data-dsh-ai-desk-projects]{display:block;margin:2px 0 4px;font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary,#1f2328)}
 [data-sidebar-collapsed] [data-dsh-ai-desk-projects]{display:none}
-[data-dsh-ai-desk-projects] .dadp-head{display:flex;align-items:center;gap:4px;min-height:36px;padding:0 6px 0 var(--dsh-sidebar-row-padding,12px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:14px}
-[data-dsh-ai-desk-projects] .dadp-headTitle{flex:none;white-space:nowrap}
-[data-dsh-ai-desk-projects] .dadp-search{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-tertiary,#8c959f)}
-[data-dsh-ai-desk-projects] .dadp-search:focus-within{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-[data-dsh-ai-desk-projects] .dadp-search svg{flex:none}
-[data-dsh-ai-desk-projects] .dadp-searchInput{flex:1;min-width:0;width:100%;height:22px;margin:0;padding:0;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;line-height:18px}
+[data-dsh-ai-desk-projects] .dadp-head{display:flex;align-items:center;justify-content:flex-end;gap:4px;height:36px;min-height:36px;padding:0 4px 0 var(--dsh-sidebar-row-padding,12px);box-sizing:border-box;overflow:hidden;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:14px}
+[data-dsh-ai-desk-projects] .dadp-headExpanded{gap:0;padding-right:4px}
+[data-dsh-ai-desk-projects] .dadp-headTitle{position:relative;left:-1px;flex:none;max-width:45%;min-width:0;overflow:hidden;white-space:nowrap;line-height:20px;opacity:1;visibility:visible;transition:max-width 180ms var(--ds-ease-in-out),margin-right 180ms var(--ds-ease-in-out),opacity 120ms var(--ds-ease-in-out),transform 180ms var(--ds-ease-in-out),visibility 0s linear}
+[data-dsh-ai-desk-projects] .dadp-headTitleHidden{max-width:0;margin-right:-4px;opacity:0;transform:translateX(-4px);visibility:hidden;transition-delay:0s,0s,0s,0s,180ms}
+[data-dsh-ai-desk-projects] .dadp-searchSlot{flex:1;max-width:28px;min-width:0;display:flex;align-items:center;margin-left:auto;padding-left:0;box-sizing:border-box;transition:max-width 180ms var(--ds-ease-in-out),padding-left 180ms var(--ds-ease-in-out)}
+[data-dsh-ai-desk-projects] .dadp-searchSlotExpanded{max-width:100%}
+[data-dsh-ai-desk-projects] .dadp-headerActions{flex:none;display:flex;align-items:center;gap:4px;max-width:60px;opacity:1;overflow:hidden;visibility:visible;transition:max-width 180ms var(--ds-ease-in-out),opacity 120ms var(--ds-ease-in-out),transform 180ms var(--ds-ease-in-out),visibility 0s linear}
+[data-dsh-ai-desk-projects] .dadp-headerActionsHidden{max-width:0;opacity:0;transform:translateX(4px);visibility:hidden;pointer-events:none;transition-delay:0s,0s,0s,180ms}
+[data-dsh-ai-desk-projects] .dadp-search{flex:none;display:flex;align-items:center;gap:0;width:100%;height:28px;margin:0;padding:0;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;cursor:text;color:var(--dsw-alias-label-secondary,#57606a);overflow:hidden;transition:width 180ms var(--ds-ease-in-out),padding 180ms var(--ds-ease-in-out),border-color 180ms var(--ds-ease-in-out),background-color 180ms var(--ds-ease-in-out)}
+[data-dsh-ai-desk-projects] .dadp-searchExpanded{width:100%;height:32px;margin-inline:0;padding:0 4px 0 0;border:.5px solid var(--dsw-alias-border-l4,rgba(0,0,0,.18));border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-searchButton{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:none;border-radius:var(--dsw-radius-sm,4px);padding:0;background:transparent;cursor:pointer;color:inherit}
+[data-dsh-ai-desk-projects] .dadp-searchExpanded .dadp-searchButton{height:32px}
+[data-dsh-ai-desk-projects] .dadp-searchButton:focus-visible,[data-dsh-ai-desk-projects] .dadp-clearButton:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-2px}
+@media (hover:hover){
+[data-dsh-ai-desk-projects] .dadp-searchButton:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+[data-dsh-ai-desk-projects] .dadp-searchExpanded .dadp-searchButton:hover{background:transparent}
+[data-dsh-ai-desk-projects] .dadp-clearButton:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+}
+[data-dsh-ai-desk-projects] .dadp-searchInput{flex:1;width:0;min-width:0;margin:0;padding:0;border:none;outline:none;background:transparent;opacity:0;pointer-events:none;font-family:inherit;font-size:13px;line-height:18px;color:var(--dsw-alias-label-primary,#1f2328);transition:opacity 120ms var(--ds-ease-in-out)}
+[data-dsh-ai-desk-projects] .dadp-searchExpanded .dadp-searchInput{margin-left:-2px;opacity:1;pointer-events:auto}
 [data-dsh-ai-desk-projects] .dadp-searchInput::placeholder{color:var(--dsw-alias-label-tertiary,#8c959f);opacity:1}
+[data-dsh-ai-desk-projects] .dadp-clearButton{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:none;border-radius:var(--dsw-radius-sm,4px);padding:0;background:transparent;cursor:pointer;color:var(--dsw-alias-label-secondary,#57606a)}
 [data-dsh-ai-desk-projects] .dadp-iconBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -335,6 +351,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [deleteTarget, setDeleteTarget] = useState(null)
       const [moveTaskId, setMoveTaskId] = useState(null)
       const [projectSearch, setProjectSearch] = useState('')
+      const [searchExpanded, setSearchExpanded] = useState(false)
+      const searchRootRef = useRef(null)
+      const searchInputRef = useRef(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
 
       useEffect(() => {
@@ -374,6 +393,22 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
       }, [rowMenu, renameTarget, deleteTarget, moveTaskId])
+
+      useEffect(() => {
+        if (searchExpanded) searchInputRef.current?.focus({ preventScroll: true })
+      }, [searchExpanded])
+
+      useEffect(() => {
+        if (!searchExpanded) return undefined
+        const onClick = (event) => {
+          if (searchRootRef.current?.contains(event.target)) return
+          searchInputRef.current?.blur()
+          if (projectSearch.trim() !== '') return
+          setSearchExpanded(false)
+        }
+        document.addEventListener('click', onClick)
+        return () => document.removeEventListener('click', onClick)
+      }, [searchExpanded, projectSearch])
 
       const projects = state === null ? [] : state.projects
       const tasks = state === null ? [] : state.tasks
@@ -451,12 +486,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 
       const beginNewProject = () => {
         setProjectSearch('')
+        setSearchExpanded(false)
         setEditing({ kind: 'project' })
         setDraft('')
       }
 
       const beginNewTask = (projectId) => {
         setProjectSearch('')
+        setSearchExpanded(false)
         setCollapsedProjects((previous) => {
           if (!previous.has(projectId)) return previous
           const next = new Set(previous)
@@ -1156,37 +1193,74 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         h('style', null, PROJECTS_CSS),
         h(
           'div',
-          { className: 'dadp-head' },
-          h('span', { className: 'dadp-headTitle' }, '项目区'),
+          { className: 'dadp-head' + (searchExpanded ? ' dadp-headExpanded' : '') },
+          h('span', { className: 'dadp-headTitle' + (searchExpanded ? ' dadp-headTitleHidden' : '') }, '项目区'),
           h(
-            'label',
-            { className: 'dadp-search' },
-            h(IconSearchOutlineRegular, { size: 14, 'aria-hidden': true }),
-            h('input', {
-              type: 'search',
-              className: 'dadp-searchInput',
-              value: projectSearch,
-              placeholder: '搜索项目/任务/会话',
-              'aria-label': '搜索项目/任务/会话',
-              autoComplete: 'off',
-              spellCheck: false,
-              onChange: (event) => setProjectSearch(event.target.value),
-              onKeyDown: (event) => {
-                if (event.key === 'Escape' && projectSearch !== '') {
-                  event.preventDefault()
-                  setProjectSearch('')
-                }
+            'div',
+            { className: 'dadp-searchSlot' + (searchExpanded ? ' dadp-searchSlotExpanded' : '') },
+            h(
+              'div',
+              {
+                ref: searchRootRef,
+                className: 'dadp-search' + (searchExpanded ? ' dadp-searchExpanded' : ''),
+                onClick: () => {
+                  if (!searchExpanded) setSearchExpanded(true)
+                  else searchInputRef.current?.focus({ preventScroll: true })
+                },
               },
-            }),
+              h('button', {
+                type: 'button',
+                className: 'dadp-searchButton',
+                title: '搜索项目/任务/会话',
+                'aria-label': '搜索项目/任务/会话',
+                'aria-expanded': searchExpanded,
+              }, h(IconSearchOutlineRegular, { size: searchExpanded ? 11 : 14 })),
+              h('input', {
+                ref: searchInputRef,
+                type: 'text',
+                className: 'dadp-searchInput',
+                value: projectSearch,
+                placeholder: '搜索项目/任务/会话',
+                'aria-label': '搜索项目/任务/会话',
+                tabIndex: searchExpanded ? 0 : -1,
+                autoComplete: 'off',
+                spellCheck: false,
+                onChange: (event) => setProjectSearch(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    setProjectSearch('')
+                    setSearchExpanded(false)
+                  }
+                },
+              }),
+              searchExpanded
+                ? h('button', {
+                  type: 'button',
+                  className: 'dadp-clearButton',
+                  title: '清除搜索',
+                  'aria-label': '清除搜索',
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    setProjectSearch('')
+                    setSearchExpanded(false)
+                  },
+                }, h(IconCloseFillRegular, { size: 14 }))
+                : null,
+            ),
           ),
-          h('button', {
-            type: 'button',
-            className: 'dadp-iconBtn',
-            title: '新建项目',
-            'aria-label': '新建项目',
-            disabled: busy,
-            onClick: beginNewProject,
-          }, h(IconAppsAddOutlineRegular, { size: 16 })),
+          h(
+            'div',
+            { className: 'dadp-headerActions' + (searchExpanded ? ' dadp-headerActionsHidden' : '') },
+            h('button', {
+              type: 'button',
+              className: 'dadp-iconBtn',
+              title: '新建项目',
+              'aria-label': '新建项目',
+              disabled: busy,
+              onClick: beginNewProject,
+            }, h(IconAppsAddOutlineRegular, { size: 16 })),
+          ),
         ),
         body,
       )
