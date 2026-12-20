@@ -10,10 +10,11 @@ test('project and task rows expose right-click menus', () => {
   assert.match(source, /openRowContextMenu\(event, 'task'/u)
 })
 
-test('unbound tasks create, open and auto-bind a new session', () => {
-  assert.match(source, /ctx\.sessions\.create\(\{ workspaceId: newSessionWorkspaceId \}\)/u)
+test('unbound tasks open the official new-session view with the task title as unsent draft', () => {
+  assert.match(source, /ctx\.sessions\.create\(\{ workspaceId: workspace\.workspaceId \}\)/u)
   assert.match(source, /ctx\.uiWorkspace\.openSession\(sessionId\)/u)
+  assert.match(source, /requestDraftInitialization\(binding, \{\s*prompt: task\.title,\s*whenDraftExists: 'replace',?\s*\}\)/u)
+  assert.doesNotMatch(source, /conversation\.send\(|scope\.conversation\.send\b|renderNewSessionModal/u)
   assert.match(source, /action: 'linkSession'/u)
-  assert.match(source, /scope\.conversation\.send\(prompt\)/u)
-  assert.match(source, /beginNewSession\(task\)/u)
+  assert.match(source, /void createNewSession\(task\)/u)
 })
