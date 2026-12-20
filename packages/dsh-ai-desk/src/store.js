@@ -141,9 +141,9 @@ function findTask(state, taskId) {
  * Apply one state action without mutating the input.
  *
  * Actions: createProject, renameProject, deleteProject, createTask, renameTask,
- * deleteTask, linkSession, unlinkSession. The UI only needs create/link for the
- * first slice; the rest exist for the same store contract and avoid a second
- * write path later.
+ * deleteTask, linkSession, moveSession, unlinkSession. linkSession keeps the
+ * one-task-per-session invariant strict; moveSession performs the one-step
+ * reassignment used by the session context menu.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
  * @param {{action:string} & Record<string, unknown>} action action payload.
@@ -206,6 +206,19 @@ export function applyAction(previous, action) {
       const sessionId = requireString(action.sessionId, '会话')
       const owner = state.tasks.find((candidate) => candidate.id !== task.id && candidate.sessionIds.includes(sessionId))
       if (owner !== undefined) throw new Error(`该会话已属于任务「${owner.title}」`)
+      if (!task.sessionIds.includes(sessionId)) task.sessionIds.push(sessionId)
+      task.updatedAt = at
+      return state
+    }
+    case 'moveSession': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      const sessionId = requireString(action.sessionId, '会话')
+      for (const candidate of state.tasks) {
+        if (candidate.id === task.id) continue
+        if (candidate.sessionIds.includes(sessionId)) {
+          candidate.sessionIds = candidate.sessionIds.filter((id) => id !== sessionId)
+        }
+      }
       if (!task.sessionIds.includes(sessionId)) task.sessionIds.push(sessionId)
       task.updatedAt = at
       return state
