@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 后续变更：创建成功后改为自动进入新会话输入页；会创建 blank 草稿会话并在 UI 上按未绑定处理到首条消息。见 [blank 草稿不算已绑定](2026-12-20-ai-desk-blank-draft-unbound.md)。本 note 中「不创建/不绑定会话」的表述由该 note 取代。
+
 > 后续补充：新建任务/子任务成功后还会在项目区本地选中新节点（不创建、不绑定会话），见 [新建任务后本地选中新节点](2026-12-20-ai-desk-new-task-selected.md)。
 
 ## Problem

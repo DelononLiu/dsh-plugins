@@ -783,7 +783,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           window.dispatchEvent(new CustomEvent(STATE_EVENT, { detail: payloadResult.state }))
           if (payload.action === 'createTask' || payload.action === 'createSubtask') {
             const created = payloadResult.state.tasks.find((task) => !knownTaskIds.has(task.id))
-            if (created !== undefined) setSelectedTaskId(created.id)
+            if (created !== undefined) {
+              setSelectedTaskId(created.id)
+              // Enter/按钮新建后直接进入该任务的新会话输入界面。createNewSession
+              // creates a blank session; the menu treats blank as unbound until
+              // the first message. This is a draft carrier, not a binding.
+              void createNewSession(created)
+            }
           }
           return true
         } catch (reason) {
@@ -1336,7 +1342,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         } else {
           const isSubtask = task.parentTaskId !== null
           const word = isSubtask ? '子任务' : '任务'
+          // A blank session is only the carrier of the official new-session composer.
+          // It is not a bound conversation until the first message makes it non-blank.
           const hasSession = typeof task.sessionId === 'string' && task.sessionId !== ''
+            && sessions[task.sessionId]?.blank !== true
           const status = taskStatusOf(task)
           const nextStatus = status === 'todo' ? 'doing' : status === 'doing' ? 'done' : 'todo'
           const nextStatusMeta = TASK_STATUS_META[nextStatus]
@@ -2892,7 +2901,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               'div',
               { className: 'dadw-panel' },
               h('h2', { className: 'dadw-panelTitle' }, '绑定会话'),
-              task.sessionId === null
+              task.sessionId === null || sessions[task.sessionId]?.blank === true
                 ? h('p', { className: 'dadw-hint' }, '还没有绑定会话。可在侧栏任务菜单中新建或选择会话。')
                 : h(
                   'div',

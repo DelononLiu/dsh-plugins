@@ -141,7 +141,13 @@ test('a newly created task is locally selected until the main-view session chang
   assert.match(source, /useEffect\(\(\) => \{ setSelectedTaskId\(null\) \}, \[currentSessionId\]\)/u)
   assert.match(source, /payload\.action === 'createTask' \|\| payload\.action === 'createSubtask'/u)
   assert.match(source, /const created = payloadResult\.state\.tasks\.find\(\(task\) => !knownTaskIds\.has\(task\.id\)\)/u)
-  assert.match(source, /if \(created !== undefined\) setSelectedTaskId\(created\.id\)/u)
+  assert.match(source, /if \(created !== undefined\) \{\s+setSelectedTaskId\(created\.id\)/u)
   assert.match(source, /task\.id === highlightedTaskId/u)
   assert.match(source, /const openTaskSession = \(task\) => \{[\s\S]{0,400}setSelectedTaskId\(null\)/u)
+})
+
+test('new task creation enters its new-session composer; blank draft sessions still read as unbound', () => {
+  assert.match(source, /void createNewSession\(created\)/u)
+  assert.match(source, /const hasSession = typeof task\.sessionId === 'string' && task\.sessionId !== ''\s*&& sessions\[task\.sessionId\]\?\.blank !== true/u)
+  assert.match(source, /task\.sessionId === null \|\| sessions\[task\.sessionId\]\?\.blank === true/u)
 })
