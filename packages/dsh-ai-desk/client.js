@@ -1,12 +1,17 @@
 /**
- * Browser half of dsh-ai-desk: the 工作台 entry in the left sidebar.
+ * Browser half of dsh-ai-desk.
  *
- * Registers two seats:
+ * Registers three things:
  *  - `sidebar.panellist` — a top-of-list row labelled 工作台 (id `ai-desk`);
- *    the layout store selects the matching root panel when it is clicked.
- *  - `main` keyed `ai-desk` — the workbench page shell. The page is a
- *    placeholder for now: personal tasks, runtime aggregation and projects will
- *    land here next.
+ *  - `main` keyed `ai-desk` — the workbench page shell;
+ *  - a DOM-injected **项目区** block above the official 工作区 section. The
+ *    section renders `项目 → 任务 → 会话`: a project is a long-lived container,
+ *    tasks belong to a project, and tasks link sessions (threads). A session's
+ *    workspace stays DSH's native property (its cwd), shown here as a chip.
+ *
+ * The official 工作区 browser is intentionally untouched. Projects and task
+ * links persist in `$DSH_HOME/ai-desk/state.json` through the host routes;
+ * only expand/collapse state lives in localStorage.
  *
  * @module dsh-ai-desk/client
  */
@@ -16,9 +21,14 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    const { useEffect, useReducer, useState } = React
 
     const NS = 'aiDesk'
     const PANEL_ID = 'ai-desk'
+    const API = '/api/dsh-ai-desk'
+    const PROJECT_SECTION_ATTR = 'data-dsh-ai-desk-projects'
+    const COLLAPSED_PROJECTS_KEY = 'dsh.aiDesk.collapsedProjects'
+    const EXPANDED_TASKS_KEY = 'dsh.aiDesk.expandedTasks'
 
     const zh = {
       'panel.title': '工作台',
@@ -45,6 +55,525 @@ window.__ModuleLoader__.load({
 .dad-statusTitle{font-size:13px;font-weight:600}
 .dad-statusBody{margin:6px 0 0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary,#57606a)}
 `
+
+    const PROJECTS_CSS = `
+[data-dsh-ai-desk-projects]{display:block;margin:2px 0 4px;font-size:13px;line-height:1.35;color:var(--dsw-alias-label-primary,#1f2328)}
+[data-sidebar-collapsed] [data-dsh-ai-desk-projects]{display:none}
+[data-dsh-ai-desk-projects] .dadp-head{display:flex;align-items:center;gap:2px;min-height:32px;padding-left:var(--dsh-sidebar-row-padding,12px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+[data-dsh-ai-desk-projects] .dadp-headTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-dsh-ai-desk-projects] .dadp-iconBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-iconBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
+[data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+[data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:4px;min-height:28px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px)}
+[data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+[data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
+[data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
+[data-dsh-ai-desk-projects] .dadp-sessionRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
+[data-dsh-ai-desk-projects] .dadp-caret{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-caret:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+[data-dsh-ai-desk-projects] .dadp-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-dsh-ai-desk-projects] .dadp-count{flex:none;min-width:12px;text-align:right;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-empty{padding:2px 12px 4px calc(var(--dsh-sidebar-row-padding,12px) + 26px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+[data-dsh-ai-desk-projects] .dadp-sessionBtn{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-sessionTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-dsh-ai-desk-projects] .dadp-chip{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary,#8c959f);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04))}
+[data-dsh-ai-desk-projects] .dadp-inputRow{padding:0 8px 4px calc(var(--dsh-sidebar-row-padding,12px) + 18px)}
+[data-dsh-ai-desk-projects] .dadp-input{box-sizing:border-box;width:100%;height:26px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:12px;outline:none}
+[data-dsh-ai-desk-projects] .dadp-input:focus{border-color:var(--dsw-alias-state-business-primary,#0969da)}
+[data-dsh-ai-desk-projects] .dadp-picker{display:flex;align-items:center;gap:4px;padding:2px 8px 4px calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
+[data-dsh-ai-desk-projects] .dadp-select{flex:1;min-width:0;height:26px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:12px}
+[data-dsh-ai-desk-projects] .dadp-error{padding:2px var(--dsh-sidebar-row-padding,12px) 4px;color:var(--dsw-alias-state-error-primary,#cf222e);font-size:12px}
+[data-dsh-ai-desk-projects] .dadp-loading{padding:2px var(--dsh-sidebar-row-padding,12px) 4px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+`
+
+    function messageOf(error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+
+    function normalizePath(value) {
+      return String(value ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    }
+
+    async function requestJson(path, init) {
+      const response = await fetch(API + path, init)
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch {
+        payload = null
+      }
+      if (!response.ok || payload === null || payload.ok !== true) {
+        throw new Error(payload !== null && typeof payload.error === 'string'
+          ? payload.error
+          : `请求失败（${response.status}）`)
+      }
+      return payload
+    }
+
+    function readIdSet(key) {
+      try {
+        const raw = window.localStorage.getItem(key)
+        const parsed = raw === null ? [] : JSON.parse(raw)
+        return new Set(Array.isArray(parsed) ? parsed : [])
+      } catch {
+        return new Set()
+      }
+    }
+
+    function persistIdSet(key, set) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(Array.from(set)))
+      } catch {
+        // localStorage can be unavailable in hardened webviews; collapse state is optional.
+      }
+    }
+
+    /**
+     * Sidebar workspace/session browser seat: the flex column inside the
+     * sidebar that sits right before the official 工作区 section.
+     */
+    function sidebarSeat(doc) {
+      const candidates = Array.from(doc.querySelectorAll('[data-pane="sidebar"], [class*="sidebarCol"]'))
+      let fallback = null
+      for (const column of candidates) {
+        if (!column.isConnected) continue
+        const logoRow = column.querySelector('[class*="logoRow"]')
+        if (logoRow === null || !logoRow.isConnected) continue
+        const root = logoRow.parentElement
+        if (root === null || !root.contains(logoRow)) continue
+        const region = column.querySelector('[class*="regionArea"]')
+        if (region === null || !region.isConnected || !root.contains(region)) continue
+        const seat = { root, region }
+        const rect = column.getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0) return seat
+        fallback ??= seat
+      }
+      return fallback
+    }
+
+    /** The official workspace browser root is the region child owning its header. */
+    function workspaceBrowserRoot(region, ownContainer) {
+      for (const child of Array.from(region.children)) {
+        if (child === ownContainer) continue
+        if (child.matches('[data-sidebar-workspace-header]') || child.querySelector('[data-sidebar-workspace-header]') !== null) {
+          return child
+        }
+      }
+      return null
+    }
+
+    /**
+     * 项目区 — the DOM-injected sidebar section. Reads/writes the host state via
+     * /api/dsh-ai-desk and reads session/workspace labels from the official
+     * client snapshots. It never writes workspace state.
+     */
+    function ProjectsSection({ ctx }) {
+      const [state, setState] = useState(null)
+      const [loading, setLoading] = useState(true)
+      const [error, setError] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [editing, setEditing] = useState(null)
+      const [draft, setDraft] = useState('')
+      const [pickingTask, setPickingTask] = useState(null)
+      const [collapsedProjects, setCollapsedProjects] = useState(() => readIdSet(COLLAPSED_PROJECTS_KEY))
+      const [expandedTasks, setExpandedTasks] = useState(() => readIdSet(EXPANDED_TASKS_KEY))
+      const [, rerender] = useReducer((count) => count + 1, 0)
+
+      useEffect(() => {
+        let alive = true
+        requestJson('/state').then((payload) => {
+          if (!alive) return
+          setState(payload.state)
+          setLoading(false)
+        }, (reason) => {
+          if (!alive) return
+          setError(messageOf(reason))
+          setLoading(false)
+        })
+        return () => { alive = false }
+      }, [])
+
+      useEffect(() => {
+        const offSessions = ctx.sessions.list.subscribe(rerender)
+        const offWorkspaces = ctx.workspaces.list.subscribe(rerender)
+        return () => {
+          offSessions()
+          offWorkspaces()
+        }
+      }, [ctx])
+
+      const projects = state === null ? [] : state.projects
+      const tasks = state === null ? [] : state.tasks
+      const sessionSnapshot = ctx.sessions.list.getSnapshot()
+      const workspaceSnapshot = ctx.workspaces.list.getSnapshot()
+      const sessions = sessionSnapshot.byId
+      const workspaceTitles = new Map()
+      for (const item of workspaceSnapshot.items) workspaceTitles.set(normalizePath(item.path), item.title)
+      const archived = new Set(Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [])
+      const linkedSessionIds = new Set()
+      for (const task of tasks) for (const id of task.sessionIds) linkedSessionIds.add(id)
+
+      const titleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
+      const workspaceOf = (sessionId) => {
+        const cwd = sessions[sessionId]?.cwd
+        if (typeof cwd !== 'string' || cwd === '') return ''
+        const title = workspaceTitles.get(normalizePath(cwd))
+        if (typeof title === 'string' && title !== '') return title
+        const parts = cwd.replace(/[\\/]+$/, '').split(/[\\/]/)
+        return parts[parts.length - 1] ?? ''
+      }
+
+      const availableSessionIds = sessionSnapshot.ids
+        .filter((id) => !linkedSessionIds.has(id) && !archived.has(id) && sessions[id]?.blank !== true)
+        .sort((left, right) => (sessions[right]?.updatedAt ?? 0) - (sessions[left]?.updatedAt ?? 0))
+        .slice(0, 50)
+
+      const runAction = async (payload) => {
+        if (busy) return
+        setBusy(true)
+        setError('')
+        try {
+          const payloadResult = await requestJson('/action', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          })
+          setState(payloadResult.state)
+        } catch (reason) {
+          setError(messageOf(reason))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const toggleProject = (projectId) => {
+        setCollapsedProjects((previous) => {
+          const next = new Set(previous)
+          if (next.has(projectId)) next.delete(projectId)
+          else next.add(projectId)
+          persistIdSet(COLLAPSED_PROJECTS_KEY, next)
+          return next
+        })
+      }
+
+      const toggleTask = (taskId) => {
+        setExpandedTasks((previous) => {
+          const next = new Set(previous)
+          if (next.has(taskId)) next.delete(taskId)
+          else next.add(taskId)
+          persistIdSet(EXPANDED_TASKS_KEY, next)
+          return next
+        })
+      }
+
+      const cancelEdit = () => {
+        setEditing(null)
+        setDraft('')
+      }
+
+      const beginNewProject = () => {
+        setEditing({ kind: 'project' })
+        setDraft('')
+      }
+
+      const beginNewTask = (projectId) => {
+        setCollapsedProjects((previous) => {
+          if (!previous.has(projectId)) return previous
+          const next = new Set(previous)
+          next.delete(projectId)
+          persistIdSet(COLLAPSED_PROJECTS_KEY, next)
+          return next
+        })
+        setEditing({ kind: 'task', projectId })
+        setDraft('')
+      }
+
+      const commitEdit = () => {
+        if (editing === null) return
+        const name = draft.trim()
+        const current = editing
+        cancelEdit()
+        if (name === '') return
+        if (current.kind === 'project') void runAction({ action: 'createProject', name })
+        else void runAction({ action: 'createTask', projectId: current.projectId, title: name })
+      }
+
+      const openPicker = (taskId, isOpen) => {
+        if (pickingTask === taskId) {
+          setPickingTask(null)
+          return
+        }
+        setPickingTask(taskId)
+        if (!isOpen) toggleTask(taskId)
+      }
+
+      const renderEditInput = (placeholder) => h(
+        'div',
+        { className: 'dadp-inputRow' },
+        h('input', {
+          className: 'dadp-input',
+          value: draft,
+          autoFocus: true,
+          disabled: busy,
+          placeholder,
+          'aria-label': placeholder,
+          onChange: (event) => setDraft(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commitEdit()
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              cancelEdit()
+            }
+          },
+        }),
+      )
+
+      const renderSession = (task, sessionId) => {
+        const title = titleOf(sessionId)
+        const workspace = workspaceOf(sessionId)
+        return h(
+          'div',
+          { key: sessionId, className: 'dadp-row dadp-sessionRow' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dadp-sessionBtn',
+              title,
+              onClick: () => { ctx.uiWorkspace.openSession(sessionId) },
+            },
+            h('span', { className: 'dadp-sessionTitle' }, title),
+          ),
+          workspace === '' ? null : h('span', { className: 'dadp-chip', title: workspace }, workspace),
+          h('button', {
+            type: 'button',
+            className: 'dadp-iconBtn',
+            title: '从任务解除关联',
+            'aria-label': `从任务解除关联：${title}`,
+            disabled: busy,
+            onClick: () => { void runAction({ action: 'unlinkSession', taskId: task.id, sessionId }) },
+          }, '×'),
+        )
+      }
+
+      const renderPicker = (task) => {
+        if (availableSessionIds.length === 0) {
+          return h(
+            'div',
+            { className: 'dadp-picker' },
+            h('span', { className: 'dadp-loading' }, '没有可关联的会话'),
+            h('button', { type: 'button', className: 'dadp-iconBtn', title: '关闭', onClick: () => setPickingTask(null) }, '×'),
+          )
+        }
+        return h(
+          'div',
+          { className: 'dadp-picker' },
+          h(
+            'select',
+            {
+              className: 'dadp-select',
+              value: '',
+              autoFocus: true,
+              disabled: busy,
+              'aria-label': '选择要关联的会话',
+              onChange: (event) => {
+                const sessionId = event.target.value
+                if (sessionId === '') return
+                setPickingTask(null)
+                void runAction({ action: 'linkSession', taskId: task.id, sessionId })
+              },
+            },
+            h('option', { value: '' }, '选择要关联的会话…'),
+            availableSessionIds.map((id) => h('option', { key: id, value: id }, titleOf(id) + ' · ' + workspaceOf(id))),
+          ),
+          h('button', { type: 'button', className: 'dadp-iconBtn', title: '关闭', onClick: () => setPickingTask(null) }, '×'),
+        )
+      }
+
+      const renderTask = (task) => {
+        const isOpen = expandedTasks.has(task.id)
+        return h(
+          'div',
+          { key: task.id, className: 'dadp-task' },
+          h(
+            'div',
+            { className: 'dadp-row dadp-taskRow' },
+            h('button', {
+              type: 'button',
+              className: 'dadp-caret',
+              title: isOpen ? '收起会话' : '展开会话',
+              'aria-expanded': isOpen,
+              'aria-label': `${isOpen ? '收起' : '展开'}任务「${task.title}」的会话`,
+              onClick: () => toggleTask(task.id),
+            }, isOpen ? '▾' : '▸'),
+            h('span', { className: 'dadp-name', title: task.title }, task.title),
+            h('span', { className: 'dadp-count', title: `${task.sessionIds.length} 个关联会话` }, String(task.sessionIds.length)),
+            h('button', {
+              type: 'button',
+              className: 'dadp-iconBtn',
+              title: '关联会话',
+              'aria-label': `为任务「${task.title}」关联会话`,
+              disabled: busy,
+              onClick: () => openPicker(task.id, isOpen),
+            }, '+'),
+          ),
+          isOpen === false ? null : h(
+            'div',
+            { className: 'dadp-taskChildren' },
+            task.sessionIds.length === 0
+              ? h('div', { className: 'dadp-empty' }, '还没有关联会话')
+              : task.sessionIds.map((sessionId) => renderSession(task, sessionId)),
+          ),
+          pickingTask === task.id ? renderPicker(task) : null,
+        )
+      }
+
+      const renderProject = (project) => {
+        const projectTasks = tasks.filter((task) => task.projectId === project.id)
+        const collapsed = collapsedProjects.has(project.id)
+        const children = []
+        if (editing !== null && editing.kind === 'task' && editing.projectId === project.id) {
+          children.push(h('div', { key: 'new-task' }, renderEditInput('任务名称，回车确认')))
+        }
+        if (projectTasks.length === 0 && !(editing !== null && editing.kind === 'task' && editing.projectId === project.id)) {
+          children.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有任务'))
+        }
+        for (const task of projectTasks) children.push(renderTask(task))
+        return h(
+          'div',
+          { key: project.id, className: 'dadp-project' },
+          h(
+            'div',
+            { className: 'dadp-row dadp-projectRow' },
+            h('button', {
+              type: 'button',
+              className: 'dadp-caret',
+              title: collapsed ? '展开项目' : '收起项目',
+              'aria-expanded': !collapsed,
+              'aria-label': `${collapsed ? '展开' : '收起'}项目「${project.name}」`,
+              onClick: () => toggleProject(project.id),
+            }, collapsed ? '▸' : '▾'),
+            h('span', { className: 'dadp-name', title: project.name }, project.name),
+            h('span', { className: 'dadp-count', title: `${projectTasks.length} 个任务` }, String(projectTasks.length)),
+            h('button', {
+              type: 'button',
+              className: 'dadp-iconBtn',
+              title: '新建任务',
+              'aria-label': `在项目「${project.name}」中新建任务`,
+              disabled: busy,
+              onClick: () => beginNewTask(project.id),
+            }, '+'),
+          ),
+          collapsed ? null : h('div', { className: 'dadp-projectChildren' }, children),
+        )
+      }
+
+      const body = []
+      if (editing !== null && editing.kind === 'project') {
+        body.push(h('div', { key: 'new-project' }, renderEditInput('项目名称，回车确认')))
+      }
+      if (loading) body.push(h('div', { key: 'loading', className: 'dadp-loading' }, '加载中…'))
+      if (error !== '') body.push(h('div', { key: 'error', className: 'dadp-error', role: 'alert' }, error))
+      if (!loading && error === '' && projects.length === 0) {
+        body.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有项目'))
+      }
+      for (const project of projects) body.push(renderProject(project))
+
+      return h(
+        'section',
+        {
+          className: 'dadp-root',
+          'data-dsh-ai-desk-projects': '',
+          'aria-label': '项目区',
+        },
+        h('style', null, PROJECTS_CSS),
+        h(
+          'div',
+          { className: 'dadp-head' },
+          h('span', { className: 'dadp-headTitle' }, '项目区'),
+          h('button', {
+            type: 'button',
+            className: 'dadp-iconBtn',
+            title: '新建项目',
+            'aria-label': '新建项目',
+            disabled: busy,
+            onClick: beginNewProject,
+          }, '+'),
+        ),
+        body,
+      )
+    }
+
+    /**
+     * Mount the 项目区 block above the official 工作区 browser. The sidebar has
+     * no seat for a second section, so this follows dsh-focus-session's DOM
+     * injection: create one React root in a container, seat it before the
+     * official browser root, and re-seat after sidebar re-renders. Never touch
+     * the official browser itself.
+     */
+    function startProjectsSection(ctx) {
+      if (typeof document === 'undefined') return () => {}
+      const { createRoot } = require('react-dom/client')
+      const doc = document
+      const container = doc.createElement('div')
+      container.setAttribute(PROJECT_SECTION_ATTR, '')
+      const root = createRoot(container)
+      root.render(h(ProjectsSection, { ctx }))
+
+      let disposed = false
+      let scheduled = false
+
+      const sync = () => {
+        if (disposed) return
+        try {
+          const seat = sidebarSeat(doc)
+          if (seat === null) {
+            container.remove()
+            return
+          }
+          const anchor = workspaceBrowserRoot(seat.region, container)
+          if (anchor === null) {
+            if (container.parentElement !== seat.region) seat.region.appendChild(container)
+            return
+          }
+          if (container.parentElement !== seat.region || container.nextElementSibling !== anchor) {
+            seat.region.insertBefore(container, anchor)
+          }
+        } catch (reason) {
+          container.remove()
+          console.warn('dsh-ai-desk: ' + messageOf(reason))
+        }
+      }
+
+      const schedule = () => {
+        if (disposed || scheduled) return
+        scheduled = true
+        queueMicrotask(() => {
+          scheduled = false
+          if (!disposed) sync()
+        })
+      }
+
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          const target = record.target
+          if (target instanceof Element && target.closest('[' + PROJECT_SECTION_ATTR + ']') !== null) continue
+          schedule()
+          return
+        }
+      })
+      observer.observe(doc.body, { childList: true, subtree: true })
+      sync()
+
+      return () => {
+        disposed = true
+        observer.disconnect()
+        root.unmount()
+        container.remove()
+      }
+    }
 
     /**
      * Small house glyph for the sidebar row. Matches the 16px stroke icons the
@@ -113,7 +642,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-ai-desk: dictionaries')
 
@@ -135,6 +664,9 @@ window.__ModuleLoader__.load({
           { name: 'main', key: PANEL_ID, locale: NS },
           WorkbenchPage,
         ))
+
+        const disposeProjects = startProjectsSection(ctx)
+        ctx.effect(() => () => disposeProjects(), 'dsh-ai-desk: 项目区 sidebar section')
       },
     }
   },

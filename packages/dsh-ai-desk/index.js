@@ -1,20 +1,29 @@
 /**
  * dsh-ai-desk — Host half.
  *
- * The workbench is a browser-side surface, so the Host half currently has no
- * services. The exported plugin keeps the package a bundle: the loader can list
- * and toggle it like the other UI plugins, and disabling it removes the
- * sidebar entry and the page together.
+ * Serves the 项目区 state used by the sidebar section: projects → tasks →
+ * linked sessions, stored in `$DSH_HOME/ai-desk/state.json`. The workbench
+ * page and the sidebar section are the Client half in `client.js`.
  *
  * @module dsh-ai-desk
  */
 
+import { createRoute } from './src/route.js'
+
 /** Cordis plugin name. */
 export const name = 'dsh-ai-desk'
 
+/** The state API needs the Host webserver mounted by the web bundle. */
+export const inject = ['webServer']
+
 /**
- * No Host service yet; the client half registers the 工作台 entry and page.
+ * Mount the loopback state routes.
  *
- * @param {object} _ctx cordis context.
+ * @param {object} ctx cordis context carrying `webServer`.
  */
-export function apply(_ctx) {}
+export function apply(ctx) {
+  ctx.effect(
+    () => ctx.webServer.register(createRoute()),
+    'dsh-ai-desk: 项目区 state route',
+  )
+}
