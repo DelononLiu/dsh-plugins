@@ -290,12 +290,14 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-runtime{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:16px;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-runtimeDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 [data-dsh-ai-desk-projects] .dadp-runtimeSpin{display:inline-flex;animation:dadpSpin 1.2s linear infinite}
+[data-dsh-ai-desk-projects] .dadp-leadSpin{display:inline-flex;animation:dadpSpin 1.2s linear infinite}
+[data-dsh-ai-desk-projects] .dadp-srOnly{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 [data-dsh-ai-desk-projects] .dadp-runtime-running{color:var(--dsw-alias-state-business-primary,#0969da)}
 [data-dsh-ai-desk-projects] .dadp-runtime-pending{color:var(--dsw-alias-state-warn-primary,#9a6700)}
 [data-dsh-ai-desk-projects] .dadp-runtime-failed{color:var(--dsw-alias-state-error-primary,#cf222e)}
 [data-dsh-ai-desk-projects] .dadp-runtime-unread{color:var(--dsw-alias-state-business-primary,#0969da)}
 @keyframes dadpSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){[data-dsh-ai-desk-projects] .dadp-runtimeSpin{animation:none}}
+@media (prefers-reduced-motion:reduce){[data-dsh-ai-desk-projects] .dadp-runtimeSpin,[data-dsh-ai-desk-projects] .dadp-leadSpin{animation:none}}
 [data-dsh-ai-desk-projects] .dadp-archivedTag{flex:none;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;line-height:16px}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-archivedRow{opacity:.55}
 [data-dsh-ai-desk-projects] .dadp-archivedToggle{display:inline-flex;align-items:center;gap:5px;margin:8px 0 4px;padding:2px 6px 2px var(--dsh-sidebar-row-padding,12px);border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:12px;line-height:20px;cursor:pointer}
@@ -1496,9 +1498,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ))
       }
 
-      const renderRuntimeBadge = (sessionId) => {
+      const renderRuntimeBadge = (sessionId, hideRunning = false) => {
         const runtime = runtimeOf(sessionId)
         if (runtime === null) return null
+        if (hideRunning && runtime.kind === 'running') return null
         return h(
           'span',
           { className: 'dadp-runtime dadp-runtime-' + runtime.kind, title: runtime.label },
@@ -1509,6 +1512,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
+      // A task-row running session is not another right-side badge: it takes
+      // over the single 16px leading status slot (the same place as the user
+      // status square), then gives that slot back when it stops. Pending /
+      // failed / unread remain secondary text badges.
+      const renderTaskLeadGlyph = (status, statusMeta, running) => {
+        if (running) {
+          return h('span', { className: 'dadp-leadSpin', 'aria-hidden': true }, h(IconLoadingOutlineRegular, { size: 16 }))
+        }
+        return h(statusMeta.icon, { status, 'aria-hidden': true })
+      }
+
       const renderSubtask = (task) => {
         const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
         const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
@@ -1516,6 +1530,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
         const status = taskStatusOf(task)
         const statusMeta = TASK_STATUS_META[status]
+        const running = sessionId !== null && runtimeOf(sessionId)?.kind === 'running'
+        const leadColor = running ? TASK_STATUS_META.doing.color : statusMeta.color
         const selected = sessionId !== null && sessionId === currentSessionId
         const dropClass = dropTarget !== null && dropTarget.taskId === task.id
           ? (dropTarget.position === 'before' ? ' dadp-dropBefore' : ' dadp-dropAfter')
@@ -1543,11 +1559,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             },
             h(
               'span',
-              { className: 'dadp-lead', style: { color: statusMeta.color } },
-              h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
+              {
+                className: 'dadp-lead',
+                style: { color: leadColor },
+                title: running ? `会话运行中 · 任务状态：${statusMeta.label}` : undefined,
+              },
+              h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, running)),
             ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
-            renderRuntimeBadge(sessionId),
+            running ? h('span', { className: 'dadp-srOnly' }, `会话运行中（任务状态：${statusMeta.label}）`) : null,
+            renderRuntimeBadge(sessionId, true),
             isTaskArchived(task) ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
@@ -1581,6 +1602,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const addingSubtask = editing !== null && editing.kind === 'subtask' && editing.parentTaskId === task.id
         const status = taskStatusOf(task)
         const statusMeta = TASK_STATUS_META[status]
+        const running = sessionId !== null && runtimeOf(sessionId)?.kind === 'running'
+        const leadColor = running ? TASK_STATUS_META.doing.color : statusMeta.color
         const selected = sessionId !== null && sessionId === currentSessionId
         const dropClass = dropTarget !== null && dropTarget.taskId === task.id
           ? (dropTarget.position === 'before' ? ' dadp-dropBefore' : ' dadp-dropAfter')
@@ -1613,12 +1636,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 {
                   type: 'button',
                   className: 'dadp-lead dadp-leadButton',
-                  style: { color: statusMeta.color },
+                  style: { color: leadColor },
+                  title: running ? `会话运行中 · 任务状态：${statusMeta.label}` : undefined,
                   'aria-label': (isOpen ? '收起' : '展开') + `「${task.title}」的子任务`,
                   'aria-expanded': isOpen,
                   onClick: (event) => { event.stopPropagation(); toggleSubtasks(task.id) },
                 },
-                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
+                h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, running)),
                 h('span', { className: 'dadp-leadArrow' }, h(IconTriangleRightFillRegular, {
                   className: isOpen ? 'dadp-arrowOpen' : undefined,
                   'aria-hidden': true,
@@ -1626,11 +1650,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               )
               : h(
                 'span',
-                { className: 'dadp-lead', style: { color: statusMeta.color } },
-                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
+                {
+                  className: 'dadp-lead',
+                  style: { color: leadColor },
+                  title: running ? `会话运行中 · 任务状态：${statusMeta.label}` : undefined,
+                },
+                h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, running)),
               ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
-            renderRuntimeBadge(sessionId),
+            running ? h('span', { className: 'dadp-srOnly' }, `会话运行中（任务状态：${statusMeta.label}）`) : null,
+            renderRuntimeBadge(sessionId, true),
             isTaskArchived(task) ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',

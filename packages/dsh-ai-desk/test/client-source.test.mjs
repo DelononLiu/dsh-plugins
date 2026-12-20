@@ -75,3 +75,19 @@ test('project/task menus include workbench edit links and open-session shortcut'
   assert.match(source, /openWorkbench\(\{ kind: 'project', id: project\.id \}\)/u)
   assert.match(source, /openWorkbench\(\{ kind: 'task', id: task\.id \}\)/u)
 })
+
+test('a running session takes over the task leading status slot instead of adding right-side text', () => {
+  assert.match(source, /runtimeOf\(sessionId\)\?\.kind === 'running'/u)
+  assert.match(source, /const renderTaskLeadGlyph = \(status, statusMeta, running\) =>/u)
+  assert.match(source, /IconLoadingOutlineRegular, \{ size: 16 \}/u)
+  assert.match(source, /className: 'dadp-leadSpin'/u)
+  assert.match(source, /if \(hideRunning && runtime\.kind === 'running'\) return null/u)
+  assert.equal((source.match(/renderRuntimeBadge\(sessionId, true\)/gu) ?? []).length, 2)
+  assert.match(source, /h\('span', \{ className: 'dadp-srOnly' \}, `会话运行中（任务状态：\$\{statusMeta\.label\}）`\)/u)
+})
+
+test('non-running runtime states stay as right-side badges; unassigned sessions keep running text', () => {
+  assert.match(source, /renderRuntimeBadge\(sessionId\),/u)
+  assert.match(source, /等待审批/u)
+  assert.match(source, /completionUnread/u)
+})
