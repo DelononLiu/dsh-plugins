@@ -118,7 +118,7 @@ test('task menus can pin/unpin to the shared 置顶区 and open-task bridge exis
   assert.match(source, /if \(typeof taskId !== 'string'\) return/u)
 })
 
-test('task session menu is state-simple: bound shows only unlink, unbound shows new/choose', () => {
+test('task session menu is state-simple: bound shows only unlink, unbound shows only choose', () => {
   assert.match(source, /if \(hasSession\) \{\s*\/\/ Bound: only offer unlink here/u)
   const boundStart = source.indexOf('if (hasSession) {\n            // Bound:')
   const boundEnd = source.indexOf('} else {', boundStart)
@@ -128,7 +128,7 @@ test('task session menu is state-simple: bound shows only unlink, unbound shows 
   assert.match(boundBlock, /key: 'unlink'/u)
   assert.match(boundBlock, /'解除会话关联'/u)
   assert.doesNotMatch(boundBlock, /key: 'new-session'|key: 'choose-session'/u)
-  assert.match(unboundBlock, /key: 'new-session'/u)
+  assert.doesNotMatch(unboundBlock, /key: 'new-session'/u)
   assert.match(unboundBlock, /key: 'choose-session'/u)
   assert.match(unboundBlock, /'绑定已有会话'/u)
   assert.doesNotMatch(source, /更换会话…|更换为其他会话…/u)
