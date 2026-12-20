@@ -1,7 +1,7 @@
 /**
  * Store model: project → task → optional one-level subtasks, with one
- * sessionId slot and a user-owned status per task node. Tests also cover the
- * v1/v2 migrations, persistence, and corruption recovery with a real temp directory.
+ * sessionId slot, a user-owned status and context per task node. Tests also cover
+ * the v1/v2/v3 migrations, persistence, and corruption recovery with a real temp directory.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,10 +30,14 @@ test('create task and subtask, then link / replace / unlink the single session s
   let state = applyAction(setupProject(), { action: 'createProject', name: 'next' })
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: '统一侧栏' })
-  assert.equal(state.version, 3)
+  assert.equal(state.version, 4)
   assert.equal(state.tasks[0].parentTaskId, null)
   assert.equal(state.tasks[0].sessionId, null)
   assert.equal(state.tasks[0].status, 'todo')
+  assert.equal(state.projects[0].context, '')
+  assert.equal(state.tasks[0].goal, '')
+  assert.equal(state.tasks[0].context, '')
+  assert.equal(state.tasks[0].acceptance, '')
   const taskId = state.tasks[0].id
 
   state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: '整理接口' })
@@ -190,6 +194,28 @@ test('setTaskStatus updates only the chosen task node and rejects unknown status
   assert.deepEqual(before.tasks.map((task) => task.status), ['todo', 'todo'])
 })
 
+test('setProjectContext and setTaskContext persist user-owned context text', () => {
+  let state = setupProject()
+  const project = state.projects[0]
+  assert.equal(project.context, '')
+  state = applyAction(state, { action: 'setProjectContext', projectId: project.id, context: '  项目背景：统一项目区与工作台。  ' })
+  assert.equal(state.projects[0].context, '项目背景：统一项目区与工作台。')
+  state = applyAction(state, { action: 'createTask', projectId: project.id, title: 'task' })
+  const task = state.tasks[0]
+  state = applyAction(state, { action: 'setTaskContext', taskId: task.id, goal: '  把上下文接上  ', context: '详见项目背景', acceptance: '- 新会话草稿包含目标' })
+  const saved = state.tasks[0]
+  assert.equal(saved.goal, '把上下文接上')
+  assert.equal(saved.context, '详见项目背景')
+  assert.equal(saved.acceptance, '- 新会话草稿包含目标')
+  // Partial updates leave the other fields untouched; an empty string clears a field.
+  state = applyAction(state, { action: 'setTaskContext', taskId: task.id, acceptance: '' })
+  assert.equal(state.tasks[0].goal, '把上下文接上')
+  assert.equal(state.tasks[0].context, '详见项目背景')
+  assert.equal(state.tasks[0].acceptance, '')
+  assert.throws(() => applyAction(state, { action: 'setProjectContext', projectId: project.id, context: 1 }), /项目背景必须是文本/)
+  assert.throws(() => applyAction(state, { action: 'setTaskContext', taskId: task.id, goal: 1 }), /任务目标必须是文本/)
+})
+
 test('a version-1 file migrates: first session stays, extras become subtasks', () => {
   const { dir, file } = tempFile()
   try {
@@ -203,11 +229,13 @@ test('a version-1 file migrates: first session stays, extras become subtasks', (
     }
     writeFileSync(file, JSON.stringify(v1), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 3)
+    assert.equal(migrated.version, 4)
     const root = migrated.tasks.find((task) => task.id === 't1')
     assert.equal(root.sessionId, 's1')
     assert.equal(root.parentTaskId, null)
     assert.equal(root.status, 'todo')
+    assert.equal(migrated.projects[0].context, '')
+    assert.equal(root.goal, '')
     const child = migrated.tasks.find((task) => task.parentTaskId === 't1')
     assert.equal(child.id, 't1__sub_1')
     assert.equal(child.sessionId, 's2')
@@ -230,9 +258,34 @@ test('a version-2 file gains the optional status field with todo default', () =>
     }
     writeFileSync(file, JSON.stringify(v2), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 3)
+    assert.equal(migrated.version, 4)
     assert.equal(migrated.tasks[0].status, 'todo')
     assert.equal(migrated.tasks[0].title, 'old v2 task')
+    assert.equal(migrated.projects[0].context, '')
+    assert.equal(migrated.tasks[0].goal, '')
+    assert.equal(migrated.tasks[0].context, '')
+    assert.equal(migrated.tasks[0].acceptance, '')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a version-3 file gains empty project/task context fields', () => {
+  const { dir, file } = tempFile()
+  try {
+    const v3 = {
+      version: 3,
+      projects: [{ id: 'p1', name: 'v3', createdAt: '', updatedAt: '' }],
+      tasks: [{ id: 't1', projectId: 'p1', parentTaskId: null, title: 'old v3 task', sessionId: null, status: 'doing', createdAt: '', updatedAt: '' }],
+    }
+    writeFileSync(file, JSON.stringify(v3), 'utf8')
+    const migrated = readState(file)
+    assert.equal(migrated.version, 4)
+    assert.equal(migrated.projects[0].context, '')
+    assert.equal(migrated.tasks[0].status, 'doing')
+    assert.equal(migrated.tasks[0].goal, '')
+    assert.equal(migrated.tasks[0].context, '')
+    assert.equal(migrated.tasks[0].acceptance, '')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

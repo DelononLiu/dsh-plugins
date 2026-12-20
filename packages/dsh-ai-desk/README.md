@@ -6,7 +6,7 @@
 - **项目区**：插在官方「工作区」区块之前的一段侧栏内容，树是 **项目 → 任务 →（可选）子任务**。
   - 项目是长期容器；一个项目下有若干任务。
   - 一个任务可以手动拆出一层 **子任务**：子任务是用户拆出来的目标，不是会话里 AI 生成的 TODO（也不读取 AI 待办）。
-  - 每个任务 / 子任务最多绑定一个会话；**不再单独显示会话行**——点任务或子任务行直接打开它的会话；没有会话时直接在当前工作区创建并打开官方的**新会话界面**，用官方 draft 初始化把任务标题预填进输入框（不自动发送，等用户按回车），同时自动绑定到该任务；不会停留在上一个任务的对话。
+  - 每个任务 / 子任务最多绑定一个会话；**不再单独显示会话行**——点任务或子任务行直接打开它的会话；没有会话时直接在当前工作区创建并打开官方的**新会话界面**，用官方 draft 初始化把任务上下文（任务标题、项目背景、任务目标/上下文/验收标准）预填进输入框（不自动发送，等用户按回车），同时自动绑定到该任务；不会停留在上一个任务的对话。
   - 任务不存 `workspaceId`，工作区仍由会话的 `cwd` 决定；任务 / 子任务名字后面不再显示工作区角标，避免噪声。
   - **官方「工作区」区块原样保留**：工作区/会话树仍可用；项目区不改它。
 
@@ -18,6 +18,7 @@
 - 任务 / 子任务 `⋯` 菜单：新建会话并绑定…（直接开新会话）、选择已有会话 / 更换会话、解除会话关联、重命名、删除；根任务还有「移动到项目…」。`任务` 行还提供新建子任务。
 - 官方**会话右键菜单 →「关联到任务…」**：弹出项目 / 任务 / 子任务选择器，选择一个节点即把该会话绑定过去（一个会话只属于一个节点）；当前所属的节点标「当前」。
 - **图标/交互照官方「工作区」**：项目行是叠层图标 `IconLayersOutlineRegular`；任务/子任务行左侧是**任务状态图标**（见下）；根任务有子任务时，hover 行首会换成官方展开三角 `IconTriangleRightFillRegular`（16px 图标槽，展开时旋转 90°），**只有这个三角负责展开/收起子任务**。点项目行仍整行展开/收起任务；点任务 / 子任务行的标题或其余区域直接打开它绑定的会话。
+- **项目 / 任务上下文（数据层）**：项目有 `context`；任务/子任务有 `goal`、`context`、`acceptance`，目前都是可由用户编辑的纯文本（允许为空）。已实现 state v4、迁移、`setProjectContext` / `setTaskContext` 和新建会话的 prompt 组合；**工作台里的编辑表单 / 总览管理页属于另一个任务「工作台设计」**，本区暂不提供新的编辑 UI。
 - **任务状态（用户字段）**：每个任务/子任务有 `status`，默认「待办」。三态统一用自绘 16px 圆角方框（官方没有方形 checkbox 图标）：`待办` = 灰色空框；`进行中` = 蓝色空框（约 10% 蓝色底加强可辨）；`已完成` = 绿色实心方框 + 白勾。`⋯` 菜单按当前状态只显示**一个下一步动作**：待办 →「标记为进行中」；进行中 →「标记为已完成」；已完成 →「重新打开（待办）」。
 - **当前任务选中**：用官方主视图会话信号 `sessions.byId[*].retainedBy.mainView` 找到当前会话，对应任务/子任务行加 `.dadp-selected` 背景和 `aria-selected`（和官方 session 行同一个 hover token）；从任务打开会话后选中跟随，切到官方工作区打开同一会话也一样，子任务会话选中对应子任务。
 - **拖动排序**：根任务可在所属项目内拖动重排；子任务可在同一父任务下拖动重排。拖拽预览复用官方会话行的 `useRowDragPreview`（同一张行克隆，按原指针偏移）；插入标记也用官方会话行同款——行首小三角 + 2px 业务蓝线。跨项目、跨父级、根任务与子任务之间都不接受 drop。`reorderTask` 只改顺序，不改 `projectId`、`parentTaskId`、`sessionId`、`status`；跨项目移动仍用 `⋯` →「移动到项目…」。按钮/输入框上按下不会启动拖动。
@@ -39,9 +40,11 @@
 
 - 状态保存在 `$DSH_HOME/ai-desk/state.json`（默认 `~/.dsh/ai-desk/state.json`），与工作区无关。
 - Host 半区（`index.js` / `src/`）只在回环地址注册 `/api/dsh-ai-desk/state`（GET）和 `/api/dsh-ai-desk/action`（POST）。
-- State v3：任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
-- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；下一次写入动作后落盘为 v3。
+- State v4：项目有 `context`；任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, goal, context, acceptance, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；三个 context 字段默认空串；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
+- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；v3→v4：项目 `context`、任务 `goal/context/acceptance` 默认补空串；下一次写入动作后落盘为 v4。
 - `moveTask` 改根任务的 `projectId`，连同它的子任务一起移动；`moveSession` 把会话从原节点改绑到目标节点（会把目标节点原会话解除关联）；`deleteTask` 级联删除子任务；`setTaskStatus` 改任务/子任务的 `status`。
+- `setProjectContext { projectId, context }` / `setTaskContext { taskId, goal?, context?, acceptance? }`：只接受字符串、两端 trim；任务字段可局部更新；上下文只属于用户，不读 AI TODO。
+- 新建会话草稿由 `buildTaskDraftPrompt(task, project)` 组合：任务标题 + 项目名 / 项目背景 + 任务目标 / 上下文 / 验收标准；空字段省略，全空时只剩任务标题；仍只填草稿不发送。
 - `reorderTask`（`taskId` / `targetTaskId` / `position: before|after`）：只允许同一 `projectId` 且同一 `parentTaskId` 的两个任务节点；在 `tasks` 数组里重排 sibling 顺序（数组顺序即显示顺序，无额外 order 字段）；拒绝跨项目、跨父级及无效 position。
 - 首次读盘缺失 = 空状态；损坏文件会改名为 `state.json.corrupt-<时间戳>`，不静默覆盖。
 

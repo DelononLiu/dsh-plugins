@@ -10,11 +10,22 @@ test('project and task rows expose right-click menus', () => {
   assert.match(source, /openRowContextMenu\(event, 'task'/u)
 })
 
-test('unbound tasks open the official new-session view with the task title as unsent draft', () => {
+test('unbound tasks open the official new-session view with an unsent context draft', () => {
   assert.match(source, /ctx\.sessions\.create\(\{ workspaceId: workspace\.workspaceId \}\)/u)
   assert.match(source, /ctx\.uiWorkspace\.openSession\(sessionId\)/u)
-  assert.match(source, /requestDraftInitialization\(binding, \{\s*prompt: task\.title,\s*whenDraftExists: 'replace',?\s*\}\)/u)
+  assert.match(source, /requestDraftInitialization\(binding, \{\s*prompt: buildTaskDraftPrompt\(task, project\),\s*whenDraftExists: 'replace',?\s*\}\)/u)
   assert.doesNotMatch(source, /conversation\.send\(|scope\.conversation\.send\b|renderNewSessionModal/u)
   assert.match(source, /action: 'linkSession'/u)
   assert.match(source, /void createNewSession\(task\)/u)
+})
+
+test('task draft prompt composes project context and task goal/context/acceptance', () => {
+  assert.match(source, /function buildTaskDraftPrompt\(task, project\)/u)
+  for (const marker of ['project?.context', 'task.goal', 'task.context', 'task.acceptance']) {
+    assert.ok(source.includes(marker), `missing context field: ${marker}`)
+  }
+  assert.match(source, /【项目背景】/u)
+  assert.match(source, /【任务目标】/u)
+  assert.match(source, /【任务上下文】/u)
+  assert.match(source, /【验收标准】/u)
 })
