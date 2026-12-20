@@ -33,6 +33,7 @@
 - **拖动排序**：根任务可在所属项目内拖动重排；子任务可在同一父任务下拖动重排。拖拽预览复用官方会话行的 `useRowDragPreview`（同一张行克隆，按原指针偏移）；插入标记也用官方会话行同款——行首小三角 + 2px 业务蓝线。跨项目、跨父级、根任务与子任务之间都不接受 drop。`reorderTask` 只改顺序，不改 `projectId`、`parentTaskId`、`sessionId`、`status`；跨项目移动仍用 `⋯` →「移动到项目…」。按钮/输入框上按下不会启动拖动。
 - **项目进度**：项目名字后面显示「已完成任务数 / 总任务数」（例如 `3/5`；统计项目下所有任务节点，含子任务；没有任务时 `0/0`）。悬停可看「已完成 x 个 / 共 y 个任务（含子任务）」。
 - **未归属会话**：项目列表之后有 `未归属会话 N` 分组；头部与项目行同款（左侧 `IconLayersOutlineRegular` 项目图标、hover 显示折叠三角），无顶部分隔线，**默认折叠**（偏好存 `dsh.aiDesk.collapsedUnassigned`）。展开后列出未绑定任务、非归档、非空白的会话（按最近更新，最多 50）；点行打开会话，hover / 键盘 focus 的链接按钮打开现有「关联到任务…」选择器。搜索激活时临时展开并过滤未归属会话标题。
+- **任务置顶**：任务/子任务菜单有「添加到置顶区 / 从置顶区移除」（`IconGlobeOutlineRegular`，同 dsh-focus-session 的会话置顶文案）；写 `task.pinnedAt`（`pinTask` / `unpinTask`）。任务钉与原有的**会话置顶共存**于 dsh-focus-session 的同一个侧栏「置顶区」：会话置顶行在前，任务行在后（标题 + 任务状态方块 + 所属项目小字）；任务行点击通过 `dsh-ai-desk:open-task` 回到标准任务行为（有会话打开，没会话新建并预填上下文），行尾菜单有「打开任务 / 从置顶区移除」。任务进归档或所属项目归档时不在置顶区显示，恢复后按 pinnedAt 回来；任务置顶不写官方会话 pin。
 - **归档 / 恢复**：项目、任务、子任务都有归档/恢复动作（记 `archivedAt`，不删会话）；归档后默认隐藏（项目归档会隐藏其下节点）。底部「已归档（N）」开关临时显示已归档节点（`.dadp-archivedRow` 变淡并标「已归档」），可恢复。项目进度与总数不计归档任务。
 - **会话运行态**：任务/子任务绑定的会话真正运行时，左侧 16px 状态槽的待办/进行中/已完成图标会被替换为**蓝色旋转 loading 图标**（同槽位，运行结束恢复；只读运行态不写 `status`），名字后不再显示「运行中」文字。其它运行态仍以名字后的独立小徽标显示：`等待审批 / 等待回答 / 等待确认`、`上次执行失败`、`有新回复`（不覆盖左侧）。未归属会话仍将「运行中」作为右侧文字徽标。来源是官方 `uiSession.sessionStatus` 快照（客户端 manifest 加 `@deepseek-ai/dsh-client-ui-session-status`）并订阅更新；列表的 `running` 作 fallback。
 - **菜单分组 + 工作台入口**：新增「打开会话」（有会话时第一项）、「编辑项目信息… / 编辑任务信息…」→ `layout.selectPanel('ai-desk')` 切到工作台并直接定位到该项目的背景/该任务的信息编辑页（`dsh-ai-desk:open-workbench-target` 事件 + pending target；工作台的过滤见上）；菜单用分隔线分成查看/管理、会话、归档/删除等区段。
@@ -52,11 +53,12 @@
 
 - 状态保存在 `$DSH_HOME/ai-desk/state.json`（默认 `~/.dsh/ai-desk/state.json`），与工作区无关。
 - Host 半区（`index.js` / `src/`）只在回环地址注册 `/api/dsh-ai-desk/state`（GET）和 `/api/dsh-ai-desk/action`（POST）。
-- State v5：项目有 `context`、`archivedAt`；任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, goal, context, acceptance, archivedAt, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；三个 context 字段默认空串，`archivedAt` 默认 `null`；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
-- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；v3→v4：项目 `context`、任务 `goal/context/acceptance` 默认补空串；v4→v5：项目/任务 `archivedAt` 默认 `null`；下一次写入动作后落盘为 v5。
+- State v6：项目有 `context`、`archivedAt`；任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, goal, context, acceptance, archivedAt, pinnedAt, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；三个 context 字段默认空串，`archivedAt` 与 `pinnedAt` 默认 `null`；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
+- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；v3→v4：项目 `context`、任务 `goal/context/acceptance` 默认补空串；v4→v5：项目/任务 `archivedAt` 默认 `null`；v5→v6：任务 `pinnedAt` 默认 `null`；下一次写入动作后落盘为 v6。
 - `moveTask` 改根任务的 `projectId`，连同它的子任务一起移动；`moveSession` 把会话从原节点改绑到目标节点（会把目标节点原会话解除关联）；`deleteTask` 级联删除子任务；`setTaskStatus` 改任务/子任务的 `status`。
 - `setProjectContext { projectId, context }` / `setTaskContext { taskId, goal?, context?, acceptance? }`：只接受字符串、两端 trim；任务字段可局部更新；上下文只属于用户，不读 AI TODO。
 - `archiveProject` / `restoreProject` / `archiveTask` / `restoreTask`：写/清 `archivedAt`（不级联修改子任务自己的归档标记；项目归档在视图上隐藏整棵树，恢复后按原状显示）。
+- `pinTask` / `unpinTask`：写/清任务 `pinnedAt`，不修改会话、状态或排序。
 - 新建会话草稿由 `buildTaskDraftPrompt(task, project)` 组合：任务标题 + 项目名 / 项目背景 + 任务目标 / 上下文 / 验收标准；空字段省略，全空时只剩任务标题；仍只填草稿不发送。
 - `reorderTask`（`taskId` / `targetTaskId` / `position: before|after`）：只允许同一 `projectId` 且同一 `parentTaskId` 的两个任务节点；在 `tasks` 数组里重排 sibling 顺序（数组顺序即显示顺序，无额外 order 字段）；拒绝跨项目、跨父级及无效 position。
 - 首次读盘缺失 = 空状态；损坏文件会改名为 `state.json.corrupt-<时间戳>`，不静默覆盖。

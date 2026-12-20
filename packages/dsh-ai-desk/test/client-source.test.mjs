@@ -109,3 +109,10 @@ test('row menu placement measures the rendered menu instead of fixed height gues
   assert.match(source, /overflow-y:auto;overscroll-behavior:contain/u)
   assert.doesNotMatch(source, /estimatedHeight/u)
 })
+
+test('task menus can pin/unpin to the shared 置顶区 and open-task bridge exists', () => {
+  assert.match(source, /action: pinned \? 'unpinTask' : 'pinTask'/u)
+  assert.match(source, /pinned \? '从置顶区移除' : '添加到置顶区'/u)
+  assert.match(source, /dsh-ai-desk:open-task/u)
+  assert.match(source, /if \(typeof taskId !== 'string'\) return/u)
+})

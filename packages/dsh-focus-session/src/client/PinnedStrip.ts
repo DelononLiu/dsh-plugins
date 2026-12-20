@@ -33,7 +33,7 @@ import {
 } from './menu'
 import { focusSessionPinMenuItem, officialSessionMenuItems } from './sessionActions'
 import { createElement } from 'react'
-import { IconListPenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconGlobeOutlineRegular, IconListPenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { OfficialSessionActionDeps } from './sessionActions'
 import { readCurrentSessionId } from './currentSession'
 import type { SessionTag } from './tags'
@@ -52,6 +52,8 @@ const ACTIVE_STRIP_SELECTOR = '[data-dsh-active-strip]'
 const PINNED_LABEL = '置顶区'
 /** 行按钮标记。 */
 const PINNED_ROW_ATTR = 'data-dsh-pinned-row'
+/** 任务置顶行（与 session 置顶行同区混排；独立属性以避开 session 行的同步表）。 */
+const PINNED_TASK_ROW_ATTR = 'data-dsh-pinned-task-row'
 /** 拖拽源行标记（置灰）。 */
 const DRAGGING_ATTR = 'data-dsh-pinned-dragging'
 /** 拖放落点标记（值 before/after）。 */
@@ -82,6 +84,15 @@ export interface PinnedRow {
   current: boolean
 }
 
+/** 置顶区里的任务条目（来自 dsh-ai-desk state 的任务置顶列表）。 */
+export interface PinnedTaskRow {
+  id: string
+  title: string
+  status: 'todo' | 'doing' | 'done'
+  /** 所属项目名（可省略）；显示在标题后的轻量标签。 */
+  projectName?: string
+}
+
 /** 置顶区依赖（全部注入以便测试；DOM 仅在 start 后使用）。 */
 export interface PinnedStripDeps {
   /** 读取固定列表（settings `pinned` 快照）。 */
@@ -106,6 +117,14 @@ export interface PinnedStripDeps {
   subscribeTags(fn: () => void): () => void
   /** 官方会话动作面（行菜单前置的 rename/fork；由 index.ts 从官方服务装配）。 */
   officialActions: OfficialSessionActionDeps
+  /** 任务置顶条目（可空：dsh-ai-desk 未装或尚未读取时没有）。 */
+  getPinnedTasks?(): readonly PinnedTaskRow[]
+  /** 订阅任务置顶条目变更。 */
+  subscribePinnedTasks?(fn: () => void): () => void
+  /** 打开任务（任务行点击/键盘；由 ai-desk 的 open-task 事件执行统一的任务逻辑）。 */
+  openTask?(taskId: string): void
+  /** 把任务从置顶列表移除。 */
+  unpinTask?(taskId: string): void
 }
 
 /**
@@ -181,6 +200,16 @@ function pinnedCss(): string {
     `[${PINNED_STRIP_ATTR}] [${PINNED_ROW_ATTR}][${DRAGGING_ATTR}]{opacity:.45}`,
     `[${PINNED_STRIP_ATTR}] [${PINNED_ROW_ATTR}][${DROP_ATTR}='before']{box-shadow:inset 0 2px 0 0 var(--dsw-alias-state-business-primary)}`,
     `[${PINNED_STRIP_ATTR}] [${PINNED_ROW_ATTR}][${DROP_ATTR}='after']{box-shadow:inset 0 -2px 0 0 var(--dsw-alias-state-business-primary)}`,
+    // 任务置顶行：与 session 置顶行同区同高；左侧用户任务状态三态方块，
+    // 标题后可带项目名小字，行尾复用菜单按钮（菜单里给「从置顶区移除」）。
+    `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;height:32px;padding:0 8px;border:none;border-radius:8px;background:transparent;cursor:pointer;overflow:hidden;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:14px;line-height:20px;text-align:left}`,
+    `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
+    `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary);outline-offset:-1px}`,
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state]{flex:none;box-sizing:border-box;width:12px;height:12px;border-radius:3px;border:1.5px solid currentColor;color:var(--dsw-alias-label-tertiary)}`,
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='doing']{color:var(--dsw-alias-state-business-primary)}`,
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='done']{color:var(--dsw-alias-state-success-primary);background:currentColor}`,
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-title]{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-project]{flex:none;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}`,
     // 官方折叠（rail）：AppFrame 折叠时给 frame 加 data-sidebar-collapsed，整区隐藏。
     `[data-sidebar-collapsed] [${PINNED_STRIP_ATTR}]{display:none}`,
   ].join('')
@@ -252,6 +281,26 @@ function makeStrip(doc: Document): HTMLElement {
   const list = doc.createElement('div')
   list.setAttribute('data-dsh-pinned-list', '')
   el.appendChild(list)
+  return el
+}
+
+/** 任务置顶行（文字/状态在 sync 里轻量更新；菜单按钮与 session 行同款）。 */
+function makeTaskRow(doc: Document, row: PinnedTaskRow): HTMLElement {
+  const el = doc.createElement('div')
+  el.setAttribute(PINNED_TASK_ROW_ATTR, '')
+  el.dataset.taskId = row.id
+  el.setAttribute('role', 'button')
+  el.setAttribute('tabindex', '0')
+  const state = doc.createElement('span')
+  state.setAttribute('data-dsh-pinned-task-state', '')
+  el.appendChild(state)
+  const title = doc.createElement('span')
+  title.setAttribute('data-dsh-pinned-task-title', '')
+  el.appendChild(title)
+  const project = doc.createElement('span')
+  project.setAttribute('data-dsh-pinned-task-project', '')
+  el.appendChild(project)
+  el.appendChild(makeMenuButton(doc))
   return el
 }
 
@@ -331,7 +380,8 @@ export function syncStatusSlot(slot: HTMLElement, status: RowStatusView, doc: Do
 function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElement | null }): void {
   const snapshot = deps.sessions.getSnapshot()
   const rows = derivePinnedRows(deps.getPinned(), snapshot, readCurrentSessionId(doc))
-  if (rows.length === 0) {
+  const taskRows = deps.getPinnedTasks?.() ?? []
+  if (rows.length === 0 && taskRows.length === 0) {
     stripRef.el?.remove()
     stripRef.el = null
     return
@@ -422,6 +472,42 @@ function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElem
     if (node === undefined || node === target) continue
     listEl.insertBefore(node, target)
   }
+
+  // —— 任务置顶行：同区、排在会话置顶之后；独立属性表，不参与会话行的编号/拖拽。
+  const existingTasks = new Map<string, HTMLElement>()
+  for (const rowEl of Array.from(listEl.querySelectorAll<HTMLElement>(`[${PINNED_TASK_ROW_ATTR}]`))) {
+    existingTasks.set(rowEl.dataset.taskId ?? '', rowEl)
+  }
+  const wantedTasks = new Set(taskRows.map((row) => row.id))
+  for (const [id, rowEl] of existingTasks) {
+    if (wantedTasks.has(id)) continue
+    rowEl.remove()
+    existingTasks.delete(id)
+  }
+  for (const row of taskRows) {
+    let rowEl = existingTasks.get(row.id)
+    if (rowEl === undefined) {
+      rowEl = makeTaskRow(doc, row)
+      listEl.appendChild(rowEl)
+      existingTasks.set(row.id, rowEl)
+    }
+    const titleEl = rowEl.querySelector<HTMLElement>('[data-dsh-pinned-task-title]')
+    if (titleEl !== null && titleEl.textContent !== row.title) titleEl.textContent = row.title
+    const stateEl = rowEl.querySelector<HTMLElement>('[data-dsh-pinned-task-state]')
+    if (stateEl !== null && stateEl.dataset.state !== row.status) stateEl.dataset.state = row.status
+    const projectEl = rowEl.querySelector<HTMLElement>('[data-dsh-pinned-task-project]')
+    const projectName = row.projectName ?? ''
+    if (projectEl !== null && projectEl.textContent !== projectName) projectEl.textContent = projectName
+    const tip = projectName === '' ? row.title : `${row.title} · ${projectName}`
+    if (rowEl.title !== tip) rowEl.title = tip
+    if (rowEl.getAttribute('aria-label') !== row.title) rowEl.setAttribute('aria-label', row.title)
+  }
+  for (let i = 0; i < taskRows.length; i++) {
+    const node = existingTasks.get(taskRows[i].id)
+    const target = listEl.children[rows.length + i]
+    if (node === undefined || node === target) continue
+    listEl.insertBefore(node, target ?? null)
+  }
 }
 
 /**
@@ -452,6 +538,7 @@ export function startPinnedStrip(deps: PinnedStripDeps): () => void {
   const unsubSessions = deps.sessions.subscribe(sync)
   const unsubPending = deps.subscribePending(sync)
   const unsubTags = deps.subscribeTags(sync)
+  const unsubPinnedTasks = deps.subscribePinnedTasks?.(sync) ?? (() => {})
   const observer = new MutationObserver((records) => {
     // 只响应置顶区之外的变更（React 重排/会话页流式渲染等）——置顶区内的
     // 写入全是我们自己 sync 产生的，忽略它们。否则「sync 写 DOM → observer
@@ -472,6 +559,8 @@ export function startPinnedStrip(deps: PinnedStripDeps): () => void {
   // —— 行交互（容器/文档级事件委托：行可被 sync 反复重建，委托在文档级一次挂载）——
   const rowOf = (target: EventTarget | null): HTMLElement | null =>
     target instanceof Element ? target.closest<HTMLElement>(`[${PINNED_ROW_ATTR}]`) : null
+  const taskRowOf = (target: EventTarget | null): HTMLElement | null =>
+    target instanceof Element ? target.closest<HTMLElement>(`[${PINNED_TASK_ROW_ATTR}]`) : null
   const menuButtonOf = (target: EventTarget | null): HTMLElement | null =>
     target instanceof Element ? target.closest<HTMLElement>(`[${MENU_BUTTON_ATTR}]`) : null
   const insideStrip = (target: EventTarget | null): boolean =>
@@ -501,9 +590,45 @@ export function startPinnedStrip(deps: PinnedStripDeps): () => void {
     })
   }
 
-  // 点击：行尾「⋯」→ 行菜单；行其它区域 → 打开会话。
+  /** 任务置顶行的菜单：只提供打开任务与从置顶区移除。 */
+  const openTaskMenuFor = (row: HTMLElement, button: HTMLElement | null, id: string): void => {
+    const task = deps.getPinnedTasks?.().find((candidate) => candidate.id === id)
+    if (task === undefined) return
+    openRowMenu({
+      anchor: row,
+      button,
+      items: [
+        {
+          id: 'open-task',
+          label: '打开任务',
+          icon: createElement(IconListPenOutlineRegular, {}),
+          onSelect: () => { deps.openTask?.(id) },
+        },
+        {
+          id: 'unpin-task',
+          label: '从置顶区移除',
+          icon: createElement(IconGlobeOutlineRegular, {}),
+          onSelect: () => { deps.unpinTask?.(id) },
+        },
+      ],
+    })
+  }
+
+  // 点击：行尾「⋯」→ 行菜单；行其它区域 → 打开会话 / 任务。
   const onClickDoc = (e: MouseEvent): void => {
     if (!insideStrip(e.target)) return
+    const taskRow = taskRowOf(e.target)
+    if (taskRow !== null) {
+      const taskId = taskRow.dataset.taskId ?? ''
+      if (menuButtonOf(e.target) !== null) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (taskId !== '') openTaskMenuFor(taskRow, menuButtonOf(e.target), taskId)
+        return
+      }
+      if (taskId !== '') deps.openTask?.(taskId)
+      return
+    }
     const row = rowOf(e.target)
     if (row === null) return
     const id = row.dataset.sessionId ?? ''
@@ -520,6 +645,13 @@ export function startPinnedStrip(deps: PinnedStripDeps): () => void {
     if (e.key !== 'Enter' && e.key !== ' ') return
     if (!insideStrip(e.target)) return
     if (menuButtonOf(e.target) !== null) return
+    const taskRow = taskRowOf(e.target)
+    if (taskRow !== null) {
+      e.preventDefault()
+      const taskId = taskRow.dataset.taskId ?? ''
+      if (taskId !== '') deps.openTask?.(taskId)
+      return
+    }
     const row = rowOf(e.target)
     if (row === null) return
     e.preventDefault()
@@ -607,6 +739,7 @@ export function startPinnedStrip(deps: PinnedStripDeps): () => void {
     unsubSessions()
     unsubPending()
     unsubTags()
+    unsubPinnedTasks()
     observer.disconnect()
     doc.removeEventListener('click', onClickDoc)
     doc.removeEventListener('click', onDocClickCloseEditor)
