@@ -1175,7 +1175,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 void runAction({ action: 'linkSession', taskId: task.id, sessionId })
               },
             },
-            h('option', { value: '' }, task.sessionId === null ? '选择要关联的会话…' : '更换为其他会话…'),
+            h('option', { value: '' }, '选择要关联的会话…'),
             availableSessionIds.map((id) => h('option', { key: id, value: id }, titleOf(id) + ' · ' + workspaceOf(id))),
           ),
           h('button', { type: 'button', className: 'dadp-iconBtn', title: '关闭', onClick: () => setPickingTask(null) }, '×'),
@@ -1352,19 +1352,23 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             },
           }, h(IconGlobeOutlineRegular, { size: 14, 'aria-hidden': true }), pinned ? '从置顶区移除' : '添加到置顶区'))
           separator('sep-session')
-          items.push(h('button', {
-            key: 'new-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
-            onClick: () => { setRowMenu(null); void createNewSession(task) },
-          }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }), '新建会话并绑定…'))
-          items.push(h('button', {
-            key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
-            onClick: () => { setRowMenu(null); openPicker(task.id) },
-          }, h(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true }), hasSession ? '更换会话…' : '选择已有会话…'))
           if (hasSession) {
+            // Bound: only offer unlink here. After it becomes unbound, the same
+            // menu shows the two ways to bind; replacing is deliberately a
+            // two-step (unlink → new/choose existing) flow to keep this menu short.
             items.push(h('button', {
               key: 'unlink', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
               onClick: () => { setRowMenu(null); void runAction({ action: 'unlinkSession', taskId: task.id, sessionId: task.sessionId }) },
             }, h(IconCloseOutlineRegular, { size: 14, 'aria-hidden': true }), '解除会话关联'))
+          } else {
+            items.push(h('button', {
+              key: 'new-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+              onClick: () => { setRowMenu(null); void createNewSession(task) },
+            }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }), '新建会话并绑定…'))
+            items.push(h('button', {
+              key: 'choose-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+              onClick: () => { setRowMenu(null); openPicker(task.id) },
+            }, h(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true }), '选择已有会话…'))
           }
           if (!isSubtask) {
             items.push(h('button', {
