@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
       IconLinkOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
+      IconSearchOutlineRegular,
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -93,8 +94,13 @@ window.__ModuleLoader__.load({
     const PROJECTS_CSS = `
 [data-dsh-ai-desk-projects]{display:block;margin:2px 0 4px;font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary,#1f2328)}
 [data-sidebar-collapsed] [data-dsh-ai-desk-projects]{display:none}
-[data-dsh-ai-desk-projects] .dadp-head{display:flex;align-items:center;gap:2px;min-height:36px;padding-left:var(--dsh-sidebar-row-padding,12px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:14px}
-[data-dsh-ai-desk-projects] .dadp-headTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-dsh-ai-desk-projects] .dadp-head{display:flex;align-items:center;gap:4px;min-height:36px;padding:0 6px 0 var(--dsh-sidebar-row-padding,12px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:14px}
+[data-dsh-ai-desk-projects] .dadp-headTitle{flex:none;white-space:nowrap}
+[data-dsh-ai-desk-projects] .dadp-search{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-search:focus-within{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+[data-dsh-ai-desk-projects] .dadp-search svg{flex:none}
+[data-dsh-ai-desk-projects] .dadp-searchInput{flex:1;min-width:0;width:100%;height:22px;margin:0;padding:0;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;line-height:18px}
+[data-dsh-ai-desk-projects] .dadp-searchInput::placeholder{color:var(--dsw-alias-label-tertiary,#8c959f);opacity:1}
 [data-dsh-ai-desk-projects] .dadp-iconBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -328,6 +334,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [renameDraft, setRenameDraft] = useState('')
       const [deleteTarget, setDeleteTarget] = useState(null)
       const [moveTaskId, setMoveTaskId] = useState(null)
+      const [projectSearch, setProjectSearch] = useState('')
       const [, rerender] = useReducer((count) => count + 1, 0)
 
       useEffect(() => {
@@ -380,6 +387,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       for (const task of tasks) for (const id of task.sessionIds) linkedSessionIds.add(id)
 
       const titleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
+      const searchText = projectSearch.trim().toLowerCase()
+      const searchActive = searchText !== ''
+      const matchesSearch = (text) => text.toLowerCase().includes(searchText)
       const workspaceOf = (sessionId) => {
         const cwd = sessions[sessionId]?.cwd
         if (typeof cwd !== 'string' || cwd === '') return ''
@@ -440,11 +450,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
 
       const beginNewProject = () => {
+        setProjectSearch('')
         setEditing({ kind: 'project' })
         setDraft('')
       }
 
       const beginNewTask = (projectId) => {
+        setProjectSearch('')
         setCollapsedProjects((previous) => {
           if (!previous.has(projectId)) return previous
           const next = new Set(previous)
@@ -963,8 +975,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ))
       }
 
-      const renderTask = (task) => {
-        const isOpen = expandedTasks.has(task.id)
+      const renderTask = (task, forceOpen = false) => {
+        const isOpen = forceOpen || expandedTasks.has(task.id)
         return h(
           'div',
           { key: task.id, className: 'dadp-task' },
@@ -1030,9 +1042,23 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
-      const renderProject = (project) => {
-        const projectTasks = tasks.filter((task) => task.projectId === project.id)
-        const collapsed = collapsedProjects.has(project.id)
+      const renderProject = (project, search = null) => {
+        let projectTasks = tasks.filter((task) => task.projectId === project.id)
+        let forceOpen = false
+        if (search !== null) {
+          const projectHit = matchesSearch(project.name)
+          const matched = []
+          for (const task of projectTasks) {
+            const taskHit = matchesSearch(task.title)
+            const matchingSessionIds = task.sessionIds.filter((sessionId) => matchesSearch(titleOf(sessionId)))
+            if (projectHit || taskHit) matched.push(task)
+            else if (matchingSessionIds.length > 0) matched.push({ ...task, sessionIds: matchingSessionIds })
+          }
+          if (!projectHit && matched.length === 0) return null
+          projectTasks = matched
+          forceOpen = true
+        }
+        const collapsed = forceOpen ? false : collapsedProjects.has(project.id)
         const children = []
         if (editing !== null && editing.kind === 'task' && editing.projectId === project.id) {
           children.push(h('div', { key: 'new-task' }, renderEditInput('任务名称，回车确认')))
@@ -1040,7 +1066,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         if (projectTasks.length === 0 && !(editing !== null && editing.kind === 'task' && editing.projectId === project.id)) {
           children.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有任务'))
         }
-        for (const task of projectTasks) children.push(renderTask(task))
+        for (const task of projectTasks) children.push(renderTask(task, forceOpen))
         return h(
           'div',
           { key: project.id, className: 'dadp-project' },
@@ -1108,7 +1134,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       if (!loading && error === '' && projects.length === 0) {
         body.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有项目'))
       }
-      for (const project of projects) body.push(renderProject(project))
+      let visibleProjects = 0
+      for (const project of projects) {
+        const node = renderProject(project, searchActive ? searchText : null)
+        if (node !== null) {
+          body.push(node)
+          visibleProjects += 1
+        }
+      }
+      if (!loading && error === '' && searchActive && projects.length > 0 && visibleProjects === 0) {
+        body.push(h('div', { key: 'no-results', className: 'dadp-empty' }, '没有匹配的项目、任务或会话'))
+      }
 
       const section = h(
         'section',
@@ -1122,6 +1158,27 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           'div',
           { className: 'dadp-head' },
           h('span', { className: 'dadp-headTitle' }, '项目区'),
+          h(
+            'label',
+            { className: 'dadp-search' },
+            h(IconSearchOutlineRegular, { size: 14, 'aria-hidden': true }),
+            h('input', {
+              type: 'search',
+              className: 'dadp-searchInput',
+              value: projectSearch,
+              placeholder: '搜索项目/任务/会话',
+              'aria-label': '搜索项目/任务/会话',
+              autoComplete: 'off',
+              spellCheck: false,
+              onChange: (event) => setProjectSearch(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key === 'Escape' && projectSearch !== '') {
+                  event.preventDefault()
+                  setProjectSearch('')
+                }
+              },
+            }),
+          ),
           h('button', {
             type: 'button',
             className: 'dadp-iconBtn',
