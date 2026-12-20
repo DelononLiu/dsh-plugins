@@ -59,6 +59,28 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Compose the unsent new-session draft from the user-owned context fields.
+     * Empty fields are omitted; with no context this stays the task title only.
+     */
+    function buildTaskDraftPrompt(task, project) {
+      const text = (value) => typeof value === 'string' ? value.trim() : ''
+      const blocks = []
+      const title = text(task.title)
+      if (title !== '') blocks.push('任务：' + title)
+      const projectName = text(project?.name)
+      if (projectName !== '') blocks.push('项目：' + projectName)
+      const projectContext = text(project?.context)
+      if (projectContext !== '') blocks.push('【项目背景】\n' + projectContext)
+      const goal = text(task.goal)
+      if (goal !== '') blocks.push('【任务目标】\n' + goal)
+      const taskContext = text(task.context)
+      if (taskContext !== '') blocks.push('【任务上下文】\n' + taskContext)
+      const acceptance = text(task.acceptance)
+      if (acceptance !== '') blocks.push('【验收标准】\n' + acceptance)
+      return blocks.join('\n\n')
+    }
+
+    /**
      * The official icon set has no square checkbox. Draw the three states in
      * the same 16px line style: grey empty box, blue empty box (subtle blue
      * fill), green filled box with a white check.
@@ -643,10 +665,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             const binding = ctx.sessions.binding(sessionId)
             const conversation = ctx.get('conversation')
             const input = conversation?.input
+            const project = projects.find((candidate) => candidate.id === task.projectId)
             const result = binding === undefined || input === undefined
               ? 'blocked'
               : input.requestDraftInitialization(binding, {
-                prompt: task.title,
+                prompt: buildTaskDraftPrompt(task, project),
                 whenDraftExists: 'replace',
               })
             if (result === 'blocked') draftError = '新会话已打开，但任务描述未能填入输入框'

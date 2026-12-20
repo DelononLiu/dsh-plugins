@@ -12,7 +12,8 @@
  * can exercise the whole model without HTTP or the filesystem. Version-1 files
  * (`task.sessionIds[]`, unlimited sessions) are migrated in memory by
  * `normalizeState`: the first session stays on the task, extra sessions become
- * "子任务 N" subtasks so no session link is lost.
+ * "子任务 N" subtasks so no session link is lost. Version-3 files gain the
+ * user-owned context fields (empty defaults) on the same read/migration path.
  *
  * @module dsh-ai-desk/src/store
  */
@@ -23,7 +24,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Current state-file schema. */
-export const STATE_VERSION = 3
+export const STATE_VERSION = 4
 
 /** User-owned task status; never derived from AI TODOs. */
 export const TASK_STATUSES = Object.freeze(['todo', 'doing', 'done'])
@@ -65,6 +66,7 @@ function normalizeProjects(value) {
     }
     return {
       ...project,
+      context: typeof project.context === 'string' ? project.context : '',
       createdAt: typeof project.createdAt === 'string' ? project.createdAt : '',
       updatedAt: typeof project.updatedAt === 'string' ? project.updatedAt : '',
     }
@@ -119,7 +121,7 @@ function normalizeState(value) {
     throw new Error('invalid ai-desk state shape')
   }
   if (value.version === 1) value = migrateV1(value)
-  if (value.version === 2) value = { ...value, version: STATE_VERSION }
+  if (value.version === 2 || value.version === 3) value = { ...value, version: STATE_VERSION }
   if (value.version !== STATE_VERSION) throw new Error('unsupported ai-desk state version')
   if (!Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
     throw new Error('invalid ai-desk state shape')
@@ -139,6 +141,9 @@ function normalizeState(value) {
     return {
       ...task,
       status,
+      goal: typeof task.goal === 'string' ? task.goal : '',
+      context: typeof task.context === 'string' ? task.context : '',
+      acceptance: typeof task.acceptance === 'string' ? task.acceptance : '',
       sessionId: task.sessionId === '' ? null : task.sessionId,
       parentTaskId: typeof task.parentTaskId === 'string' && task.parentTaskId !== '' ? task.parentTaskId : null,
       createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
@@ -171,7 +176,7 @@ function normalizeState(value) {
  * Read the store. A missing file is an empty store. An unreadable state is
  * moved aside as `state.json.corrupt-<timestamp>` so the next write cannot
  * silently destroy the damaged bytes. Version-1 files are migrated in memory;
- * the next action persists the version-2 shape.
+ * the next action persists the current shape.
  *
  * @param {string} file absolute state-file path.
  * @returns {{version:number, projects:object[], tasks:object[]}} validated state.
@@ -228,8 +233,8 @@ function findTask(state, taskId) {
  * Apply one state action without mutating the input.
  *
  * Actions: createProject, renameProject, deleteProject, createTask,
- * createSubtask, renameTask, setTaskStatus, reorderTask, deleteTask, moveTask,
- * linkSession, moveSession, unlinkSession.
+ * createSubtask, renameTask, setTaskStatus, setProjectContext, setTaskContext,
+ * reorderTask, deleteTask, moveTask, linkSession, moveSession, unlinkSession.
  *
  * A task node has one `sessionId` slot. linkSession replaces the task's
  * previous session (the old session is unlinked, not deleted) and rejects a
@@ -239,6 +244,10 @@ function findTask(state, taskId) {
  * its subtasks; deleting a project deletes all of its task nodes. reorderTask
  * only reorders siblings with the same projectId and parentTaskId — it can
  * never change a task’s project, parent, session or status.
+ *
+ * Context fields are user-owned text: a project has one `context`; a task has
+ * `goal`, `context` and `acceptance`. setTaskContext updates only the fields
+ * present in the action, so a form can save them independently.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
  * @param {{action:string} & Record<string, unknown>} action action payload.
@@ -257,13 +266,20 @@ export function applyAction(previous, action) {
   switch (action.action) {
     case 'createProject': {
       const name = requireString(action.name, '项目名称')
-      const project = { id: 'p_' + randomUUID(), name, createdAt: at, updatedAt: at }
+      const project = { id: 'p_' + randomUUID(), name, context: '', createdAt: at, updatedAt: at }
       state.projects.push(project)
       return state
     }
     case 'renameProject': {
       const project = findProject(state, requireString(action.projectId, '项目'))
       project.name = requireString(action.name, '项目名称')
+      project.updatedAt = at
+      return state
+    }
+    case 'setProjectContext': {
+      const project = findProject(state, requireString(action.projectId, '项目'))
+      if (typeof action.context !== 'string') throw new Error('项目背景必须是文本')
+      project.context = action.context.trim()
       project.updatedAt = at
       return state
     }
@@ -283,6 +299,9 @@ export function applyAction(previous, action) {
         title,
         sessionId: null,
         status: 'todo',
+        goal: '',
+        context: '',
+        acceptance: '',
         createdAt: at,
         updatedAt: at,
       })
@@ -299,6 +318,9 @@ export function applyAction(previous, action) {
         title,
         sessionId: null,
         status: 'todo',
+        goal: '',
+        context: '',
+        acceptance: '',
         createdAt: at,
         updatedAt: at,
       })
@@ -309,6 +331,18 @@ export function applyAction(previous, action) {
       const task = findTask(state, requireString(action.taskId, '任务'))
       task.title = requireString(action.title, '任务名称')
       task.updatedAt = at
+      return state
+    }
+    case 'setTaskContext': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      let changed = false
+      for (const [field, label] of [['goal', '任务目标'], ['context', '任务上下文'], ['acceptance', '验收标准']]) {
+        if (action[field] === undefined) continue
+        if (typeof action[field] !== 'string') throw new Error(label + '必须是文本')
+        task[field] = action[field].trim()
+        changed = true
+      }
+      if (changed) task.updatedAt = at
       return state
     }
     case 'setTaskStatus': {
