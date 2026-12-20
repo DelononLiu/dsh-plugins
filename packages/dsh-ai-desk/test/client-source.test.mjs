@@ -29,3 +29,15 @@ test('task draft prompt composes project context and task goal/context/acceptanc
   assert.match(source, /【任务上下文】/u)
   assert.match(source, /【验收标准】/u)
 })
+
+test('workbench exposes overview and project/task management editing', () => {
+  assert.match(source, /function WorkbenchView\(/u)
+  for (const action of ['setProjectContext', 'setTaskContext', 'setTaskStatus', 'moveTask', 'createProject', 'createTask', 'deleteProject', 'deleteTask']) {
+    assert.ok(source.includes(action), 'workbench action missing: ' + action)
+  }
+  for (const label of ['项目背景与约定', '任务目标', '任务上下文', '验收标准', '打开会话', '新建任务', '新建项目']) {
+    assert.ok(source.includes(label), 'workbench label missing: ' + label)
+  }
+  assert.match(source, /window\.addEventListener\(STATE_EVENT/u)
+  assert.match(source, /window\.dispatchEvent\(new CustomEvent\(STATE_EVENT/u)
+})
