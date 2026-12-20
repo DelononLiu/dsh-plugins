@@ -24,7 +24,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Current state-file schema. */
-export const STATE_VERSION = 4
+export const STATE_VERSION = 5
 
 /** User-owned task status; never derived from AI TODOs. */
 export const TASK_STATUSES = Object.freeze(['todo', 'doing', 'done'])
@@ -67,6 +67,7 @@ function normalizeProjects(value) {
     return {
       ...project,
       context: typeof project.context === 'string' ? project.context : '',
+      archivedAt: typeof project.archivedAt === 'string' && project.archivedAt !== '' ? project.archivedAt : null,
       createdAt: typeof project.createdAt === 'string' ? project.createdAt : '',
       updatedAt: typeof project.updatedAt === 'string' ? project.updatedAt : '',
     }
@@ -121,7 +122,7 @@ function normalizeState(value) {
     throw new Error('invalid ai-desk state shape')
   }
   if (value.version === 1) value = migrateV1(value)
-  if (value.version === 2 || value.version === 3) value = { ...value, version: STATE_VERSION }
+  if (value.version === 2 || value.version === 3 || value.version === 4) value = { ...value, version: STATE_VERSION }
   if (value.version !== STATE_VERSION) throw new Error('unsupported ai-desk state version')
   if (!Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
     throw new Error('invalid ai-desk state shape')
@@ -144,6 +145,7 @@ function normalizeState(value) {
       goal: typeof task.goal === 'string' ? task.goal : '',
       context: typeof task.context === 'string' ? task.context : '',
       acceptance: typeof task.acceptance === 'string' ? task.acceptance : '',
+      archivedAt: typeof task.archivedAt === 'string' && task.archivedAt !== '' ? task.archivedAt : null,
       sessionId: task.sessionId === '' ? null : task.sessionId,
       parentTaskId: typeof task.parentTaskId === 'string' && task.parentTaskId !== '' ? task.parentTaskId : null,
       createdAt: typeof task.createdAt === 'string' ? task.createdAt : '',
@@ -234,7 +236,8 @@ function findTask(state, taskId) {
  *
  * Actions: createProject, renameProject, deleteProject, createTask,
  * createSubtask, renameTask, setTaskStatus, setProjectContext, setTaskContext,
- * reorderTask, deleteTask, moveTask, linkSession, moveSession, unlinkSession.
+ * archiveProject, restoreProject, archiveTask, restoreTask, reorderTask, deleteTask,
+ * moveTask, linkSession, moveSession, unlinkSession.
  *
  * A task node has one `sessionId` slot. linkSession replaces the task's
  * previous session (the old session is unlinked, not deleted) and rejects a
@@ -246,7 +249,8 @@ function findTask(state, taskId) {
  * never change a task’s project, parent, session or status.
  *
  * Context fields are user-owned text: a project has one `context`; a task has
- * `goal`, `context` and `acceptance`. setTaskContext updates only the fields
+ * `goal`, `context` and `acceptance`; projects and tasks also carry an
+ * `archivedAt` timestamp (null when active). setTaskContext updates only the fields
  * present in the action, so a form can save them independently.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
@@ -266,7 +270,7 @@ export function applyAction(previous, action) {
   switch (action.action) {
     case 'createProject': {
       const name = requireString(action.name, '项目名称')
-      const project = { id: 'p_' + randomUUID(), name, context: '', createdAt: at, updatedAt: at }
+      const project = { id: 'p_' + randomUUID(), name, context: '', archivedAt: null, createdAt: at, updatedAt: at }
       state.projects.push(project)
       return state
     }
@@ -281,6 +285,22 @@ export function applyAction(previous, action) {
       if (typeof action.context !== 'string') throw new Error('项目背景必须是文本')
       project.context = action.context.trim()
       project.updatedAt = at
+      return state
+    }
+    case 'archiveProject': {
+      const project = findProject(state, requireString(action.projectId, '项目'))
+      if (project.archivedAt === null) {
+        project.archivedAt = at
+        project.updatedAt = at
+      }
+      return state
+    }
+    case 'restoreProject': {
+      const project = findProject(state, requireString(action.projectId, '项目'))
+      if (project.archivedAt !== null) {
+        project.archivedAt = null
+        project.updatedAt = at
+      }
       return state
     }
     case 'deleteProject': {
@@ -302,6 +322,7 @@ export function applyAction(previous, action) {
         goal: '',
         context: '',
         acceptance: '',
+        archivedAt: null,
         createdAt: at,
         updatedAt: at,
       })
@@ -321,6 +342,7 @@ export function applyAction(previous, action) {
         goal: '',
         context: '',
         acceptance: '',
+        archivedAt: null,
         createdAt: at,
         updatedAt: at,
       })
@@ -377,6 +399,22 @@ export function applyAction(previous, action) {
           candidate.projectId = project.id
           candidate.updatedAt = at
         }
+      }
+      return state
+    }
+    case 'archiveTask': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      if (task.archivedAt === null) {
+        task.archivedAt = at
+        task.updatedAt = at
+      }
+      return state
+    }
+    case 'restoreTask': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      if (task.archivedAt !== null) {
+        task.archivedAt = null
+        task.updatedAt = at
       }
       return state
     }

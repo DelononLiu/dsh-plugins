@@ -30,7 +30,7 @@ test('create task and subtask, then link / replace / unlink the single session s
   let state = applyAction(setupProject(), { action: 'createProject', name: 'next' })
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: '统一侧栏' })
-  assert.equal(state.version, 4)
+  assert.equal(state.version, 5)
   assert.equal(state.tasks[0].parentTaskId, null)
   assert.equal(state.tasks[0].sessionId, null)
   assert.equal(state.tasks[0].status, 'todo')
@@ -229,7 +229,7 @@ test('a version-1 file migrates: first session stays, extras become subtasks', (
     }
     writeFileSync(file, JSON.stringify(v1), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 4)
+    assert.equal(migrated.version, 5)
     const root = migrated.tasks.find((task) => task.id === 't1')
     assert.equal(root.sessionId, 's1')
     assert.equal(root.parentTaskId, null)
@@ -258,7 +258,7 @@ test('a version-2 file gains the optional status field with todo default', () =>
     }
     writeFileSync(file, JSON.stringify(v2), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 4)
+    assert.equal(migrated.version, 5)
     assert.equal(migrated.tasks[0].status, 'todo')
     assert.equal(migrated.tasks[0].title, 'old v2 task')
     assert.equal(migrated.projects[0].context, '')
@@ -280,12 +280,54 @@ test('a version-3 file gains empty project/task context fields', () => {
     }
     writeFileSync(file, JSON.stringify(v3), 'utf8')
     const migrated = readState(file)
-    assert.equal(migrated.version, 4)
+    assert.equal(migrated.version, 5)
     assert.equal(migrated.projects[0].context, '')
     assert.equal(migrated.tasks[0].status, 'doing')
     assert.equal(migrated.tasks[0].goal, '')
     assert.equal(migrated.tasks[0].context, '')
     assert.equal(migrated.tasks[0].acceptance, '')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('archive and restore project/task timestamps without deleting anything', () => {
+  let state = setupProject()
+  const project = state.projects[0]
+  assert.equal(project.archivedAt, null)
+  state = applyAction(state, { action: 'createTask', projectId: project.id, title: 'task' })
+  const task = state.tasks[0]
+  assert.equal(task.archivedAt, null)
+  state = applyAction(state, { action: 'archiveTask', taskId: task.id })
+  assert.ok(typeof state.tasks[0].archivedAt === 'string')
+  const archivedAt = state.tasks[0].archivedAt
+  state = applyAction(state, { action: 'archiveTask', taskId: task.id })
+  assert.equal(state.tasks[0].archivedAt, archivedAt)
+  state = applyAction(state, { action: 'restoreTask', taskId: task.id })
+  assert.equal(state.tasks[0].archivedAt, null)
+  state = applyAction(state, { action: 'archiveProject', projectId: project.id })
+  assert.ok(typeof state.projects[0].archivedAt === 'string')
+  state = applyAction(state, { action: 'restoreProject', projectId: project.id })
+  assert.equal(state.projects[0].archivedAt, null)
+  assert.equal(state.tasks.length, 1)
+  assert.throws(() => applyAction(state, { action: 'archiveTask', taskId: 'missing' }), /找不到该任务/)
+})
+
+test('a version-4 file gains archivedAt defaults for projects and tasks', () => {
+  const { dir, file } = tempFile()
+  try {
+    const v4 = {
+      version: 4,
+      projects: [{ id: 'p1', name: 'v4', context: 'bg', createdAt: '', updatedAt: '' }],
+      tasks: [{ id: 't1', projectId: 'p1', parentTaskId: null, title: 'old v4 task', sessionId: null, status: 'todo', goal: 'g', context: 'c', acceptance: 'a', createdAt: '', updatedAt: '' }],
+    }
+    writeFileSync(file, JSON.stringify(v4), 'utf8')
+    const migrated = readState(file)
+    assert.equal(migrated.version, 5)
+    assert.equal(migrated.projects[0].context, 'bg')
+    assert.equal(migrated.projects[0].archivedAt, null)
+    assert.equal(migrated.tasks[0].goal, 'g')
+    assert.equal(migrated.tasks[0].archivedAt, null)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

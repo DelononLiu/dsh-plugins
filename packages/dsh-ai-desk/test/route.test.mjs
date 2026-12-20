@@ -29,7 +29,7 @@ test('state starts empty and actions persist through the real HTTP route', async
   await withServer(async (base) => {
     const initial = await (await fetch(base + '/state')).json()
     assert.equal(initial.ok, true)
-    assert.deepEqual(initial.state, { version: 4, projects: [], tasks: [] })
+    assert.deepEqual(initial.state, { version: 5, projects: [], tasks: [] })
 
     const created = await (await fetch(base + '/action', {
       method: 'POST',
