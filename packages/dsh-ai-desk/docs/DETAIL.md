@@ -8,11 +8,11 @@
   - 树：项目 → 任务 → 会话；会话行显示工作区角标（由 `session.cwd` 与工作区快照对比得出）。
   - 项目行与任务行都用行首箭头展开/收起；展开后的会话行前带会话（气泡）图标。
   - 新建项目、新建任务、关联/解除会话；点会话通过官方 `uiWorkspace.openSession` 打开。
-  - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务，未关联的调 `linkSession`，已关联的调 `moveSession` 一步改绑。
+  - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务，未关联的调 `linkSession`；已关联的先 `unlinkSession`、成功后 `linkSession`（客户端两步，兼容尚未重载的宿主；store 另有 `moveSession` 可一步完成）。
   - 项目/任务展开状态在 localStorage（`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.expandedTasks`）。
 - Host 状态接口 `/api/dsh-ai-desk/state`、`/api/dsh-ai-desk/action`；状态在 `$DSH_HOME/ai-desk/state.json`。
 - `src/store.js` 另支持项目/任务改名、删除（UI 第一版还没有接这两个动作）。
-- `moveSession`：保持「一个会话最多属于一个任务」，把会话从旧任务移到新任务。
+- `moveSession`：保持「一个会话最多属于一个任务」，把会话从旧任务移到新任务（store 有测试；当前 UI 用 unlink→link 两步，避免要求宿主先重载）。
 
 ## 没做 / 边界
 

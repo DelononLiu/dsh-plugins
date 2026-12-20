@@ -10,7 +10,7 @@ Status: implemented
 
 - 在官方会话右键菜单 slot `sidebar.workspaces.session.menu.item` 注册一行（id `dsh-ai-desk/task-link`，order 600，排在官方与 focus-session 之后），使用官方 `MenuItemButton`，文案「关联到任务…」。
 - 点击菜单行：关闭官方菜单 → 模块级的小事件桥打开项目区内的任务选择弹窗（`taskPicker`，React state + 订阅，没有新的 Host 接口）。
-- 弹窗按项目分组列出任务，当前任务标「当前」；未关联的会话走 `linkSession`，已关联的走新增的 `moveSession` 一步改绑（仍保持一个会话最多属于一个任务）。
+- 弹窗按项目分组列出任务，当前任务标「当前」；未关联的会话走 `linkSession`；已关联的走 `unlinkSession` → `linkSession` 两步（仅当前端代码刷新、宿主还没重载时也能工作）。store 另新增了原子的 `moveSession`，等宿主重载后可以切换过去。
 - 弹窗用 `react-dom` 的 `createPortal` 挂到 `body`，背景点击 / 取消 / × 关闭；不需要再开新页面。
 - `linkSession` 保持严格（遇到别的任务归属时报错）；`moveSession` 显式负责「解除旧任务 + 关联新任务」。
 

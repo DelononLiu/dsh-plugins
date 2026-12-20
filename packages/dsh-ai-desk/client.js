@@ -316,7 +316,7 @@ window.__ModuleLoader__.load({
         .slice(0, 50)
 
       const runAction = async (payload) => {
-        if (busy) return
+        if (busy) return false
         setBusy(true)
         setError('')
         try {
@@ -326,8 +326,10 @@ window.__ModuleLoader__.load({
             body: JSON.stringify(payload),
           })
           setState(payloadResult.state)
+          return true
         } catch (reason) {
           setError(messageOf(reason))
+          return false
         } finally {
           setBusy(false)
         }
@@ -503,11 +505,18 @@ window.__ModuleLoader__.load({
         const sessionId = taskPickerSession
         const owner = tasks.find((task) => task.sessionIds.includes(sessionId))
         closeTaskPicker()
-        void runAction({
-          action: owner === undefined ? 'linkSession' : 'moveSession',
-          taskId,
-          sessionId,
-        })
+        if (owner === undefined) {
+          void runAction({ action: 'linkSession', taskId, sessionId })
+          return
+        }
+        if (owner.id === taskId) return
+        // Two existing actions instead of requiring moveSession from the host:
+        // a page refresh picks up this client code, while a host-side action
+        // name needs a host reload. Re-link only after the unlink succeeds.
+        void (async () => {
+          const unlinked = await runAction({ action: 'unlinkSession', taskId: owner.id, sessionId })
+          if (unlinked) await runAction({ action: 'linkSession', taskId, sessionId })
+        })()
       }
 
       const renderTaskPickerModal = () => {
