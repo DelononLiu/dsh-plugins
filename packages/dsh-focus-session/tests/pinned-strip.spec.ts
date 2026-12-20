@@ -536,6 +536,9 @@ describe('任务置顶行（与 session 置顶同区共存）', () => {
     expect(taskRows[0].querySelector('[data-dsh-pinned-task-title]')?.textContent).toBe('任务甲')
     expect(taskRows[0].querySelector('[data-dsh-pinned-task-state]')?.getAttribute('data-state')).toBe('doing')
     expect(taskRows[0].querySelector('[data-dsh-pinned-task-project]')?.textContent).toBe('项目甲')
+    const pinnedCss = document.querySelector('style[data-plugin-css="@dsh-focus-session/pinned-strip"]')?.textContent ?? ''
+    expect(pinnedCss).toContain("[data-dsh-pinned-task-state][data-state='done']::after")
+    expect(pinnedCss).toContain('var(--dsw-alias-label-on-color,#fff)')
     expect(strip?.querySelector('[data-dsh-pinned-list]')?.firstElementChild?.hasAttribute('data-dsh-pinned-row')).toBe(true)
     taskRows[0].click()
     expect(openedTasks).toEqual(['t1'])
