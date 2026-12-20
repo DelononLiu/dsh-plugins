@@ -28,7 +28,9 @@ window.__ModuleLoader__.load({
       IconFolderOpenRegular,
       IconGoalOutlineRegular,
       IconLayersOutlineRegular,
-      IconPlusOutlineRegular,
+      IconLinkOutlineRegular,
+      IconNewChatOutlineRegular,
+      IconProjectAddOutlineRegular,
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -768,7 +770,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           items.push(h('button', {
             key: 'new-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => { setRowMenu(null); beginNewTask(project.id) },
-          }, h(IconPlusOutlineRegular, { size: 14, 'aria-hidden': true }), '新建任务'))
+          }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }), '新建任务'))
           items.push(h('button', {
             key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => beginRename('project', project.id, project.name),
@@ -1014,7 +1016,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 'aria-label': `为任务「${task.title}」关联会话`,
                 disabled: busy,
                 onClick: () => openPicker(task.id, isOpen),
-              }, h(IconPlusOutlineRegular, { size: 14 })),
+              }, h(IconLinkOutlineRegular, { size: 14 })),
             ),
           ),
           isOpen === false ? null : h(
@@ -1090,7 +1092,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 'aria-label': `在项目「${project.name}」中新建任务`,
                 disabled: busy,
                 onClick: () => beginNewTask(project.id),
-              }, h(IconPlusOutlineRegular, { size: 14 })),
+              }, h(IconNewChatOutlineRegular, { size: 14 })),
             ),
           ),
           collapsed ? null : h('div', { className: 'dadp-projectChildren' }, children),
@@ -1127,7 +1129,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             'aria-label': '新建项目',
             disabled: busy,
             onClick: beginNewProject,
-          }, '+'),
+          }, h(IconProjectAddOutlineRegular, { size: 16 })),
         ),
         body,
       )
