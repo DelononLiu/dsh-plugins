@@ -871,15 +871,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           const word = isSubtask ? '子任务' : '任务'
           const hasSession = typeof task.sessionId === 'string' && task.sessionId !== ''
           const status = taskStatusOf(task)
-          for (const statusValue of TASK_STATUS_ORDER) {
-            if (statusValue === status) continue
-            const statusMeta = TASK_STATUS_META[statusValue]
-            items.push(h('button', {
-              key: 'status-' + statusValue, type: 'button', role: 'menuitem',
-              className: 'dadp-menuItem', style: { color: statusMeta.color },
-              onClick: () => { setRowMenu(null); void runAction({ action: 'setTaskStatus', taskId: task.id, status: statusValue }) },
-            }, h(statusMeta.icon, { status: statusValue, size: 14, 'aria-hidden': true }), `标记为${statusMeta.label}`))
-          }
+          const nextStatus = status === 'todo' ? 'doing' : status === 'doing' ? 'done' : 'todo'
+          const nextStatusMeta = TASK_STATUS_META[nextStatus]
+          const statusActionLabel = status === 'done' ? '重新打开（待办）' : `标记为${nextStatusMeta.label}`
+          items.push(h('button', {
+            key: 'status-next', type: 'button', role: 'menuitem',
+            className: 'dadp-menuItem', style: { color: nextStatusMeta.color },
+            onClick: () => { setRowMenu(null); void runAction({ action: 'setTaskStatus', taskId: task.id, status: nextStatus }) },
+          }, h(nextStatusMeta.icon, { status: nextStatus, size: 14, 'aria-hidden': true }), statusActionLabel))
           items.push(h('div', { key: 'sep-status', className: 'dadp-menuSeparator', role: 'separator' }))
           if (!isSubtask) {
             items.push(h('button', {
