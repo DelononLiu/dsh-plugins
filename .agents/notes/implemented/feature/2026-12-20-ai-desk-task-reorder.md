@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 后续调整：`createTask` / `createSubtask` 改为插入 `tasks` 数组最前（新建显示在 sibling 第一位），不再追加末尾；见 [新任务 / 子任务创建后排在同级第一位](2026-12-20-ai-desk-new-task-first.md)。
+
 ## Problem
 
 项目和任务使用 `tasks` 数组顺序显示；新建任务只追加在末尾，用户不能调整顺序。需要能拖任务改变显示顺序，但**不能拖到其他项目**（跨项目仍走显式的「移动到项目…」），也不能借拖动改变父子关系。

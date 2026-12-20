@@ -314,7 +314,7 @@ export function applyAction(previous, action) {
     case 'createTask': {
       const project = findProject(state, requireString(action.projectId, '项目'))
       const title = requireString(action.title, '任务名称')
-      state.tasks.push({
+      state.tasks.unshift({
         id: 't_' + randomUUID(),
         projectId: project.id,
         parentTaskId: null,
@@ -335,7 +335,7 @@ export function applyAction(previous, action) {
       const parent = findTask(state, requireString(action.parentTaskId, '任务'))
       if (parent.parentTaskId !== null) throw new Error('子任务下不能再创建子任务')
       const title = requireString(action.title, '子任务名称')
-      state.tasks.push({
+      state.tasks.unshift({
         id: 't_' + randomUUID(),
         projectId: parent.projectId,
         parentTaskId: parent.id,

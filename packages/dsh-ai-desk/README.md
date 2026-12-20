@@ -61,6 +61,7 @@
 - `pinTask` / `unpinTask`：写/清任务 `pinnedAt`，不修改会话、状态或排序。
 - 新建会话草稿由 `buildTaskDraftPrompt(task, project)` 组合：任务标题 + 项目名 / 项目背景 + 任务目标 / 上下文 / 验收标准；空字段省略，全空时只剩任务标题；仍只填草稿不发送。
 - `reorderTask`（`taskId` / `targetTaskId` / `position: before|after`）：只允许同一 `projectId` 且同一 `parentTaskId` 的两个任务节点；在 `tasks` 数组里重排 sibling 顺序（数组顺序即显示顺序，无额外 order 字段）；拒绝跨项目、跨父级及无效 position。
+- 新建排序：`createTask` / `createSubtask` 把新节点插入 `tasks` 数组最前，所以在各自的同级列表里排第一（已有节点的相对顺序不变）；之后仍可用 `reorderTask` / 拖动重排。
 - 首次读盘缺失 = 空状态；损坏文件会改名为 `state.json.corrupt-<时间戳>`，不静默覆盖。
 
 ## 测试

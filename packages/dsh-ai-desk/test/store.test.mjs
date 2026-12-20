@@ -108,25 +108,26 @@ test('reorderTask reorders only same-project siblings; roots and subtasks are se
   const projectId = state.projects[0].id
   for (const title of ['a', 'b', 'c']) state = applyAction(state, { action: 'createTask', projectId, title })
   const titles = () => state.tasks.filter((task) => task.parentTaskId === null).map((task) => task.title)
-  assert.deepEqual(titles(), ['a', 'b', 'c'])
+  // New tasks are inserted first: creates a,b,c → c,b,a.
+  assert.deepEqual(titles(), ['c', 'b', 'a'])
   let a = state.tasks.find((task) => task.title === 'a')
   let b = state.tasks.find((task) => task.title === 'b')
   let c = state.tasks.find((task) => task.title === 'c')
   const before = structuredClone(state)
   state = applyAction(state, { action: 'reorderTask', taskId: c.id, targetTaskId: a.id, position: 'before' })
-  assert.deepEqual(titles(), ['c', 'a', 'b'])
-  assert.deepEqual(before.tasks.map((task) => task.title), ['a', 'b', 'c'])
+  assert.deepEqual(titles(), ['b', 'c', 'a'])
+  assert.deepEqual(before.tasks.map((task) => task.title), ['c', 'b', 'a'])
   state = applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: b.id, position: 'after' })
-  assert.deepEqual(titles(), ['c', 'b', 'a'])
+  assert.deepEqual(titles(), ['b', 'a', 'c'])
 
   state = applyAction(state, { action: 'createSubtask', parentTaskId: a.id, title: 'a1' })
   state = applyAction(state, { action: 'createSubtask', parentTaskId: a.id, title: 'a2' })
   const childTitles = () => state.tasks.filter((task) => task.parentTaskId === a.id).map((task) => task.title)
-  assert.deepEqual(childTitles(), ['a1', 'a2'])
+  assert.deepEqual(childTitles(), ['a2', 'a1'])
   const a1 = state.tasks.find((task) => task.title === 'a1')
   const a2 = state.tasks.find((task) => task.title === 'a2')
-  state = applyAction(state, { action: 'reorderTask', taskId: a2.id, targetTaskId: a1.id, position: 'before' })
-  assert.deepEqual(childTitles(), ['a2', 'a1'])
+  state = applyAction(state, { action: 'reorderTask', taskId: a1.id, targetTaskId: a2.id, position: 'before' })
+  assert.deepEqual(childTitles(), ['a1', 'a2'])
 
   state = applyAction(state, { action: 'createProject', name: 'other' })
   const otherProject = state.projects.find((project) => project.name === 'other')
@@ -135,6 +136,19 @@ test('reorderTask reorders only same-project siblings; roots and subtasks are se
   assert.throws(() => applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: otherTask.id, position: 'before' }), /只能在同一个项目内的同级任务之间排序/)
   assert.throws(() => applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: a1.id, position: 'before' }), /只能在同一个项目内的同级任务之间排序/)
   assert.throws(() => applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: b.id, position: 'middle' }), /无效的排序位置/)
+})
+
+test('new root tasks and subtasks are inserted first among their siblings', () => {
+  let state = setupProject()
+  const projectId = state.projects[0].id
+  state = applyAction(state, { action: 'createTask', projectId, title: 'older' })
+  state = applyAction(state, { action: 'createTask', projectId, title: 'newest' })
+  const roots = state.tasks.filter((task) => task.parentTaskId === null)
+  assert.deepEqual(roots.map((task) => task.title), ['newest', 'older'])
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: roots[0].id, title: 'first child' })
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: roots[0].id, title: 'newer child' })
+  const children = state.tasks.filter((task) => task.parentTaskId === roots[0].id)
+  assert.deepEqual(children.map((task) => task.title), ['newer child', 'first child'])
 })
 
 test('moveTask carries its subtasks and their sessions; a subtask cannot move', () => {
