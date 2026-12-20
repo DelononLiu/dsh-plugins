@@ -37,3 +37,5 @@ Status: implemented
 - `package.json` 的 `dsh.client.inject` 从空列表补齐为实际消费的官方 client 包（conversation / layout / session / sidebar / sidebar-right），加载顺序由此确定；`engines.dsh` 不变（右 Sidebar 自 0.2.x 起在基线内核内）。
 - 分支按钮依赖宿主 `git` 与回环 `/branch` 路由；失败时静默回退为面板标题文案，不报错、不挡输入。
 - 右侧边栏 tab 与左侧栏 `main` 面板可同时打开，各自轮询；后续若要合并入口，只需删掉 `sidebar.panellist` + `main` 两处注册。
+
+2026-12-20：左侧栏 `sidebar.panellist` 与 root `main` 面板已移除（右侧边栏 tab 与输入框分支按钮保留），见 [ai-desk-workbench-entry](2026-12-20-ai-desk-workbench-entry.md)。

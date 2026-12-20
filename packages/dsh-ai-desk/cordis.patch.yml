@@ -1,0 +1,7 @@
+# Bundle layer for dsh-ai-desk.
+#
+# One Host row makes the package a bundle (so the plugin manager can list and
+# toggle it). The browser half is declared in package.json under `dsh.client`.
+- insert:
+    - id: dsh-ai-desk
+      name: 'dsh-ai-desk'

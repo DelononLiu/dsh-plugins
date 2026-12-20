@@ -11,7 +11,7 @@ DSH（DeepSeek Harness）是内核，本仓库是**插件 monorepo**：能力全
 ## 仓库布局
 
 ```
-packages/   自研插件（当前：dsh-focus-session · dsh-show-me · dsh-quick-nav（保留不加载）为 TS 包；dsh-remote-dev · dsh-source-control · dsh-ai-project 为纯 ESM JS、无构建步骤，test 用 node --test）
+packages/   自研插件（当前：dsh-focus-session · dsh-show-me 为 TS 包；dsh-remote-dev · dsh-source-control · dsh-ai-project · dsh-ai-desk 为纯 ESM JS、无构建步骤，test 用 node --test）
 vendored/   社区插件清单（npm 安装 + lock 锁版本；见 Vendoring policy）
 scripts/    bootstrap（SSH 引导装最小 agent）+ 运维与闸门脚本（dsh-profile.sh 实例启停 · dsh-registry.mjs 实例注册表 · verify-skills.sh · verify-kernel-upgrade.sh · tests/ 自测）
 docs/       architecture.md（spec，含开放问题 §9）· community-reference.md（分层社区调研）· research/
@@ -34,7 +34,7 @@ pnpm test         # pnpm -r test
 
 ```
 业务 app（功能应用）        dsh-ai-project（自研工作流：`/task` 命令面 + `/task_list`/`/task_show` 直接命令 + `task_list`/`task_show` 模型工具，人侧定义/派发/判定；状态只在 tasks/*.md 的 turn，经 ctx.fs 读写；命令结果不进模型，start 默认起子 Agent 并把结果回传当前会话（也可创建 Task 专属会话/注入当前会话））· 无 vendored 成员（task-board/ssh/git-graph/skill-explorer 与 dst-agent-teams 均 2026-09-26 移除；协作编排改用官方 agent-team）
-UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-quick-nav（顶部区域，保留但不加载）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
+UI                         dsh-focus-session（侧栏关注区：置顶/活跃/标签）· dsh-show-me（消息内复杂内容呈现）· dsh-ai-desk（侧栏「工作台」入口，占位页）· 各界面（vendored UI 应用已移除：UI = 官方原生 + 自研消费层；无皮肤）
 管理组件                    dsh-console（档案/生命周期/部署编排/inbox + **内置通信面**：发现/心跳·事件总线·鉴权·控制指令，升级回滚为遗留项）
 系统                        dsh-user（身份）· 认证网关（社区 clarknu/dsh-gateway，2026-09-26 起不内置实例——独立部署为 backlog）· LLM 记忆（社区 dsh-memento，选定未接入）
 适配层（执行面）           dsh-remote-dev（远程开发）——WSL/SSH 统一设备模型 + 设置页「远程开发」+ 右栏远程文件浏览（悬停预览）+ `rd_*` 执行工具（常驻 shell/读写编辑/列表）+ ~/.ssh/config 导入与生效连接诊断 + **Remote SSH 会话模式**（挂载目录 + preset 内标准 bash/read/write/edit/grep/glob）+ **官方 Files 面板与侧栏终端跟随远程工作区** + **composite ctx.fs**（mount 路径/target 读写远端）；**会话执行面已就绪**，剩余为变更监听/内容搜索、选择器集成/后台任务/护栏（内核 ≥0.2.2-rc.5）；旧 WSL/SSH 桥源码已删（2026-10-31 包删除、2026-11-29 桌面 profile 卸载），由 remote-dev 接管
@@ -71,10 +71,10 @@ UI                         dsh-focus-session（侧栏关注区：置顶/活跃/�
   | web4 | `~/.dsh-web4` | `DSH_HOME=~/.dsh-web4 dsh --profile web4 --no-open` | 3084 | instance 角色（`DSH_CHANNEL_ID=web4`） |
   | daemon | `~/.dsh`（**与 web 同一 home 的另一个 profile**：`~/.dsh/profiles/daemon`） | `DSH_HOME=~/.dsh dsh --profile daemon`（headless；**管理端启动时自启** = `launch[host-master].autoStart`） | 控制口 3089（无 web） | 总控主机守护 `host-master`（`hostId: 'master'`；多机经 hub/worker **出站拉取**，broker 已退场） |
 
-  实例矩阵权威源 = **管理端 web（3080 profile）**（`dsh-console.launch` 配置，cordis.patch.yml）；quick-nav/console 从 `DSH_CONSOLE_ADDR` 拉实例表。启动脚本见 `scripts/dsh-profile.sh`（`start|stop|restart daemon` 亦可，共享 home 不构成障碍：进程定位按 home + profile 双匹配）。
+  实例矩阵权威源 = **管理端 web（3080 profile）**（`dsh-console.launch` 配置，cordis.patch.yml）；console 从 `DSH_CONSOLE_ADDR` 拉实例表。启动脚本见 `scripts/dsh-profile.sh`（`start|stop|restart daemon` 亦可，共享 home 不构成障碍：进程定位按 home + profile 双匹配）。
   登录入口（0.1.7）：官方 `dsh web` 每次启动打印 `?token=`——浏览器访问换 30 天 cookie 会话（官方 client-connection BrowserAuth，无用户/角色）。**认证网关（社区 clarknu/dsh-gateway）已于 2026-09-26 下架，实例只走官方 token 登录**（此前的卡点：官方 BrowserAuth fence 挡 gateway 反代，登录成功也 401）——独立部署 + 官方会话桥为 backlog（见 `.agents/notes/proposed/architecture/2026-09-03-alpha5-auth-official-token-vs-user-login.md`）。**网关不随 dsh 实例启动**（2026-09 定：多实例应共享**单一**网关，实例内置会各自抢端口/职责错位）——独立部署为 backlog，就位前实例仅官方 token 登录（见 `.agents/notes/implemented/architecture/2026-09-05-gateway-standalone-deployment.md`）。8080 HTTP 反代已移除（与 3082 重复）。
 - **🔴 3080 是常驻 GUI + 管理端，动它要有意识**（2026-09 修订；此前为"只读不改"禁令）：3080 = `~/.dsh` 的 `web` profile，现装 `dsh-console`（role: console，内置通信面），是**实例矩阵权威源**。**重启 3080 会断开当前 GUI/agent 会话**——`stop|restart web` 与改 `~/.dsh/profiles/web` 配置都按"会掉线"对待，必要时由用户执行。`~/.dsh` 下的 `daemon` profile 同理受管（与 web 平级，headless）。测试实例仍一律走独立 DSH_HOME + 独立端口（3082/3083/3084），不拿 3080 做试验。
-- **client 构建**：声明 dsh.client 的插件必须产出 `lib/client.js`（官方 ModuleLoader closure 格式）——`scripts/build-client.mjs`（esbuild）生成，已接入 5 个包（dsh-console / dsh-focus-session / dsh-quick-nav / dsh-show-me / dsh-user）。
+- **client 构建**：TS 包声明 dsh.client 时由 `scripts/build-client.mjs`（esbuild）产出 `lib/client.js`（官方 ModuleLoader closure 格式），已接入 dsh-focus-session / dsh-show-me；纯 ESM JS 插件（dsh-source-control / dsh-ai-desk 等）直接提供 `client.js`，无构建步骤。
 
 ## 插件包形态（Conventions）
 
@@ -97,7 +97,7 @@ UI                         dsh-focus-session（侧栏关注区：置顶/活跃/�
 - **main 保持稳定基线**：小改动/文档可直接在 main 提交（原子、单功能）；**大功能（跨多文件/多提交）一律走 worktree 分支**，分支命名 `feat/<功能名>`。
 - 功能完成自检（typecheck/测试/文档/Agent Note）后合入，合入 = 一个功能单元（见"提交规则"）。
 - 注意：worktree 是独立目录，各自 `pnpm install`（node_modules 不共享）。
-- **依赖链串行开发**（2026-08 定）：**有依赖关系的插件不能同时开 worktree**——worktree 隔离使上层看不到下层的未合入改动。依赖链必须串行：先底层（合入 main）再上层（开新 worktree）。依赖链：dsh-user → dsh-console（内置通信面，含 console-ui client 半区）→ dsh-quick-nav（type-only 依赖 dsh-console；保留但不加载）；**dsh-focus-session / dsh-show-me 独立无依赖**。无依赖关系的插件可并行。
+- **依赖链串行开发**（2026-08 定）：**有依赖关系的插件不能同时开 worktree**——worktree 隔离使上层看不到下层的未合入改动。依赖链必须串行：先底层（合入 main）再上层（开新 worktree）。依赖链：dsh-user → dsh-console（内置通信面，含 console-ui client 半区）；**dsh-focus-session / dsh-show-me / dsh-ai-desk 独立无依赖**。无依赖关系的插件可并行。
 - **三条链与闸门**（2026-09 定）：元原则 = **机械闸门 > 人的自觉 / 模型自洽叙事**——流程文字本身不产生闸门，能机械判定的必须落成命令。正向链 = 拷问（`grilling`，含本项目高危种子清单）→ 规格 → 实施 → **验证**（`dsh-pre-push-checks`；内核升级另加 `scripts/verify-kernel-upgrade.sh`）→ 发布；反向链 = 故障 → **污染判定**（`diagnosing-bugs` Phase 0）→ 干净现场构造反馈环 / 受污染现场走 `dsh-incident-forensics`（A–F + 七条铁律，非破坏性快照落在 `refs/forensics/<ts>`）；**加固链** = 既有组件"毛病很多"时走 `dsh-component-hardening`（目标可判定化 → 只读取证 → 成因归类 → 分批排序 → **先红后绿** → 收口回灌）——方案即批次表，每批可独立合入与回滚。约束分三类：**机械闸门**（命令有输出即失败）/ 结构化约束（格式·清单，可 lint 需人判）/ 纯判断——不把纯判断伪装成闸门。三条链**共用同一份高危种子清单**：拷问产出的高危面就是排错优先怀疑的对象，事故与加固结论回灌同一清单（同一提交内更新），不各自漂移。方法论与收紧见 [.agents/notes/implemented/process/2026-09-13-aicoding-methodology.md](.agents/notes/implemented/process/2026-09-13-aicoding-methodology.md)。
 
 ## 派发编辑型 subagent（编辑护栏）

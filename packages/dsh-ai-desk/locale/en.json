@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Workbench",
+    "description": "The personal AI IDE workbench entry: opens the workbench page from the left sidebar. This slice provides the entry and page shell; tasks, runtime state, and projects come next.",
+    "detail": "docs/DETAIL.md"
+  }
+}
