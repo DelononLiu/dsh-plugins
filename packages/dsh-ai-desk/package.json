@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "main": "index.js",
-  "description": "Personal AI IDE workbench: the sidebar 工作台 entry and its page shell.",
+  "description": "Workbench: the sidebar 工作台 entry and its page shell.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",

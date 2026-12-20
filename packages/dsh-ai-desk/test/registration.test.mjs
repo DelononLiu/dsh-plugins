@@ -87,4 +87,5 @@ test('client registers the 工作台 panellist entry and its page', async () => 
   const rendered = JSON.stringify(tree)
   assert.match(rendered, /"data-ai-desk"\s*:\s*"page"/)
   assert.match(rendered, /工作台/)
+  assert.doesNotMatch(rendered, /个人 AI IDE/)
 })

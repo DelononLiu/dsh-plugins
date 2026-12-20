@@ -22,7 +22,6 @@ window.__ModuleLoader__.load({
 
     const zh = {
       'panel.title': '工作台',
-      'page.eyebrow': '个人 AI IDE',
       'page.heading': '工作台',
       'page.lead': '这里会汇聚你现在要处理的事。',
       'page.statusTitle': '入口已接通',
@@ -31,7 +30,6 @@ window.__ModuleLoader__.load({
 
     const en = {
       'panel.title': 'Workbench',
-      'page.eyebrow': 'Personal AI IDE',
       'page.heading': 'Workbench',
       'page.lead': 'The things you need to handle now will live here.',
       'page.statusTitle': 'Entry is wired',
@@ -41,8 +39,7 @@ window.__ModuleLoader__.load({
     const CSS = `
 .dad-root{box-sizing:border-box;height:100%;overflow:auto;padding:40px 32px;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328)}
 .dad-shell{max-width:720px;margin:0 auto}
-.dad-eyebrow{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dad-heading{margin:9px 0 0;font-size:26px;font-weight:600;line-height:1.3}
+.dad-heading{margin:0;font-size:26px;font-weight:600;line-height:1.3}
 .dad-lead{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--dsw-alias-label-secondary,#57606a)}
 .dad-status{margin-top:28px;padding:16px 18px;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.02))}
 .dad-statusTitle{font-size:13px;font-weight:600}
@@ -103,7 +100,6 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'dad-shell' },
-          h('div', { className: 'dad-eyebrow' }, t('page.eyebrow')),
           h('h1', { className: 'dad-heading' }, t('page.heading')),
           h('p', { className: 'dad-lead' }, t('page.lead')),
           h(
