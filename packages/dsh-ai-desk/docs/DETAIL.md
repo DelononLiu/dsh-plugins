@@ -8,6 +8,7 @@
   - 树：项目 → 任务 →（可选）子任务；每个任务/子任务最多绑一个 `sessionId`，**不单独渲染会话行**。工作区仍由 `session.cwd` 派生，但任务/子任务名字后不显示工作区（避免噪声；选会话下拉里还用 `workspaceOf` 标注）。
   - 图标/交互对齐官方工作区：项目行叠层 `IconLayersOutlineRegular`；任务/子任务行左侧是**自绘 16px 圆角方框状态图标**：待办灰色空框、进行中蓝色空框（10% 蓝色底）、已完成绿色实心方框 + 白勾；有子任务的根任务 hover 行首换成官方 `IconTriangleRightFillRegular`（16px lead 槽、展开时 rotate 90°），只有这个箭头负责展开/收起子任务。任务状态用 `⋯` 菜单的单个「下一步」动作切换：待办→标记为进行中、进行中→标记为已完成、已完成→重新打开（待办）；默认 todo。
   - 点击项目行整行展开/收起任务；点击任务/子任务行其余区域直接打开它绑定的会话（`ctx.uiWorkspace.openSession`），没有会话就打开选择框。右侧操作区默认隐藏，hover / 键盘 focus 才显示：项目 `⋯` + 新建任务、任务 `⋯` + 新建子任务、子任务 `⋯`。
+  - 拖动排序：根任务在同项目内、子任务在同一 `parentTaskId` 下可拖动重排；行 `draggable`（button/input 上按下不启动），拖动时 `dadp-dragging` 降透明度、合法目标按指针上半/下半显示 `dadp-dropBefore` / `dadp-dropAfter` 2px 蓝色插入线。跨项目/跨父级/根↔子任务不 `preventDefault`，不能 drop；drop 调 `reorderTask`，只改 sibling 顺序，不动 projectId/parentTaskId/sessionId/status。
   - 项目行名字后保留 `.dadp-resting` 的 `.dadp-progress`：`已完成 / 总数`（统计项目下全部任务节点，含子任务；无任务 `0/0`），hover 时让位给动作按钮。
   - 新建/增加图标（用户选定）：新建项目 = `IconAppsAddOutlineRegular`；新建任务/子任务 = `IconListPenOutlineRegular`；选择会话 = `IconLinkOutlineRegular`。
   - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务和子任务（子任务缩进）。未关联的调 `linkSession`，已关联的调 `moveSession`（一步改绑，目标节点原有会话解除关联）。
@@ -18,7 +19,7 @@
 - 项目行 `⋯`：新建任务、重命名项目…、删除项目…；根任务行 `⋯`：新建子任务、重命名任务…、选择/更换会话…、解除会话关联、移动到项目…、删除任务…；子任务行 `⋯`：重命名子任务…、选择/更换会话…、解除会话关联、删除子任务…。
 - 重命名/删除走弹窗：输入框自动全选、回车确认；删除有确认，项目删除级联其所有任务和子任务（会话、工作区不删）；根任务删除级联子任务；移动根任务会带子任务一起走，会话关联保留（`moveTask`）。
 - 项目 / 任务 / 子任务行的 `onContextMenu` 打开和 `⋯` 同一个浮层（`rowMenu` 状态共用），位置锚定鼠标；键盘触发的 contextmenu（clientX/clientY 为 0）回退到行内位置；`preventDefault` 阻止浏览器菜单，且不触发左键行为。
-- State v3：`parentTaskId`（一层子任务）、单个 `sessionId`、`status`（todo/doing/done，默认 todo）。读 v1 自动迁移为 v2（旧任务第一个会话留作主会话，多余会话生成 `子任务 N`），v2→v3 补 status 默认 todo；写动作后落盘为 v3。`moveSession` 改绑到目标节点（目标原会话解除关联）；`setTaskStatus` 改状态。
+- State v3：`parentTaskId`（一层子任务）、单个 `sessionId`、`status`（todo/doing/done，默认 todo）。读 v1 自动迁移为 v2（旧任务第一个会话留作主会话，多余会话生成 `子任务 N`），v2→v3 补 status 默认 todo；写动作后落盘为 v3。`moveSession` 改绑到目标节点（目标原会话解除关联）；`setTaskStatus` 改状态；`reorderTask` 只在同一 projectId + parentTaskId 的 sibling 内按 before/after 重排 `tasks` 数组（数组顺序即显示顺序），不改其它字段。
 
 ## 没做 / 边界
 
@@ -27,7 +28,7 @@
 - 不改官方 `sidebar.workspaces`（工作区浏览器）：它照旧渲染；同一会话会同时出现在项目区（任务下）与官方工作区列表里，是同一对象的两个入口。
 - 项目区没有改写工作区 registry，也不改变会话的 cwd / 权限边界。
 - 临时会话仍从官方工作区列表进入，不在项目区。
-- Shell 外壳（新建项目/任务/子任务输入框、选会话 select）是最小样式；没有虚拟列表、全文搜索、拖拽；暂不自动新建空白会话。
+- Shell 外壳（新建项目/任务/子任务输入框、选会话 select）是最小样式；没有虚拟列表、全文搜索；暂不自动新建空白会话。
 
 ## 涉及的官方扩展点
 

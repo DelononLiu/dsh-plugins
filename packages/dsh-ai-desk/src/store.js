@@ -228,15 +228,17 @@ function findTask(state, taskId) {
  * Apply one state action without mutating the input.
  *
  * Actions: createProject, renameProject, deleteProject, createTask,
- * createSubtask, renameTask, setTaskStatus, deleteTask, moveTask, linkSession,
- * moveSession, unlinkSession.
+ * createSubtask, renameTask, setTaskStatus, reorderTask, deleteTask, moveTask,
+ * linkSession, moveSession, unlinkSession.
  *
  * A task node has one `sessionId` slot. linkSession replaces the task's
  * previous session (the old session is unlinked, not deleted) and rejects a
  * session owned by another task; moveSession does the one-step reassignment
  * used by the session context menu. moveTask only accepts a top-level task
  * and carries its subtasks to the target project. Deleting a task also deletes
- * its subtasks; deleting a project deletes all of its task nodes.
+ * its subtasks; deleting a project deletes all of its task nodes. reorderTask
+ * only reorders siblings with the same projectId and parentTaskId — it can
+ * never change a task’s project, parent, session or status.
  *
  * @param {{version:number, projects:object[], tasks:object[]}} previous state.
  * @param {{action:string} & Record<string, unknown>} action action payload.
@@ -314,6 +316,22 @@ export function applyAction(previous, action) {
       if (!TASK_STATUSES.includes(action.status)) throw new Error('无效的任务状态')
       task.status = action.status
       task.updatedAt = at
+      return state
+    }
+    case 'reorderTask': {
+      const task = findTask(state, requireString(action.taskId, '任务'))
+      const target = findTask(state, requireString(action.targetTaskId, '目标任务'))
+      if (action.position !== 'before' && action.position !== 'after') throw new Error('无效的排序位置')
+      if (task.id === target.id) return state
+      if (task.projectId !== target.projectId || task.parentTaskId !== target.parentTaskId) {
+        throw new Error('只能在同一个项目内的同级任务之间排序')
+      }
+      const moving = state.tasks.find((candidate) => candidate.id === task.id)
+      state.tasks = state.tasks.filter((candidate) => candidate.id !== task.id)
+      const targetIndex = state.tasks.findIndex((candidate) => candidate.id === target.id)
+      if (targetIndex === -1) throw new Error('找不到目标任务')
+      state.tasks.splice(targetIndex + (action.position === 'after' ? 1 : 0), 0, moving)
+      moving.updatedAt = at
       return state
     }
     case 'moveTask': {
