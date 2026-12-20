@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       IconUnarchiveOutlineRegular,
       useRowDragPreview,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
-    const { useEffect, useReducer, useRef, useState } = React
+    const { useEffect, useLayoutEffect, useReducer, useRef, useState } = React
 
     const NS = 'aiDesk'
     const PANEL_ID = 'ai-desk'
@@ -370,7 +370,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 .dadp-modalCancel{height:30px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
 .dadp-modalCancel:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dadp-menuLayer{position:fixed;inset:0;z-index:10002}
-.dadp-rowMenu{position:absolute;display:flex;flex-direction:column;min-width:168px;padding:5px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);box-shadow:0 8px 28px rgba(0,0,0,.16);font-size:13px;line-height:20px}
+.dadp-rowMenu{position:absolute;display:flex;flex-direction:column;min-width:168px;padding:5px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);box-shadow:0 8px 28px rgba(0,0,0,.16);font-size:13px;line-height:20px;overflow-y:auto;overscroll-behavior:contain}
 .dadp-menuItem{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:var(--dsw-radius-sm,5px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .dadp-menuItem:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dadp-menuItem:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -561,6 +561,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [searchExpanded, setSearchExpanded] = useState(false)
       const searchRootRef = useRef(null)
       const searchInputRef = useRef(null)
+      const rowMenuRef = useRef(null)
       const dragSourceIdRef = useRef(null)
       const dropTargetRef = useRef(null)
       const dragPreview = useRowDragPreview('dadp-dragPreview', DRAG_PREVIEW_PROPERTIES)
@@ -605,6 +606,36 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         window.addEventListener(STATE_EVENT, onStateChanged)
         return () => window.removeEventListener(STATE_EVENT, onStateChanged)
       }, [])
+
+      useLayoutEffect(() => {
+        if (rowMenu === null || rowMenu.measured === true || rowMenu.anchor === undefined) return
+        const menu = rowMenuRef.current
+        if (menu === null) return
+        const rect = menu.getBoundingClientRect()
+        const width = rect.width
+        const height = rect.height
+        const margin = 8
+        const gap = 4
+        const viewportWidth = window.innerWidth
+        const viewportHeight = window.innerHeight
+        const anchorPoint = rowMenu.anchor
+        const x = Math.max(margin, Math.min(anchorPoint.type === 'rect' ? anchorPoint.left : anchorPoint.x,
+          viewportWidth - width - margin))
+        const place = (anchorTop, anchorBottom) => {
+          const below = anchorBottom + gap
+          const above = anchorTop - height - gap
+          if (below + height <= viewportHeight - margin) return { y: below, maxHeight: null }
+          if (above >= margin) return { y: above, maxHeight: null }
+          const spaceBelow = Math.max(0, viewportHeight - margin - below)
+          const spaceAbove = Math.max(0, anchorTop - gap - margin)
+          if (spaceBelow >= spaceAbove) return { y: below, maxHeight: spaceBelow }
+          return { y: margin, maxHeight: spaceAbove }
+        }
+        const placed = anchorPoint.type === 'rect'
+          ? place(anchorPoint.top, anchorPoint.bottom)
+          : place(anchorPoint.y, anchorPoint.y)
+        setRowMenu({ ...rowMenu, x, y: Math.max(margin, placed.y), maxHeight: placed.maxHeight, measured: true })
+      }, [rowMenu])
 
       useEffect(() => {
         if (rowMenu === null && renameTarget === null && deleteTarget === null && moveTaskId === null) return undefined
@@ -1005,24 +1036,21 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 
       const openRowMenu = (event, kind, id, title, point = null) => {
         event.stopPropagation()
-        const menuWidth = 180
-        const estimatedHeight = kind === 'task' ? 450 : 240
+        const margin = 8
+        let anchor
         let x
         let y
         if (point === null) {
           const rect = event.currentTarget.getBoundingClientRect()
-          x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8))
-          const below = rect.bottom + 4
-          y = below + estimatedHeight > window.innerHeight
-            ? Math.max(8, rect.top - estimatedHeight - 4)
-            : below
+          anchor = { type: 'rect', top: rect.top, bottom: rect.bottom, left: rect.left }
+          x = Math.max(margin, Math.min(rect.right - 180, window.innerWidth - 188))
+          y = Math.max(margin, rect.bottom + 4)
         } else {
-          x = Math.max(8, Math.min(point.x, window.innerWidth - menuWidth - 8))
-          y = point.y + estimatedHeight + 4 > window.innerHeight
-            ? Math.max(8, point.y - estimatedHeight)
-            : point.y + 4
+          anchor = { type: 'point', x: point.x, y: point.y }
+          x = Math.max(margin, Math.min(point.x, window.innerWidth - 188))
+          y = Math.max(margin, point.y + 4)
         }
-        setRowMenu({ kind, id, title, x, y })
+        setRowMenu({ kind, id, title, x, y, anchor })
       }
 
       const openRowContextMenu = (event, kind, id, title) => {
@@ -1356,10 +1384,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           },
           h('style', null, TASK_MODAL_CSS),
           h('div', {
+            ref: rowMenuRef,
             className: 'dadp-rowMenu',
             role: 'menu',
             'aria-label': rowMenu.kind === 'project' ? '项目菜单' : (task.parentTaskId === null ? '任务菜单' : '子任务菜单'),
-            style: { left: rowMenu.x + 'px', top: rowMenu.y + 'px' },
+            style: {
+              left: rowMenu.x + 'px',
+              top: rowMenu.y + 'px',
+              maxHeight: typeof rowMenu.maxHeight === 'number' ? Math.max(0, rowMenu.maxHeight) + 'px' : undefined,
+            },
           }, items),
         ))
       }

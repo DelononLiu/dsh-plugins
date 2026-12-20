@@ -100,3 +100,12 @@ test('non-running runtime states stay as right-side badges; unassigned sessions 
   assert.match(source, /等待审批/u)
   assert.match(source, /completionUnread/u)
 })
+
+test('row menu placement measures the rendered menu instead of fixed height guesses', () => {
+  assert.match(source, /useLayoutEffect\(/u)
+  assert.match(source, /rowMenu\.measured === true/u)
+  assert.match(source, /const placed = anchorPoint\.type === 'rect'/u)
+  assert.match(source, /maxHeight: typeof rowMenu\.maxHeight === 'number'/u)
+  assert.match(source, /overflow-y:auto;overscroll-behavior:contain/u)
+  assert.doesNotMatch(source, /estimatedHeight/u)
+})
