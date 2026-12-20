@@ -21,6 +21,14 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    const {
+      IconChecklistOutlineRegular,
+      IconCloseOutlineRegular,
+      IconFolderCloseRegular,
+      IconFolderOpenRegular,
+      IconPlusOutlineRegular,
+      IconTriangleRightFillRegular,
+    } = require('@deepseek-ai/dsh-client-ui-primitives')
     const { useEffect, useReducer, useState } = React
 
     const NS = 'aiDesk'
@@ -85,20 +93,37 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-iconBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-[data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:4px;min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px)}
+[data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,6px);min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px);cursor:pointer;outline:none}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+[data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 [data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
 [data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
 [data-dsh-ai-desk-projects] .dadp-sessionRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
-[data-dsh-ai-desk-projects] .dadp-caret{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;cursor:pointer}
-[data-dsh-ai-desk-projects] .dadp-caret:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-[data-dsh-ai-desk-projects] .dadp-sessionGlyph{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-lead{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-leadBase{display:inline-flex;align-items:center;justify-content:center}
+[data-dsh-ai-desk-projects] .dadp-leadArrow{display:none;align-items:center;justify-content:center}
+[data-dsh-ai-desk-projects] .dadp-arrowOpen{transform:rotate(90deg);transition:transform 150ms var(--ds-ease-in-out)}
+@media (hover:hover){
+  [data-dsh-ai-desk-projects] .dadp-projectRow:hover .dadp-leadBase,
+  [data-dsh-ai-desk-projects] .dadp-taskRow:hover .dadp-leadBase{display:none}
+  [data-dsh-ai-desk-projects] .dadp-projectRow:hover .dadp-leadArrow,
+  [data-dsh-ai-desk-projects] .dadp-taskRow:hover .dadp-leadArrow{display:inline-flex}
+  [data-dsh-ai-desk-projects] .dadp-row:hover .dadp-actions{display:inline-flex}
+  [data-dsh-ai-desk-projects] .dadp-row:hover .dadp-resting{display:none}
+}
+html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus-within .dadp-actions{display:inline-flex}
+html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus-within .dadp-resting{display:none}
+@media (hover:none){
+  [data-dsh-ai-desk-projects] .dadp-actions{display:inline-flex}
+  [data-dsh-ai-desk-projects] .dadp-resting{display:none}
+}
+[data-dsh-ai-desk-projects] .dadp-sessionGlyph{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-sessionGlyph svg{display:block}
 [data-dsh-ai-desk-projects] .dadp-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-dsh-ai-desk-projects] .dadp-count{flex:none;min-width:12px;text-align:right;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-sessionTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-dsh-ai-desk-projects] .dadp-actions{display:none;flex:none;align-items:center;gap:2px}
+[data-dsh-ai-desk-projects] .dadp-resting{flex:none;display:inline-flex;align-items:center}
 [data-dsh-ai-desk-projects] .dadp-empty{padding:2px 12px 4px calc(var(--dsh-sidebar-row-padding,12px) + 26px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
-[data-dsh-ai-desk-projects] .dadp-sessionBtn{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
-[data-dsh-ai-desk-projects] .dadp-sessionTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-dsh-ai-desk-projects] .dadp-chip{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8c959f);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04))}
 [data-dsh-ai-desk-projects] .dadp-inputRow{padding:0 8px 4px calc(var(--dsh-sidebar-row-padding,12px) + 18px)}
 [data-dsh-ai-desk-projects] .dadp-input{box-sizing:border-box;width:100%;height:26px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px;outline:none}
@@ -244,6 +269,15 @@ window.__ModuleLoader__.load({
         { name: SESSION_MENU_SLOT, id: 'dsh-ai-desk/task-link', order: 600 },
         SessionMenuLinkItem,
       ))
+    }
+
+    /** Row-level Enter/Space handling; action buttons keep their own keys. */
+    function activateRowKey(event, action) {
+      if (event.target !== event.currentTarget) return
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        action()
+      }
     }
 
     /**
@@ -422,47 +456,54 @@ window.__ModuleLoader__.load({
       const renderSession = (task, sessionId) => {
         const title = titleOf(sessionId)
         const workspace = workspaceOf(sessionId)
+        const open = () => { ctx.uiWorkspace.openSession(sessionId) }
         return h(
           'div',
-          { key: sessionId, className: 'dadp-row dadp-sessionRow' },
+          {
+            key: sessionId,
+            className: 'dadp-row dadp-sessionRow',
+            role: 'treeitem',
+            tabIndex: 0,
+            onClick: open,
+            onKeyDown: (event) => activateRowKey(event, open),
+          },
           h(
-            'button',
-            {
-              type: 'button',
-              className: 'dadp-sessionBtn',
-              title,
-              onClick: () => { ctx.uiWorkspace.openSession(sessionId) },
-            },
+            'span',
+            { className: 'dadp-sessionGlyph', 'aria-hidden': true },
             h(
-              'span',
-              { className: 'dadp-sessionGlyph', 'aria-hidden': true },
-              h(
-                'svg',
-                {
-                  width: 12,
-                  height: 12,
-                  viewBox: '0 0 16 16',
-                  fill: 'none',
-                  stroke: 'currentColor',
-                  strokeWidth: 1.2,
-                  strokeLinecap: 'round',
-                  strokeLinejoin: 'round',
-                  focusable: false,
-                },
-                h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
-              ),
+              'svg',
+              {
+                width: 12,
+                height: 12,
+                viewBox: '0 0 16 16',
+                fill: 'none',
+                stroke: 'currentColor',
+                strokeWidth: 1.2,
+                strokeLinecap: 'round',
+                strokeLinejoin: 'round',
+                focusable: false,
+              },
+              h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
             ),
-            h('span', { className: 'dadp-sessionTitle' }, title),
           ),
-          workspace === '' ? null : h('span', { className: 'dadp-chip', title: workspace }, workspace),
-          h('button', {
-            type: 'button',
-            className: 'dadp-iconBtn',
-            title: '从任务解除关联',
-            'aria-label': `从任务解除关联：${title}`,
-            disabled: busy,
-            onClick: () => { void runAction({ action: 'unlinkSession', taskId: task.id, sessionId }) },
-          }, '×'),
+          h('span', { className: 'dadp-sessionTitle', title }, title),
+          workspace === '' ? null : h(
+            'span',
+            { className: 'dadp-resting' },
+            h('span', { className: 'dadp-chip', title: workspace }, workspace),
+          ),
+          h(
+            'span',
+            { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+            h('button', {
+              type: 'button',
+              className: 'dadp-iconBtn',
+              title: '从任务解除关联',
+              'aria-label': `从任务解除关联：${title}`,
+              disabled: busy,
+              onClick: () => { void runAction({ action: 'unlinkSession', taskId: task.id, sessionId }) },
+            }, h(IconCloseOutlineRegular, { size: 14 })),
+          ),
         )
       }
 
@@ -604,24 +645,44 @@ window.__ModuleLoader__.load({
           { key: task.id, className: 'dadp-task' },
           h(
             'div',
-            { className: 'dadp-row dadp-taskRow' },
-            h('button', {
-              type: 'button',
-              className: 'dadp-caret',
-              title: isOpen ? '收起会话' : '展开会话',
+            {
+              className: 'dadp-row dadp-taskRow',
+              role: 'treeitem',
+              tabIndex: 0,
               'aria-expanded': isOpen,
-              'aria-label': `${isOpen ? '收起' : '展开'}任务「${task.title}」的会话`,
               onClick: () => toggleTask(task.id),
-            }, isOpen ? '▾' : '▸'),
+              onKeyDown: (event) => activateRowKey(event, () => toggleTask(task.id)),
+            },
+            h(
+              'span',
+              { className: 'dadp-lead' },
+              h(
+                'span',
+                { className: 'dadp-leadBase' },
+                h(IconChecklistOutlineRegular, { 'aria-hidden': true }),
+              ),
+              h(
+                'span',
+                { className: 'dadp-leadArrow' },
+                h(IconTriangleRightFillRegular, {
+                  className: isOpen ? 'dadp-arrowOpen' : undefined,
+                  'aria-hidden': true,
+                }),
+              ),
+            ),
             h('span', { className: 'dadp-name', title: task.title }, task.title),
-            h('button', {
-              type: 'button',
-              className: 'dadp-iconBtn',
-              title: '关联会话',
-              'aria-label': `为任务「${task.title}」关联会话`,
-              disabled: busy,
-              onClick: () => openPicker(task.id, isOpen),
-            }, '+'),
+            h(
+              'span',
+              { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+              h('button', {
+                type: 'button',
+                className: 'dadp-iconBtn',
+                title: '关联会话',
+                'aria-label': `为任务「${task.title}」关联会话`,
+                disabled: busy,
+                onClick: () => openPicker(task.id, isOpen),
+              }, h(IconPlusOutlineRegular, { size: 14 })),
+            ),
           ),
           isOpen === false ? null : h(
             'div',
@@ -650,25 +711,44 @@ window.__ModuleLoader__.load({
           { key: project.id, className: 'dadp-project' },
           h(
             'div',
-            { className: 'dadp-row dadp-projectRow' },
-            h('button', {
-              type: 'button',
-              className: 'dadp-caret',
-              title: collapsed ? '展开项目' : '收起项目',
+            {
+              className: 'dadp-row dadp-projectRow',
+              role: 'treeitem',
+              tabIndex: 0,
               'aria-expanded': !collapsed,
-              'aria-label': `${collapsed ? '展开' : '收起'}项目「${project.name}」`,
               onClick: () => toggleProject(project.id),
-            }, collapsed ? '▸' : '▾'),
+              onKeyDown: (event) => activateRowKey(event, () => toggleProject(project.id)),
+            },
+            h(
+              'span',
+              { className: 'dadp-lead' },
+              h(
+                'span',
+                { className: 'dadp-leadBase' },
+                h(collapsed ? IconFolderCloseRegular : IconFolderOpenRegular, { 'aria-hidden': true }),
+              ),
+              h(
+                'span',
+                { className: 'dadp-leadArrow' },
+                h(IconTriangleRightFillRegular, {
+                  className: collapsed ? undefined : 'dadp-arrowOpen',
+                  'aria-hidden': true,
+                }),
+              ),
+            ),
             h('span', { className: 'dadp-name', title: project.name }, project.name),
-            h('span', { className: 'dadp-count', title: `${projectTasks.length} 个任务` }, String(projectTasks.length)),
-            h('button', {
-              type: 'button',
-              className: 'dadp-iconBtn',
-              title: '新建任务',
-              'aria-label': `在项目「${project.name}」中新建任务`,
-              disabled: busy,
-              onClick: () => beginNewTask(project.id),
-            }, '+'),
+            h(
+              'span',
+              { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+              h('button', {
+                type: 'button',
+                className: 'dadp-iconBtn',
+                title: '新建任务',
+                'aria-label': `在项目「${project.name}」中新建任务`,
+                disabled: busy,
+                onClick: () => beginNewTask(project.id),
+              }, h(IconPlusOutlineRegular, { size: 14 })),
+            ),
           ),
           collapsed ? null : h('div', { className: 'dadp-projectChildren' }, children),
         )

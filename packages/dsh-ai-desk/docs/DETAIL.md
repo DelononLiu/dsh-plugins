@@ -6,7 +6,8 @@
 - `main` 插槽的工作台页面壳（`key: ai-desk`）——仍是占位。
 - **项目区**：插在官方 `工作区` 浏览器之前（`data-dsh-ai-desk-projects`）。
   - 树：项目 → 任务 → 会话；会话行显示工作区角标（由 `session.cwd` 与工作区快照对比得出）。
-  - 项目行与任务行都用行首箭头展开/收起；展开后的会话行前带会话（气泡）图标。
+  - 图标/交互对齐官方工作区：项目行默认文件夹图标（open/close），任务行默认清单图标；hover 行时换成官方 `IconTriangleRightFillRegular`（16px lead 槽、展开时 rotate 90°）；会话行固定气泡图标。
+  - 整行点击切换项目/任务展开；会话行整行点击打开。右侧操作区默认隐藏，hover（或 html[data-input-modality=keyboard] 的 focus）才显示：项目/任务 `＋`、会话 `×`；会话 `[工作区]` 角标在 hover 时让位。
   - 新建项目、新建任务、关联/解除会话；点会话通过官方 `uiWorkspace.openSession` 打开。
   - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务，未关联的调 `linkSession`；已关联的先 `unlinkSession`、成功后 `linkSession`（客户端两步，兼容尚未重载的宿主；store 另有 `moveSession` 可一步完成）。
   - 项目/任务展开状态在 localStorage（`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.expandedTasks`）。

@@ -32,3 +32,5 @@ DSH 的侧栏只有 `sidebar.workspaces`（single）且被官方工作区浏览�
 - 工作台页面仍是占位，入口与项目区是本切片新增的全部内容。
 
 会话右键菜单关联任务见 [ai-desk-session-menu-task-link](2026-12-20-ai-desk-session-menu-task-link.md)。
+
+行图标与 hover 交互见 [ai-desk-row-hover-alignment](2026-12-20-ai-desk-row-hover-alignment.md)。
