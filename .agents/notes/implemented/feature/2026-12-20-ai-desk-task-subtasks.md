@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 任务/子任务行的工作区 chip 已移除，项目名后改显示完成/总任务数 -> [项目进度](2026-12-20-ai-desk-project-progress.md)。
+
 > 任务的左侧图标与选中态已由 [任务状态图标与当前任务选中](2026-12-20-ai-desk-task-status.md) 更新（状态图标取代靶心/清单图标；State v3 加 `status`）。
 
 ## Problem

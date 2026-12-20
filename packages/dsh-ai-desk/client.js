@@ -162,8 +162,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 [data-dsh-ai-desk-projects] .dadp-actions{display:none;flex:none;align-items:center;gap:2px}
 [data-dsh-ai-desk-projects] .dadp-resting{flex:none;display:inline-flex;align-items:center}
 [data-dsh-ai-desk-projects] .dadp-empty{padding:2px 12px 4px calc(var(--dsh-sidebar-row-padding,12px) + 26px);color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
-[data-dsh-ai-desk-projects] .dadp-chip{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8c959f);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04))}
-[data-dsh-ai-desk-projects] .dadp-chipMuted{background:transparent;padding:0;opacity:.8}
+[data-dsh-ai-desk-projects] .dadp-progress{flex:none;font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8c959f);font-variant-numeric:tabular-nums;white-space:nowrap}
 [data-dsh-ai-desk-projects] .dadp-inputRow{padding:0 8px 4px calc(var(--dsh-sidebar-row-padding,12px) + 18px)}
 [data-dsh-ai-desk-projects] .dadp-inputRowSubtask{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
 [data-dsh-ai-desk-projects] .dadp-input{box-sizing:border-box;width:100%;height:26px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px;outline:none}
@@ -1067,7 +1066,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const renderSubtask = (task) => {
         const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
         const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
-        const workspace = sessionId === null ? '' : workspaceOf(sessionId)
         const open = () => openTaskSession(task)
         const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
         const status = taskStatusOf(task)
@@ -1096,14 +1094,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
             h(
               'span',
-              { className: 'dadp-resting' },
-              h('span', {
-                className: 'dadp-chip' + (sessionId === null ? ' dadp-chipMuted' : ''),
-                title: sessionId === null ? '未关联会话' : sessionTitle,
-              }, sessionId === null ? '未关联会话' : (workspace === '' ? '已关联会话' : workspace)),
-            ),
-            h(
-              'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
               h('button', {
                 type: 'button',
@@ -1128,7 +1118,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const isOpen = forceOpen || !collapsedTasks.has(task.id)
         const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
         const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
-        const workspace = sessionId === null ? '' : workspaceOf(sessionId)
         const open = () => openTaskSession(task)
         const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
         const addingSubtask = editing !== null && editing.kind === 'subtask' && editing.parentTaskId === task.id
@@ -1174,14 +1163,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
               ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
-            h(
-              'span',
-              { className: 'dadp-resting' },
-              h('span', {
-                className: 'dadp-chip' + (sessionId === null ? ' dadp-chipMuted' : ''),
-                title: sessionId === null ? '未关联会话' : sessionTitle,
-              }, sessionId === null ? '未关联会话' : (workspace === '' ? '已关联会话' : workspace)),
-            ),
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
@@ -1245,6 +1226,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           forceOpen = true
           subtaskFilters = projectHit ? null : filters
         }
+        const projectTaskNodes = tasks.filter((task) => task.projectId === project.id)
+        const doneTaskCount = projectTaskNodes.filter((task) => taskStatusOf(task) === 'done').length
+        const totalTaskCount = projectTaskNodes.length
         const collapsed = forceOpen ? false : collapsedProjects.has(project.id)
         const children = []
         if (editing !== null && editing.kind === 'task' && editing.projectId === project.id) {
@@ -1288,6 +1272,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               ),
             ),
             h('span', { className: 'dadp-name', title: project.name }, project.name),
+            h(
+              'span',
+              { className: 'dadp-resting' },
+              h('span', {
+                className: 'dadp-progress',
+                title: `已完成 ${doneTaskCount} 个 / 共 ${totalTaskCount} 个任务（含子任务）`,
+                'aria-label': `已完成 ${doneTaskCount} 个，共 ${totalTaskCount} 个任务`,
+              }, `${doneTaskCount}/${totalTaskCount}`),
+            ),
             h(
               'span',
               { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
