@@ -10,8 +10,12 @@ Status: implemented
 
 - 新 store action `reorderTask { taskId, targetTaskId, position: 'before' | 'after' }`：两个节点必须有同一 `projectId` 与同一 `parentTaskId`（根任务组 / 同一父任务的子任务组）；校验 position；把 source 从 `tasks` 数组移除后在 target 前/后插入。数组顺序即显示顺序，不加 order 字段、不升 state 版本。
 - 只重排 sibling；`projectId`、`parentTaskId`、`sessionId`、`status` 均不改。跨项目、跨父级、根任务对子任务、根任务对子任务目标全部抛「只能在同一个项目内的同级任务之间排序」。同 id 为 no-op；无效 position 抛错。
-- UI：根任务行和子任务行加 `draggable`。`startTaskDrag` 记录 ref+state，`dataTransfer.effectAllowed='move'`；从 button/input/select/textarea/a 上开始的 drag 被取消，避免拖动操作按钮误触。`dragOverTask` 只对合法 sibling 调 `preventDefault` 并计算指针在行的上半/下半（`before` / `after`），设置 drop 插入线；非法目标不 preventDefault 且清掉旧指示线，显示系统 not-allowed。`dropOnTask` 调 `reorderTask`；`dragEnd`/drop 后清理。
-- 视觉对齐官方会话拖拽：目标行 `dadp-dropBefore/After` 2px 业务蓝线（`--dsw-alias-state-business-primary`），source 行 `opacity:.45`；行加 `user-select:none` 防止拖拽时选字。
+- UI：根任务行和子任务行加 `draggable`。`startTaskDrag` 记录 ref+state，`dataTransfer.effectAllowed='move'`；从 button/input/select/textarea/a 上开始的 drag 被取消，避免拖动操作按钮误触。`dragPreview = useRowDragPreview('dadp-dragPreview', DRAG_PREVIEW_PROPERTIES)` 是官方会话行同一个拖拽图 hook：克隆行、按原 pointer offset setDragImage、inherit sidebar vars；克隆的 wrapper 在 `start` 后补上 `data-dsh-ai-desk-projects`，让 data-scoped 的区样式也落在克隆图上。
+- 插入标记复制官方会话行 Rows.module.css：前导两条 55°/125° 斜线组成的小三角 + 2px 业务蓝线（`top:-7px` / `bottom:-7px`），不是第一版自造的整条细线。
+- 拖拽期间 `draggingTaskId !== null` 时在 document 上添加 `dragover`/`drop` preventDefault（与官方 useNativeDragAcceptance 同款）。`dragOverTask` 只对合法 sibling 调 preventDefault 并计算指针在行的上半/下半（`before` / `after`）；`dropTargetRef` 记录最后有效目标，`onDragEnd` 若没有 drop 则按最后有效目标提交（同官方），没有有效目标则取消。`dropOnTask` 调 `reorderTask`；`dragEnd`/drop 后清 `dragPreview.clear()`。
+- 拖动 source 时 `dadp-dragging` 降透明度；行加 `user-select:none`。
+- 旧版自造细线/不透明拖动图已被替换；官方 `useRowDragPreview` 与插入标记数值直接取自 dsh-client-ui-workspace 的 Rows.tsx / Rows.module.css。
+- 非法目标不会 preventDefault 行级 dragOver，也不清掉最后有效 marker；drop 在无效目标时取消（reset state）。
 - 搜索态也可拖动可见命中项 → 按完整 sibling 顺序重排；清空搜索后看到新顺序。排序不改变选中（sessionId 未变）。
 
 ## Alternatives

@@ -34,6 +34,7 @@ window.__ModuleLoader__.load({
       IconSearchOutlineRegular,
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
+      useRowDragPreview,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const { useEffect, useReducer, useRef, useState } = React
 
@@ -45,6 +46,11 @@ window.__ModuleLoader__.load({
     const COLLAPSED_TASKS_KEY = 'dsh.aiDesk.collapsedSubtasks'
     const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
 
+    const DRAG_PREVIEW_PROPERTIES = [
+      '--dsh-sidebar-row-padding',
+      '--dsh-sidebar-label-gap',
+      '--dsh-sidebar-paint-inset',
+    ]
     const TASK_STATUS_ORDER = ['todo', 'doing', 'done']
     const TASK_STATUS_META = {
       todo: { label: '待办', icon: TaskStatusIcon, color: 'var(--dsw-alias-label-tertiary,#8c959f)' },
@@ -161,9 +167,11 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,6px);min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px);cursor:pointer;outline:none;-webkit-user-select:none;user-select:none}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-dragging{opacity:.45}
 [data-dsh-ai-desk-projects] .dadp-taskRow.dadp-dropBefore,[data-dsh-ai-desk-projects] .dadp-taskRow.dadp-dropAfter,[data-dsh-ai-desk-projects] .dadp-subtaskRow.dadp-dropBefore,[data-dsh-ai-desk-projects] .dadp-subtaskRow.dadp-dropAfter{position:relative}
-[data-dsh-ai-desk-projects] .dadp-dropBefore::before,[data-dsh-ai-desk-projects] .dadp-dropAfter::after{content:'';position:absolute;z-index:1;left:calc(var(--dsh-sidebar-row-padding,12px) + 4px);right:4px;height:2px;border-radius:1px;background:var(--dsw-alias-state-business-primary,#0969da);pointer-events:none}
-[data-dsh-ai-desk-projects] .dadp-dropBefore::before{top:-1px}
-[data-dsh-ai-desk-projects] .dadp-dropAfter::after{bottom:-1px}
+/* Same leading chevron + 2px rule as the official session row drop marker. */
+[data-dsh-ai-desk-projects] .dadp-dropBefore::before,[data-dsh-ai-desk-projects] .dadp-dropAfter::after{content:'';position:absolute;z-index:1;left:calc(var(--dsh-sidebar-row-padding,12px) + 4px);right:4px;height:12px;pointer-events:none;background:linear-gradient(55deg,transparent calc(50% - 1px),var(--dsw-alias-state-business-primary,#0969da) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)) 0 0 / 5px 7px no-repeat,linear-gradient(125deg,transparent calc(50% - 1px),var(--dsw-alias-state-business-primary,#0969da) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)) 0 5px / 5px 7px no-repeat,linear-gradient(var(--dsw-alias-state-business-primary,#0969da) 0 0) 4px 5px / calc(100% - 4px) 2px no-repeat}
+[data-dsh-ai-desk-projects] .dadp-dropBefore::before{top:-7px}
+[data-dsh-ai-desk-projects] .dadp-dropAfter::after{bottom:-7px}
+.dadp-dragPreview{margin:0;border-radius:var(--dsw-radius-md,6px);overflow:hidden;background:var(--dsw-specific-sidebar-fill,#fff)}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-selected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -404,6 +412,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const searchRootRef = useRef(null)
       const searchInputRef = useRef(null)
       const dragSourceIdRef = useRef(null)
+      const dropTargetRef = useRef(null)
+      const dragPreview = useRowDragPreview('dadp-dragPreview', DRAG_PREVIEW_PROPERTIES)
       const [draggingTaskId, setDraggingTaskId] = useState(null)
       const [dropTarget, setDropTarget] = useState(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
@@ -668,8 +678,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }
 
+      const updateDropTarget = (next) => {
+        dropTargetRef.current = next
+        setDropTarget(next)
+      }
+
       const resetTaskDrag = () => {
+        dragPreview.clear()
         dragSourceIdRef.current = null
+        dropTargetRef.current = null
         setDraggingTaskId(null)
         setDropTarget(null)
       }
@@ -687,10 +704,16 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           return
         }
         dragSourceIdRef.current = task.id
+        dropTargetRef.current = null
         setDraggingTaskId(task.id)
         setDropTarget(null)
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData('text/plain', task.id)
+        dragPreview.start(event)
+        // The official preview wrapper is outside our data-scoped stylesheet;
+        // opt it in so the cloned row looks exactly like its sidebar source.
+        const preview = document.querySelector('.dadp-dragPreview')
+        if (preview !== null) preview.setAttribute('data-dsh-ai-desk-projects', '')
       }
 
       const dragPositionOver = (event) => {
@@ -702,21 +725,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const sourceId = dragSourceIdRef.current
         if (sourceId === null) return
         const source = tasks.find((candidate) => candidate.id === sourceId)
-        if (!canReorderTasks(source, task)) {
-          setDropTarget(null)
-          return
-        }
+        if (!canReorderTasks(source, task)) return
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
         const position = dragPositionOver(event)
-        setDropTarget((current) => current !== null && current.taskId === task.id && current.position === position
-          ? current
-          : { taskId: task.id, position })
-      }
-
-      const dragLeaveTask = (event, task) => {
-        if (event.currentTarget.contains(event.relatedTarget)) return
-        setDropTarget((current) => current !== null && current.taskId === task.id ? null : current)
+        const current = dropTargetRef.current
+        if (current === null || current.taskId !== task.id || current.position !== position) {
+          updateDropTarget({ taskId: task.id, position })
+        }
       }
 
       const dropOnTask = (event, task) => {
@@ -732,6 +748,37 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         resetTaskDrag()
         void runAction({ action: 'reorderTask', taskId: sourceId, targetTaskId: task.id, position })
       }
+
+      // Matches the official session-row drag: releasing over the same valid
+      // target commits; releasing outside without an intervening valid target
+      // cancels. The document-level listeners keep the cursor a "move" cursor.
+      const endTaskDrag = () => {
+        const sourceId = dragSourceIdRef.current
+        const target = dropTargetRef.current
+        if (sourceId !== null && target !== null) {
+          const source = tasks.find((candidate) => candidate.id === sourceId)
+          const targetTask = tasks.find((candidate) => candidate.id === target.taskId)
+          if (canReorderTasks(source, targetTask)) {
+            void runAction({ action: 'reorderTask', taskId: sourceId, targetTaskId: targetTask.id, position: target.position })
+          }
+        }
+        resetTaskDrag()
+      }
+
+      useEffect(() => {
+        if (draggingTaskId === null) return undefined
+        const acceptDrag = (event) => {
+          event.preventDefault()
+          if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'move'
+        }
+        const acceptDrop = (event) => { event.preventDefault() }
+        document.addEventListener('dragover', acceptDrag)
+        document.addEventListener('drop', acceptDrop)
+        return () => {
+          document.removeEventListener('dragover', acceptDrag)
+          document.removeEventListener('drop', acceptDrop)
+        }
+      }, [draggingTaskId])
 
       const openRowMenu = (event, kind, id, title, point = null) => {
         event.stopPropagation()
@@ -1248,9 +1295,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               onKeyDown: (event) => activateRowKey(event, open),
               onDragStart: (event) => startTaskDrag(event, task),
               onDragOver: (event) => dragOverTask(event, task),
-              onDragLeave: (event) => dragLeaveTask(event, task),
               onDrop: (event) => dropOnTask(event, task),
-              onDragEnd: resetTaskDrag,
+              onDragEnd: endTaskDrag,
             },
             h(
               'span',
@@ -1312,9 +1358,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               onKeyDown: (event) => activateRowKey(event, open),
               onDragStart: (event) => startTaskDrag(event, task),
               onDragOver: (event) => dragOverTask(event, task),
-              onDragLeave: (event) => dragLeaveTask(event, task),
               onDrop: (event) => dropOnTask(event, task),
-              onDragEnd: resetTaskDrag,
+              onDragEnd: endTaskDrag,
             },
             hasSubtasks
               ? h(
