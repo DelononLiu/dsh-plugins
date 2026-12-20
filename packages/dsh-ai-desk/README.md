@@ -20,6 +20,7 @@
 - **图标/交互照官方「工作区」**：项目行是叠层图标 `IconLayersOutlineRegular`；任务/子任务行左侧是**任务状态图标**（见下）；根任务有子任务时，hover 行首会换成官方展开三角 `IconTriangleRightFillRegular`（16px 图标槽，展开时旋转 90°），**只有这个三角负责展开/收起子任务**。点项目行仍整行展开/收起任务；点任务 / 子任务行的标题或其余区域直接打开它绑定的会话。
 - **任务状态（用户字段）**：每个任务/子任务有 `status`，默认「待办」。三态统一用自绘 16px 圆角方框（官方没有方形 checkbox 图标）：`待办` = 灰色空框；`进行中` = 蓝色空框（约 10% 蓝色底加强可辨）；`已完成` = 绿色实心方框 + 白勾。`⋯` 菜单按当前状态只显示**一个下一步动作**：待办 →「标记为进行中」；进行中 →「标记为已完成」；已完成 →「重新打开（待办）」。
 - **当前任务选中**：用官方主视图会话信号 `sessions.byId[*].retainedBy.mainView` 找到当前会话，对应任务/子任务行加 `.dadp-selected` 背景和 `aria-selected`（和官方 session 行同一个 hover token）；从任务打开会话后选中跟随，切到官方工作区打开同一会话也一样，子任务会话选中对应子任务。
+- **拖动排序**：根任务可在所属项目内拖动重排；子任务可在同一父任务下拖动重排。拖动时显示 2px 蓝色插入线；跨项目、跨父级、根任务与子任务之间都不接受 drop（不显示插入线）。`reorderTask` 只改顺序，不改 `projectId`、`parentTaskId`、`sessionId`、`status`；跨项目移动仍用 `⋯` →「移动到项目…」。按钮/输入框上按下不会启动拖动。
 - **项目进度**：项目名字后面显示「已完成任务数 / 总任务数」（例如 `3/5`；统计项目下所有任务节点，含子任务；没有任务时 `0/0`）。悬停可看「已完成 x 个 / 共 y 个任务（含子任务）」。
 - **右侧操作只在 hover / 键盘 focus 时显示**：项目是 `⋯` + 新建任务、任务是 `⋯` + 新建子任务、子任务是 `⋯`；项目常态的任务数在 hover 时让位给动作按钮。
 - **新建/增加图标**：新建项目 → `IconAppsAddOutlineRegular`；新建任务 / 子任务 → `IconListPenOutlineRegular`；选择会话 → `IconLinkOutlineRegular`。
@@ -32,7 +33,7 @@
 - 子任务默认展开；折叠状态保存在浏览器 localStorage 的 `dsh.aiDesk.collapsedSubtasks`，项目折叠仍在 `dsh.aiDesk.collapsedProjects`。
 - **搜索**：标题栏默认只在「新建项目」左边显示官方 `IconSearchOutlineRegular` 搜索图标按钮；点击后按官方工作区搜索的方式展开为整条输入框（标题和新建项目按钮暂时隐去，placeholder 是「搜索项目/任务/会话」），自动聚焦。输入即筛选：项目名命中显示整个项目；任务 / 子任务名或它绑定的会话标题命中显示对应节点；命中层级自动展开。清除按钮或 Escape 清空并收起；无查询时点击外部也收起，有查询内容时点击外部保留搜索。没有匹配项时显示「没有匹配的项目、任务、子任务或会话」。
 
-还不能：归档、拖拽排序、自动新建空白会话（目前先选择已有未归属会话）。
+还不能：归档、自动新建空白会话（目前先选择已有未归属会话）。
 
 ## 数据与接口
 
@@ -41,6 +42,7 @@
 - State v3：任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
 - **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；下一次写入动作后落盘为 v3。
 - `moveTask` 改根任务的 `projectId`，连同它的子任务一起移动；`moveSession` 把会话从原节点改绑到目标节点（会把目标节点原会话解除关联）；`deleteTask` 级联删除子任务；`setTaskStatus` 改任务/子任务的 `status`。
+- `reorderTask`（`taskId` / `targetTaskId` / `position: before|after`）：只允许同一 `projectId` 且同一 `parentTaskId` 的两个任务节点；在 `tasks` 数组里重排 sibling 顺序（数组顺序即显示顺序，无额外 order 字段）；拒绝跨项目、跨父级及无效 position。
 - 首次读盘缺失 = 空状态；损坏文件会改名为 `state.json.corrupt-<时间戳>`，不静默覆盖。
 
 ## 测试

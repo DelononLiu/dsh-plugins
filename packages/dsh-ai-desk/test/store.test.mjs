@@ -99,6 +99,40 @@ test('moveSession reassigns a session to exactly one task node', () => {
   assert.equal(state.tasks.find((task) => task.id === first.id).sessionId, 'session-b')
 })
 
+test('reorderTask reorders only same-project siblings; roots and subtasks are separate groups', () => {
+  let state = setupProject()
+  const projectId = state.projects[0].id
+  for (const title of ['a', 'b', 'c']) state = applyAction(state, { action: 'createTask', projectId, title })
+  const titles = () => state.tasks.filter((task) => task.parentTaskId === null).map((task) => task.title)
+  assert.deepEqual(titles(), ['a', 'b', 'c'])
+  let a = state.tasks.find((task) => task.title === 'a')
+  let b = state.tasks.find((task) => task.title === 'b')
+  let c = state.tasks.find((task) => task.title === 'c')
+  const before = structuredClone(state)
+  state = applyAction(state, { action: 'reorderTask', taskId: c.id, targetTaskId: a.id, position: 'before' })
+  assert.deepEqual(titles(), ['c', 'a', 'b'])
+  assert.deepEqual(before.tasks.map((task) => task.title), ['a', 'b', 'c'])
+  state = applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: b.id, position: 'after' })
+  assert.deepEqual(titles(), ['c', 'b', 'a'])
+
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: a.id, title: 'a1' })
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: a.id, title: 'a2' })
+  const childTitles = () => state.tasks.filter((task) => task.parentTaskId === a.id).map((task) => task.title)
+  assert.deepEqual(childTitles(), ['a1', 'a2'])
+  const a1 = state.tasks.find((task) => task.title === 'a1')
+  const a2 = state.tasks.find((task) => task.title === 'a2')
+  state = applyAction(state, { action: 'reorderTask', taskId: a2.id, targetTaskId: a1.id, position: 'before' })
+  assert.deepEqual(childTitles(), ['a2', 'a1'])
+
+  state = applyAction(state, { action: 'createProject', name: 'other' })
+  const otherProject = state.projects.find((project) => project.name === 'other')
+  state = applyAction(state, { action: 'createTask', projectId: otherProject.id, title: 'otherTask' })
+  const otherTask = state.tasks.find((task) => task.title === 'otherTask')
+  assert.throws(() => applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: otherTask.id, position: 'before' }), /只能在同一个项目内的同级任务之间排序/)
+  assert.throws(() => applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: a1.id, position: 'before' }), /只能在同一个项目内的同级任务之间排序/)
+  assert.throws(() => applyAction(state, { action: 'reorderTask', taskId: a.id, targetTaskId: b.id, position: 'middle' }), /无效的排序位置/)
+})
+
 test('moveTask carries its subtasks and their sessions; a subtask cannot move', () => {
   let state = setupProject()
   state = applyAction(state, { action: 'createTask', projectId: state.projects[0].id, title: 'movable' })

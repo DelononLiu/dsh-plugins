@@ -158,7 +158,12 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-iconBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 [data-dsh-ai-desk-projects] .dadp-iconBtn:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-[data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,6px);min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px);cursor:pointer;outline:none}
+[data-dsh-ai-desk-projects] .dadp-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,6px);min-height:32px;padding:0 6px 0 0;border-radius:var(--dsw-radius-md,6px);cursor:pointer;outline:none;-webkit-user-select:none;user-select:none}
+[data-dsh-ai-desk-projects] .dadp-row.dadp-dragging{opacity:.45}
+[data-dsh-ai-desk-projects] .dadp-taskRow.dadp-dropBefore,[data-dsh-ai-desk-projects] .dadp-taskRow.dadp-dropAfter,[data-dsh-ai-desk-projects] .dadp-subtaskRow.dadp-dropBefore,[data-dsh-ai-desk-projects] .dadp-subtaskRow.dadp-dropAfter{position:relative}
+[data-dsh-ai-desk-projects] .dadp-dropBefore::before,[data-dsh-ai-desk-projects] .dadp-dropAfter::after{content:'';position:absolute;z-index:1;left:calc(var(--dsh-sidebar-row-padding,12px) + 4px);right:4px;height:2px;border-radius:1px;background:var(--dsw-alias-state-business-primary,#0969da);pointer-events:none}
+[data-dsh-ai-desk-projects] .dadp-dropBefore::before{top:-1px}
+[data-dsh-ai-desk-projects] .dadp-dropAfter::after{bottom:-1px}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-selected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -393,6 +398,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [searchExpanded, setSearchExpanded] = useState(false)
       const searchRootRef = useRef(null)
       const searchInputRef = useRef(null)
+      const dragSourceIdRef = useRef(null)
+      const [draggingTaskId, setDraggingTaskId] = useState(null)
+      const [dropTarget, setDropTarget] = useState(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
 
       useEffect(() => {
@@ -604,6 +612,71 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         } else {
           openPicker(task.id)
         }
+      }
+
+      const resetTaskDrag = () => {
+        dragSourceIdRef.current = null
+        setDraggingTaskId(null)
+        setDropTarget(null)
+      }
+
+      const canReorderTasks = (source, target) => source !== undefined
+        && source.id !== target.id
+        && source.projectId === target.projectId
+        && source.parentTaskId === target.parentTaskId
+
+      const startTaskDrag = (event, task) => {
+        const origin = event.target
+        if (origin !== null && typeof origin.closest === 'function'
+          && origin.closest('button, input, select, textarea, a') !== null) {
+          event.preventDefault()
+          return
+        }
+        dragSourceIdRef.current = task.id
+        setDraggingTaskId(task.id)
+        setDropTarget(null)
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/plain', task.id)
+      }
+
+      const dragPositionOver = (event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      }
+
+      const dragOverTask = (event, task) => {
+        const sourceId = dragSourceIdRef.current
+        if (sourceId === null) return
+        const source = tasks.find((candidate) => candidate.id === sourceId)
+        if (!canReorderTasks(source, task)) {
+          setDropTarget(null)
+          return
+        }
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+        const position = dragPositionOver(event)
+        setDropTarget((current) => current !== null && current.taskId === task.id && current.position === position
+          ? current
+          : { taskId: task.id, position })
+      }
+
+      const dragLeaveTask = (event, task) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return
+        setDropTarget((current) => current !== null && current.taskId === task.id ? null : current)
+      }
+
+      const dropOnTask = (event, task) => {
+        const sourceId = dragSourceIdRef.current
+        if (sourceId === null) return
+        const source = tasks.find((candidate) => candidate.id === sourceId)
+        if (!canReorderTasks(source, task)) {
+          resetTaskDrag()
+          return
+        }
+        event.preventDefault()
+        const position = dragPositionOver(event)
+        resetTaskDrag()
+        void runAction({ action: 'reorderTask', taskId: sourceId, targetTaskId: task.id, position })
       }
 
       const openRowMenu = (event, kind, id, title, point = null) => {
@@ -1096,20 +1169,30 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const status = taskStatusOf(task)
         const statusMeta = TASK_STATUS_META[status]
         const selected = sessionId !== null && sessionId === currentSessionId
+        const dropClass = dropTarget !== null && dropTarget.taskId === task.id
+          ? (dropTarget.position === 'before' ? ' dadp-dropBefore' : ' dadp-dropAfter')
+          : ''
         return h(
           'div',
           { key: task.id, className: 'dadp-subtask' },
           h(
             'div',
             {
-              className: 'dadp-row dadp-subtaskRow' + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : ''),
+              className: 'dadp-row dadp-subtaskRow' + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : '')
+                + (draggingTaskId === task.id ? ' dadp-dragging' : '') + dropClass,
               role: 'treeitem',
               tabIndex: 0,
               'aria-selected': selected,
               'data-task-status': status,
+              draggable: true,
               onClick: open,
               onContextMenu: (event) => openRowContextMenu(event, 'task', task.id, task.title),
               onKeyDown: (event) => activateRowKey(event, open),
+              onDragStart: (event) => startTaskDrag(event, task),
+              onDragOver: (event) => dragOverTask(event, task),
+              onDragLeave: (event) => dragLeaveTask(event, task),
+              onDrop: (event) => dropOnTask(event, task),
+              onDragEnd: resetTaskDrag,
             },
             h(
               'span',
@@ -1149,21 +1232,31 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const status = taskStatusOf(task)
         const statusMeta = TASK_STATUS_META[status]
         const selected = sessionId !== null && sessionId === currentSessionId
+        const dropClass = dropTarget !== null && dropTarget.taskId === task.id
+          ? (dropTarget.position === 'before' ? ' dadp-dropBefore' : ' dadp-dropAfter')
+          : ''
         return h(
           'div',
           { key: task.id, className: 'dadp-task' },
           h(
             'div',
             {
-              className: 'dadp-row dadp-taskRow' + (hasSubtasks ? ' dadp-hasSubtasks' : '') + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : ''),
+              className: 'dadp-row dadp-taskRow' + (hasSubtasks ? ' dadp-hasSubtasks' : '') + (selected ? ' dadp-selected' : '') + (menuOpen ? ' dadp-menuOpen' : '')
+                + (draggingTaskId === task.id ? ' dadp-dragging' : '') + dropClass,
               role: 'treeitem',
               tabIndex: 0,
               'aria-selected': selected,
               'aria-expanded': hasSubtasks ? isOpen : undefined,
               'data-task-status': status,
+              draggable: true,
               onClick: open,
               onContextMenu: (event) => openRowContextMenu(event, 'task', task.id, task.title),
               onKeyDown: (event) => activateRowKey(event, open),
+              onDragStart: (event) => startTaskDrag(event, task),
+              onDragOver: (event) => dragOverTask(event, task),
+              onDragLeave: (event) => dragLeaveTask(event, task),
+              onDrop: (event) => dropOnTask(event, task),
+              onDragEnd: resetTaskDrag,
             },
             hasSubtasks
               ? h(
