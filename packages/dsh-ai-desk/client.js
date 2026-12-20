@@ -22,16 +22,13 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
-      IconCheckCircleFillRegular,
       IconCloseFillRegular,
       IconCloseOutlineRegular,
       IconEditOutlineRegular,
       IconEllipsisOutlineRegular,
       IconFolderOpenRegular,
-      IconGoalOutlineRegular,
       IconLayersOutlineRegular,
       IconLinkOutlineRegular,
-      IconLoadingOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
       IconSearchOutlineRegular,
@@ -50,9 +47,38 @@ window.__ModuleLoader__.load({
 
     const TASK_STATUS_ORDER = ['todo', 'doing', 'done']
     const TASK_STATUS_META = {
-      todo: { label: '待办', icon: IconGoalOutlineRegular, color: 'var(--dsw-alias-label-tertiary,#8c959f)' },
-      doing: { label: '进行中', icon: IconLoadingOutlineRegular, color: 'var(--dsw-alias-state-business-primary,#0969da)' },
-      done: { label: '已完成', icon: IconCheckCircleFillRegular, color: 'var(--dsw-alias-state-success-primary,#1a7f37)' },
+      todo: { label: '待办', icon: TaskStatusIcon, color: 'var(--dsw-alias-label-tertiary,#8c959f)' },
+      doing: { label: '进行中', icon: TaskStatusIcon, color: 'var(--dsw-alias-state-business-primary,#0969da)' },
+      done: { label: '已完成', icon: TaskStatusIcon, color: 'var(--dsw-alias-state-success-primary,#1a7f37)' },
+    }
+
+    /**
+     * The official icon set has no square checkbox. Draw the three states in
+     * the same 16px line style: grey empty box, blue empty box (subtle blue
+     * fill), green filled box with a white check.
+     */
+    function TaskStatusIcon({ status = 'todo', size = 16 } = {}) {
+      const boxProps = {
+        x: 2.5, y: 2.5, width: 11, height: 11, rx: 2.5,
+        stroke: 'currentColor', strokeWidth: 1.2,
+        fill: status === 'todo' ? 'none' : 'currentColor',
+      }
+      if (status === 'doing') boxProps.fillOpacity = 0.1
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true, focusable: false },
+        h('rect', boxProps),
+        status === 'done'
+          ? h('path', {
+            d: 'M5 8.1l2 2 4-4.2',
+            fill: 'none',
+            stroke: 'var(--dsw-alias-label-on-color,#fff)',
+            strokeWidth: 1.5,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+          })
+          : null,
+      )
     }
     function taskStatusOf(task) {
       return TASK_STATUS_ORDER.includes(task.status) ? task.status : 'todo'
@@ -852,7 +878,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               key: 'status-' + statusValue, type: 'button', role: 'menuitem',
               className: 'dadp-menuItem', style: { color: statusMeta.color },
               onClick: () => { setRowMenu(null); void runAction({ action: 'setTaskStatus', taskId: task.id, status: statusValue }) },
-            }, h(statusMeta.icon, { size: 14, 'aria-hidden': true }), `标记为${statusMeta.label}`))
+            }, h(statusMeta.icon, { status: statusValue, size: 14, 'aria-hidden': true }), `标记为${statusMeta.label}`))
           }
           items.push(h('div', { key: 'sep-status', className: 'dadp-menuSeparator', role: 'separator' }))
           if (!isSubtask) {
@@ -1089,7 +1115,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             h(
               'span',
               { className: 'dadp-lead', style: { color: statusMeta.color } },
-              h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
+              h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
             ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
             h(
@@ -1151,7 +1177,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                   'aria-expanded': isOpen,
                   onClick: (event) => { event.stopPropagation(); toggleSubtasks(task.id) },
                 },
-                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
+                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
                 h('span', { className: 'dadp-leadArrow' }, h(IconTriangleRightFillRegular, {
                   className: isOpen ? 'dadp-arrowOpen' : undefined,
                   'aria-hidden': true,
@@ -1160,7 +1186,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               : h(
                 'span',
                 { className: 'dadp-lead', style: { color: statusMeta.color } },
-                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { 'aria-hidden': true })),
+                h('span', { className: 'dadp-leadBase' }, h(statusMeta.icon, { status, 'aria-hidden': true })),
               ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
             h(
