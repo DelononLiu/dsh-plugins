@@ -701,15 +701,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         return null
       }
 
-      const archivedTaskIds = new Set(tasks.filter((task) => task.archivedAt !== null).map((task) => task.id))
+      const archivedTaskIds = new Set(tasks.filter((task) => task.archivedAt != null).map((task) => task.id))
       for (const task of tasks) {
         if (task.parentTaskId !== null && archivedTaskIds.has(task.parentTaskId)) archivedTaskIds.add(task.id)
       }
-      const archivedProjectIds = new Set(projects.filter((project) => project.archivedAt !== null).map((project) => project.id))
+      const archivedProjectIds = new Set(projects.filter((project) => project.archivedAt != null).map((project) => project.id))
       const isTaskArchived = (task) => archivedTaskIds.has(task.id) || archivedProjectIds.has(task.projectId)
       const visibleUnassignedIds = availableSessionIds.filter((id) => !searchActive || matchesSearch(titleOf(id)))
-      const archivedCount = projects.filter((project) => project.archivedAt !== null).length
-        + tasks.filter((task) => task.archivedAt !== null).length
+      const archivedCount = projects.filter((project) => project.archivedAt != null).length
+        + tasks.filter((task) => task.archivedAt != null).length
 
       const runAction = async (payload) => {
         if (busy) return false
@@ -1238,7 +1238,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             onClick: () => openWorkbench({ kind: 'project', id: project.id }),
           }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '编辑项目信息…'))
           separator('sep-project-manage')
-          const archived = project.archivedAt !== null
+          const archived = project.archivedAt != null
           items.push(h('button', {
             key: 'archive-project', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => {
@@ -1307,7 +1307,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             }, h(IconFolderOpenRegular, { size: 14, 'aria-hidden': true }), '移动到项目…'))
           }
           separator('sep-task-manage')
-          const archived = task.archivedAt !== null
+          const archived = task.archivedAt != null
           items.push(h('button', {
             key: 'archive-task', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => {
@@ -1716,7 +1716,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h(
             'div',
             {
-              className: 'dadp-row dadp-projectRow' + (rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id ? ' dadp-menuOpen' : '') + (project.archivedAt !== null ? ' dadp-archivedRow' : ''),
+              className: 'dadp-row dadp-projectRow' + (rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id ? ' dadp-menuOpen' : '') + (project.archivedAt != null ? ' dadp-archivedRow' : ''),
               role: 'treeitem',
               tabIndex: 0,
               'aria-expanded': !collapsed,
@@ -1742,7 +1742,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               ),
             ),
             h('span', { className: 'dadp-name', title: project.name }, project.name),
-            project.archivedAt !== null ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
+            project.archivedAt != null ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
               { className: 'dadp-resting' },
@@ -1852,7 +1852,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
       let visibleProjects = 0
       for (const project of projects) {
-        if (!showArchived && project.archivedAt !== null) continue
+        if (!showArchived && project.archivedAt != null) continue
         const node = renderProject(project, searchActive ? searchText : null)
         if (node !== null) {
           body.push(node)
@@ -2155,12 +2155,12 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const allTasks = state === null ? [] : state.tasks
       // The workbench is the active management surface: archived projects and
       // tasks are hidden here too (restore from the 项目区's 已归档 toggle).
-      const workbenchArchivedTaskIds = new Set(allTasks.filter((task) => task.archivedAt !== null).map((task) => task.id))
+      const workbenchArchivedTaskIds = new Set(allTasks.filter((task) => task.archivedAt != null).map((task) => task.id))
       for (const task of allTasks) {
         if (task.parentTaskId !== null && workbenchArchivedTaskIds.has(task.parentTaskId)) workbenchArchivedTaskIds.add(task.id)
       }
-      const workbenchArchivedProjectIds = new Set(allProjects.filter((project) => project.archivedAt !== null).map((project) => project.id))
-      const projects = allProjects.filter((project) => project.archivedAt === null)
+      const workbenchArchivedProjectIds = new Set(allProjects.filter((project) => project.archivedAt != null).map((project) => project.id))
+      const projects = allProjects.filter((project) => project.archivedAt == null)
       const tasks = allTasks.filter((task) => !workbenchArchivedTaskIds.has(task.id) && !workbenchArchivedProjectIds.has(task.projectId))
       const sessions = ctx.sessions.list.getSnapshot().byId
       const sessionTitleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
@@ -2852,7 +2852,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
     }
 
     return {
-      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace'],
+      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'uiSession', 'uiSession.sessionStatus'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-ai-desk: dictionaries')
 

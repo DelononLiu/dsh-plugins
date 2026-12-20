@@ -70,7 +70,7 @@ test('client registers the 工作台 panellist entry and its page', async () => 
 
   plugin.apply(ctx)
 
-  assert.deepEqual(plugin.inject, ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace'])
+  assert.deepEqual(plugin.inject, ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'uiSession', 'uiSession.sessionStatus'])
   assert.deepEqual(Object.keys(dictionaries.aiDesk.zh).sort(), Object.keys(dictionaries.aiDesk.en).sort())
 
   const entry = registrations.find((r) => r.meta.name === 'sidebar.panellist')

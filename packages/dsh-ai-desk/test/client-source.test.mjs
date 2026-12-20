@@ -47,7 +47,7 @@ test('archive/restore UI and archived task filtering exist', () => {
   assert.match(source, /action: archived \? 'restoreTask' : 'archiveTask'/u)
   assert.match(source, /setShowArchived/u)
   assert.match(source, /archivedCount/u)
-  assert.match(source, /project\.archivedAt !== null/u)
+  assert.match(source, /project\.archivedAt != null/u)
 })
 
 test('unassigned sessions render with a bind-to-task action', () => {
@@ -62,6 +62,7 @@ test('task rows show official session runtime state separately from task status'
   assert.match(source, /completionUnread/u)
   assert.match(source, /renderRuntimeBadge\(sessionId\)/u)
   assert.match(source, /dadp-runtime-/u)
+  assert.match(source, /inject: \[.*'uiSession', 'uiSession\.sessionStatus'\]/u)
 })
 
 test('project/task menus include workbench edit links and open-session shortcut', () => {
