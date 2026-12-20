@@ -1,0 +1,225 @@
+/**
+ * COMMITS row decorations: a commit that is both the checked-out branch and
+ * pushed to `origin` must show its local branch and its remote-tracking branch.
+ * The row used to keep only the first `%D` decoration (`HEAD -> main`), so the
+ * `origin/main` badge never appeared.
+ *
+ * The real client bundle is captured through a fake ModuleLoader and rendered
+ * from a seeded hook snapshot; the commit shape comes from the real
+ * `readCommits` on a temporary repository with remote-tracking refs.
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { configureGit, readCommits } from '../src/git.js'
+
+configureGit({})
+
+let loadedDefinition
+globalThis.window = {
+  __ModuleLoader__: {
+    load(definition) {
+      loadedDefinition = definition
+    },
+  },
+}
+await import(new URL('../client.js', import.meta.url).href)
+
+/** Minimal React: enough to invoke function components of one seeded snapshot. */
+let hookContext = null
+const ReactStub = {
+  createElement(type, props, ...children) {
+    return { type, props: props ?? {}, children }
+  },
+  useState(initial) {
+    const index = hookContext.index++
+    const seeded = hookContext.seeds === null ? undefined : hookContext.seeds[index]
+    const value = seeded === undefined ? (typeof initial === 'function' ? initial() : initial) : seeded
+    return [value, () => {}]
+  },
+  useRef(initial) {
+    return { current: initial }
+  },
+  useEffect() {},
+  useCallback(fn) {
+    return fn
+  },
+  useMemo(fn) {
+    return fn()
+  },
+}
+
+const plugin = loadedDefinition.factory((name) => {
+  if (name === 'react') return ReactStub
+  throw new Error('unexpected client require: ' + name)
+})
+
+/** Register the panel against a minimal slots/locale scope and return it. */
+function registeredComponents() {
+  const registrations = []
+  const scope = {
+    effect() {
+      return () => {}
+    },
+    sidebarRightTabs: { register() { return () => {} } },
+    slots: {
+      inject(name, fn) { fn() },
+      register(meta, component) {
+        registrations.push({ meta, component })
+        return () => {}
+      },
+    },
+  }
+  plugin.apply({
+    effect(fn) { fn(); return () => {} },
+    locale: {
+      register() { return () => {} },
+      bind() { return (key) => key },
+    },
+    inject(names, callback) { callback(scope) },
+  })
+  return registrations
+}
+
+const registrations = registeredComponents()
+const panel = registrations.find((entry) => entry.meta.name === 'sidebar.right.pane.tab')
+assert.ok(panel, 'the right-sidebar panel slot is registered')
+
+/** Expand function components with a hook snapshot until only host elements remain. */
+function expand(node, seeds) {
+  if (node === null || node === undefined || typeof node === 'boolean') return node
+  if (typeof node === 'string' || typeof node === 'number') return node
+  if (Array.isArray(node)) return node.map((child) => expand(child, null))
+  if (typeof node.type === 'function') {
+    const previous = hookContext
+    hookContext = { seeds: seeds ?? null, index: 0 }
+    let rendered
+    try {
+      rendered = node.type({
+        ...node.props,
+        children: node.children.length === 1 ? node.children[0] : node.children,
+      })
+    } finally {
+      hookContext = previous
+    }
+    return expand(rendered, null)
+  }
+  return {
+    type: node.type,
+    props: node.props,
+    children: node.children.map((child) => expand(child, null)),
+  }
+}
+
+function textOf(node) {
+  if (node === null || node === undefined || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  return (node.children ?? []).map(textOf).join('')
+}
+
+function findByClass(node, className, out = []) {
+  if (node === null || node === undefined || typeof node !== 'object') return out
+  if (Array.isArray(node)) {
+    for (const child of node) findByClass(child, className, out)
+    return out
+  }
+  if (node.props?.className === className) out.push(node)
+  for (const child of node.children ?? []) findByClass(child, className, out)
+  return out
+}
+
+/** Render the panel in its post-`/status` + post-`/commits` state and read the row badges. */
+function renderBadges(commits) {
+  const status = {
+    git: true,
+    isRepo: true,
+    vcs: 'git',
+    cwd: '/repo',
+    root: '/repo',
+    branch: 'main',
+    detached: false,
+    head: commits[0]?.hash ?? null,
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    conflicts: [],
+    branches: ['main'],
+    worktrees: [{
+      path: '/repo', cwd: '/repo', branch: 'main', head: commits[0]?.hash ?? '', primary: true,
+      current: true, prunable: false,
+    }],
+  }
+  const seeds = [
+    status,
+    false,
+    '',
+    '',
+    { kind: 'list' },
+    { loading: false, error: '', diff: null },
+    { loading: false, error: '', detail: null, diff: null },
+    { loading: false, error: '', list: commits, hasMore: false },
+    50,
+    true,
+    0.5,
+    false,
+    null,
+  ]
+  hookContext = { seeds, index: 0 }
+  const tree = expand(panel.component({
+    t: (key) => key,
+    useSessions: () => '/repo',
+    sessionId: 'session-1',
+  }), seeds)
+  hookContext = null
+  return findByClass(tree, 'dsc-commitRow')
+    .map((row) => findByClass(row, 'dsc-ref').map(textOf))
+}
+
+function git(dir, args) {
+  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
+}
+
+function makeRepo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'sc-refs-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  git(dir, ['init', '-q', '-b', 'main'])
+  git(dir, ['config', 'user.name', 'Test Author'])
+  git(dir, ['config', 'user.email', 'author@example.com'])
+  git(dir, ['config', 'commit.gpgsign', 'false'])
+  writeFileSync(join(dir, 'file.txt'), 'one\n')
+  git(dir, ['add', 'file.txt'])
+  git(dir, ['commit', '-q', '-m', 'first commit'])
+  writeFileSync(join(dir, 'file.txt'), 'one\ntwo\n')
+  git(dir, ['commit', '-q', '-am', 'second commit'])
+  return dir
+}
+
+test('a pushed tip shows both its local branch and its origin branch', async (t) => {
+  const dir = makeRepo(t)
+  const tip = git(dir, ['rev-parse', 'HEAD']).trim()
+  git(dir, ['update-ref', 'refs/remotes/origin/main', tip])
+  git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'])
+
+  const history = await readCommits(dir, { limit: 10 })
+  assert.equal(history.ok, true)
+  const [head] = history.commits
+  assert.deepEqual(head.refs, ['HEAD -> main', 'origin/main'], 'origin/HEAD is an alias and is dropped')
+
+  assert.deepEqual(renderBadges(history.commits), [['main', 'origin/main'], []])
+})
+
+test('remote-tracking branches and tags keep their own badges', async (t) => {
+  const dir = makeRepo(t)
+  const first = git(dir, ['rev-parse', 'HEAD~1']).trim()
+  git(dir, ['update-ref', 'refs/remotes/origin/release', first])
+  git(dir, ['tag', 'v1.0.0', first])
+
+  const history = await readCommits(dir, { limit: 10 })
+  assert.equal(history.ok, true)
+  assert.deepEqual(renderBadges(history.commits), [['main'], ['v1.0.0', 'origin/release']])
+})

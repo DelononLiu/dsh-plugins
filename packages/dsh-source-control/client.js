@@ -695,11 +695,13 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** One row of the COMMITS list: dot, subject, tip ref, short hash, relative time. */
+    /** One row of the COMMITS list: dot, subject, ref badges, short hash, relative time. */
     function CommitRow(props) {
       const t = props.t
       const commit = props.commit
-      const refs = Array.isArray(commit.refs) ? commit.refs.map(decorateRef).slice(0, 1) : []
+      // Every decoration gets its own badge: a pushed tip is both `main` (HEAD)
+      // and `origin/main`, and a tag must not disappear behind the branch.
+      const refs = Array.isArray(commit.refs) ? commit.refs.map(decorateRef) : []
       return h(
         'div',
         {
@@ -717,12 +719,18 @@ window.__ModuleLoader__.load({
         },
         h('span', { className: 'dsc-commitDot' }),
         h('span', { className: 'dsc-commitSubject' }, commit.subject),
-        refs.map((ref) => h('span', {
-          key: 'ref',
-          className: 'dsc-ref',
-          'data-head': ref.head ? 'true' : undefined,
-          title: ref.label,
-        }, ref.label)),
+        refs.length === 0
+          ? null
+          : h(
+            'span',
+            { className: 'dsc-refs' },
+            refs.map((ref, index) => h('span', {
+              key: 'ref:' + index,
+              className: 'dsc-ref',
+              'data-head': ref.head ? 'true' : undefined,
+              title: ref.label,
+            }, ref.label)),
+          ),
         h('span', { className: 'dsc-commitHash' }, commit.shortHash),
         h('span', { className: 'dsc-commitTime' }, relativeTime(commit.time)),
       )
@@ -1571,7 +1579,8 @@ window.__ModuleLoader__.load({
 .dsc-commitSubject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-commitHash{flex:none;font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-commitTime{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap}
-.dsc-ref{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-refs{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden}
+.dsc-ref{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-ref[data-head="true"]{color:var(--dsw-alias-state-business-primary,#0969da);border-color:currentColor}
 .dsc-loadMore{display:block;width:100%;margin-top:2px;padding:4px 8px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-state-business-primary,#0969da);font:inherit;font-size:12px;cursor:pointer}
 .dsc-loadMore:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}

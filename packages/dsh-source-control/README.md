@@ -11,8 +11,9 @@ input row. This version has no commit-message box: commits are made from the ter
   mount workspace it maps the mirror path back to the device and runs git over
   the device protocol instead (see **Remote workspaces** below).
 - Client half (`client.js`) renders the panel as two stacked regions — CHANGES
-  (staging groups) above COMMITS (history, click a commit for its metadata and
-  unified diff) — and registers two seats:
+  (staging groups) above COMMITS (history rows badge every ref decoration —
+  local branch, remote-tracking branch such as `origin/main`, tag; click a
+  commit for its metadata and unified diff) — and registers two seats:
   - a right-Sidebar tab type (`kind: 'source-control'`, registered through
     `ctx.sidebarRightTabs` and the `sidebar.right.pane.tab` seat) plus its guide
     entry. The tab strip already carries the title, so this rendering omits an

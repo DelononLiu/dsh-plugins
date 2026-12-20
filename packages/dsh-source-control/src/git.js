@@ -486,7 +486,12 @@ export async function readCommits(root, options = {}) {
   const limit = clampCommitLimit(options.limit)
   const result = await runGit(
     root,
-    ['log', '-n', String(limit + 1), '--no-color', '--format=' + LOG_FORMAT],
+    [
+      'log', '-n', String(limit + 1), '--no-color', '--format=' + LOG_FORMAT,
+      // `%D` lists `origin/HEAD` right next to `origin/main`; the symbolic alias
+      // is not a branch of its own, so keep only the real remote ref.
+      '--decorate-refs-exclude=refs/remotes/**/HEAD',
+    ],
     { timeoutMs },
   )
   if (result.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(result.stderr) }
