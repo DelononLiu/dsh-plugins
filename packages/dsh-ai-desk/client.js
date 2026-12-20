@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const {
-      IconChecklistOutlineRegular,
+      IconGoalOutlineRegular,
       IconCloseOutlineRegular,
       IconLayersOutlineRegular,
       IconPlusOutlineRegular,
@@ -658,7 +658,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               h(
                 'span',
                 { className: 'dadp-leadBase' },
-                h(IconChecklistOutlineRegular, { 'aria-hidden': true }),
+                h(IconGoalOutlineRegular, { 'aria-hidden': true }),
               ),
               h(
                 'span',
