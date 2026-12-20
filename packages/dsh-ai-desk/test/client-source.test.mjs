@@ -74,10 +74,11 @@ test('task rows show official session runtime state separately from task status'
   assert.match(source, /inject: \[.*'uiSession', 'uiSession\.sessionStatus'\]/u)
 })
 
-test('project/task menus include workbench edit links and open-session shortcut', () => {
+test('project/task menus include workbench edit links but no redundant open-session item', () => {
   assert.match(source, /edit-project/u)
   assert.match(source, /edit-task/u)
-  assert.match(source, /open-session/u)
+  assert.doesNotMatch(source, /key: 'open-session'/u)
+  assert.match(source, /ctx\.uiWorkspace\.openSession\(task\.sessionId\)/u)
   assert.match(source, /layout\.selectPanel\(PANEL_ID\)/u)
   assert.match(source, /WORKBENCH_TARGET_EVENT/u)
   assert.match(source, /pendingWorkbenchTarget/u)

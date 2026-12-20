@@ -33,7 +33,6 @@ window.__ModuleLoader__.load({
       IconLoadingOutlineRegular,
       IconLinkOutlineRegular,
       IconNewChatOutlineRegular,
-      IconRightUpOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
       IconSearchOutlineRegular,
@@ -1325,12 +1324,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           const nextStatusMeta = TASK_STATUS_META[nextStatus]
           const statusActionLabel = status === 'done' ? '重新打开（待办）' : `标记为${nextStatusMeta.label}`
 
-          if (hasSession) {
-            items.push(h('button', {
-              key: 'open-session', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
-              onClick: () => { setRowMenu(null); ctx.uiWorkspace.openSession(task.sessionId) },
-            }, h(IconRightUpOutlineRegular, { size: 14, 'aria-hidden': true }), '打开会话'))
-          }
           items.push(h('button', {
             key: 'status-next', type: 'button', role: 'menuitem',
             className: 'dadp-menuItem', style: { color: nextStatusMeta.color },

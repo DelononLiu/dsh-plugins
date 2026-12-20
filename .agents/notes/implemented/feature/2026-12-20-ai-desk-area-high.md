@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 后续调整：任务菜单已去掉「打开会话」，会话动作按是否绑定条件显示；见 [任务菜单去掉「打开会话」](2026-12-20-ai-desk-task-menu-session-actions.md)。
+
 > 后续调整：running 的运行态已改为占用左侧任务状态槽（只读视觉态），右侧只在非 running 时显示文字徽标；见 [会话运行中占用任务左侧状态槽](2026-12-20-ai-desk-running-lead.md)。本文中「运行态不覆盖左侧」的旧表述由该 note 取代。
 
 ## Problem
