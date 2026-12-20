@@ -5,9 +5,10 @@
 - 左侧栏 `sidebar.panellist` 顶层入口：工作台（`id: ai-desk`、`order: -100`）。
 - `main` 插槽的工作台页面壳（`key: ai-desk`）——仍是占位。
 - **项目区**：插在官方 `工作区` 浏览器之前（`data-dsh-ai-desk-projects`）。
-  - 树：项目 → 任务 →（可选）子任务；每个任务/子任务最多绑一个 `sessionId`，**不单独渲染会话行**。任务/子任务行右侧显示工作区角标（由 `session.cwd` 与工作区快照对比得出），没有会话时显示「未关联会话」。
+  - 树：项目 → 任务 →（可选）子任务；每个任务/子任务最多绑一个 `sessionId`，**不单独渲染会话行**。工作区仍由 `session.cwd` 派生，但任务/子任务名字后不显示工作区（避免噪声；选会话下拉里还用 `workspaceOf` 标注）。
   - 图标/交互对齐官方工作区：项目行叠层 `IconLayersOutlineRegular`；任务/子任务行左侧是**任务状态图标**（形状 + 颜色）：待办 `IconGoalOutlineRegular` 灰、进行中 `IconLoadingOutlineRegular` 蓝、已完成 `IconCheckCircleFillRegular` 绿；有子任务的根任务 hover 行首换成官方 `IconTriangleRightFillRegular`（16px lead 槽、展开时 rotate 90°），只有这个箭头负责展开/收起子任务。任务状态用 `⋯` 菜单的「标记为…」切换，默认 todo。
-  - 点击项目行整行展开/收起任务；点击任务/子任务行其余区域直接打开它绑定的会话（`ctx.uiWorkspace.openSession`），没有会话就打开选择框。右侧操作区默认隐藏，hover / 键盘 focus 才显示：项目 `⋯` + 新建任务、任务 `⋯` + 新建子任务、子任务 `⋯`；无会话的角标在 hover 时让位。
+  - 点击项目行整行展开/收起任务；点击任务/子任务行其余区域直接打开它绑定的会话（`ctx.uiWorkspace.openSession`），没有会话就打开选择框。右侧操作区默认隐藏，hover / 键盘 focus 才显示：项目 `⋯` + 新建任务、任务 `⋯` + 新建子任务、子任务 `⋯`。
+  - 项目行名字后保留 `.dadp-resting` 的 `.dadp-progress`：`已完成 / 总数`（统计项目下全部任务节点，含子任务；无任务 `0/0`），hover 时让位给动作按钮。
   - 新建/增加图标（用户选定）：新建项目 = `IconAppsAddOutlineRegular`；新建任务/子任务 = `IconListPenOutlineRegular`；选择会话 = `IconLinkOutlineRegular`。
   - 官方会话右键菜单的「关联到任务…」：走 `sidebar.workspaces.session.menu.item` slot；弹窗按项目列出任务和子任务（子任务缩进）。未关联的调 `linkSession`，已关联的调 `moveSession`（一步改绑，目标节点原有会话解除关联）。
   - 项目/任务折叠状态在 localStorage：`dsh.aiDesk.collapsedProjects` / `dsh.aiDesk.collapsedSubtasks`（子任务默认展开）。
