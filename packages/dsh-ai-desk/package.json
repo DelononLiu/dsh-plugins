@@ -1,10 +1,10 @@
 {
   "name": "dsh-ai-desk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "index.js",
-  "description": "Workbench: the 工作台 entry, the 项目区 sidebar section, and their data store.",
+  "description": "Workbench: the \u5de5\u4f5c\u53f0 entry, the \u9879\u76ee\u533a sidebar section, and their data store.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
