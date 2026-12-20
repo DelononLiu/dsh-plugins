@@ -1,6 +1,7 @@
 /**
- * Store model: project → task → linked sessions, persistence, and corruption
- * recovery. These tests use a real temp directory, not a fake fs.
+ * Store model: project → task → optional one-level subtasks, with one
+ * sessionId slot per task node. Tests also cover the version-1 migration,
+ * persistence, and corruption recovery using a real temp directory.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,37 +17,58 @@ function tempFile() {
   return { dir, file: join(dir, 'state.json') }
 }
 
+function setupProject() {
+  return applyAction(emptyState(), { action: 'createProject', name: 'project' })
+}
+
 test('state file resolves under $DSH_HOME, else ~/.dsh', () => {
   assert.ok(stateFileFromEnv({ DSH_HOME: '/custom/home' }, '/home/user').endsWith(join('custom', 'home', 'ai-desk', 'state.json')))
   assert.ok(stateFileFromEnv({}, '/home/user').endsWith(join('.dsh', 'ai-desk', 'state.json')))
 })
 
-test('create project → task → link session → unlink session', () => {
-  let state = emptyState()
-  state = applyAction(state, { action: 'createProject', name: 'dsh-plugins' })
-  assert.equal(state.projects.length, 1)
-  assert.equal(state.projects[0].name, 'dsh-plugins')
+test('create task and subtask, then link / replace / unlink the single session slot', () => {
+  let state = applyAction(setupProject(), { action: 'createProject', name: 'next' })
   const projectId = state.projects[0].id
-
   state = applyAction(state, { action: 'createTask', projectId, title: '统一侧栏' })
-  assert.equal(state.tasks.length, 1)
-  assert.equal(state.tasks[0].projectId, projectId)
+  assert.equal(state.version, 2)
+  assert.equal(state.tasks[0].parentTaskId, null)
+  assert.equal(state.tasks[0].sessionId, null)
   const taskId = state.tasks[0].id
 
-  state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'session-a' })
-  assert.deepEqual(state.tasks[0].sessionIds, ['session-a'])
-  state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'session-a' })
-  assert.deepEqual(state.tasks[0].sessionIds, ['session-a'])
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: '整理接口' })
+  const subtask = state.tasks.find((task) => task.parentTaskId === taskId)
+  assert.equal(subtask.sessionId, null)
+  assert.equal(subtask.projectId, projectId)
 
+  state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'session-a' })
+  assert.equal(state.tasks.find((task) => task.id === taskId).sessionId, 'session-a')
+  // Linking the same session is idempotent.
+  state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'session-a' })
+  assert.equal(state.tasks.find((task) => task.id === taskId).sessionId, 'session-a')
+  // A task has one slot: linking another session replaces the old association.
   state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'session-b' })
-  assert.deepEqual(state.tasks[0].sessionIds, ['session-a', 'session-b'])
+  assert.equal(state.tasks.find((task) => task.id === taskId).sessionId, 'session-b')
 
-  state = applyAction(state, { action: 'unlinkSession', taskId, sessionId: 'session-a' })
-  assert.deepEqual(state.tasks[0].sessionIds, ['session-b'])
+  state = applyAction(state, { action: 'linkSession', taskId: subtask.id, sessionId: 'session-a' })
+  assert.equal(state.tasks.find((task) => task.id === subtask.id).sessionId, 'session-a')
+  state = applyAction(state, { action: 'unlinkSession', taskId: subtask.id, sessionId: 'session-a' })
+  assert.equal(state.tasks.find((task) => task.id === subtask.id).sessionId, null)
 })
 
-test('the same session cannot belong to two tasks; inputs are not mutated', () => {
-  let state = applyAction(emptyState(), { action: 'createProject', name: 'project' })
+test('a subtask cannot be nested further, and missing owners are rejected', () => {
+  let state = setupProject()
+  const projectId = state.projects[0].id
+  state = applyAction(state, { action: 'createTask', projectId, title: 'task' })
+  const taskId = state.tasks[0].id
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: 'child' })
+  const subtaskId = state.tasks.find((task) => task.parentTaskId === taskId).id
+  assert.throws(() => applyAction(state, { action: 'createSubtask', parentTaskId: subtaskId, title: 'grandchild' }), /子任务下不能再创建子任务/)
+  assert.throws(() => applyAction(state, { action: 'createSubtask', parentTaskId: 'missing', title: 'x' }), /找不到该任务/)
+  assert.throws(() => applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: '   ' }), /子任务名称不能为空/)
+})
+
+test('one session belongs to one task node; inputs are not mutated', () => {
+  let state = setupProject()
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: 'first' })
   state = applyAction(state, { action: 'createTask', projectId, title: 'second' })
@@ -61,53 +83,91 @@ test('the same session cannot belong to two tasks; inputs are not mutated', () =
   assert.deepEqual(state, before)
 })
 
-test('moveSession reassigns a session to exactly one task', () => {
-  let state = applyAction(emptyState(), { action: 'createProject', name: 'move' })
+test('moveSession reassigns a session to exactly one task node', () => {
+  let state = setupProject()
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: 'first' })
   state = applyAction(state, { action: 'createTask', projectId, title: 'second' })
   const [first, second] = state.tasks
   state = applyAction(state, { action: 'linkSession', taskId: first.id, sessionId: 'session-a' })
   state = applyAction(state, { action: 'moveSession', taskId: second.id, sessionId: 'session-a' })
-  assert.deepEqual(state.tasks.find((task) => task.id === first.id).sessionIds, [])
-  assert.deepEqual(state.tasks.find((task) => task.id === second.id).sessionIds, ['session-a'])
-  // Moving an unlinked session is the same association, without duplicating it.
+  assert.equal(state.tasks.find((task) => task.id === first.id).sessionId, null)
+  assert.equal(state.tasks.find((task) => task.id === second.id).sessionId, 'session-a')
+  // Moving an unlinked session is the same association.
   state = applyAction(state, { action: 'moveSession', taskId: first.id, sessionId: 'session-b' })
-  assert.deepEqual(state.tasks.find((task) => task.id === first.id).sessionIds, ['session-b'])
+  assert.equal(state.tasks.find((task) => task.id === first.id).sessionId, 'session-b')
 })
 
-test('moveTask changes the owning project and keeps its session links', () => {
-  let state = applyAction(emptyState(), { action: 'createProject', name: 'from' })
+test('moveTask carries its subtasks and their sessions; a subtask cannot move', () => {
+  let state = setupProject()
   state = applyAction(state, { action: 'createTask', projectId: state.projects[0].id, title: 'movable' })
   state = applyAction(state, { action: 'createProject', name: 'to' })
-  const from = state.projects.find((project) => project.name === 'from')
+  const from = state.projects.find((project) => project.name === 'project')
   const to = state.projects.find((project) => project.name === 'to')
-  const task = state.tasks[0]
+  const task = state.tasks.find((candidate) => candidate.title === 'movable')
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: task.id, title: 'child' })
+  const child = state.tasks.find((candidate) => candidate.parentTaskId === task.id)
   state = applyAction(state, { action: 'linkSession', taskId: task.id, sessionId: 'session-m' })
+  state = applyAction(state, { action: 'linkSession', taskId: child.id, sessionId: 'session-c' })
   state = applyAction(state, { action: 'moveTask', taskId: task.id, projectId: to.id })
-  assert.equal(state.tasks[0].projectId, to.id)
-  assert.deepEqual(state.tasks[0].sessionIds, ['session-m'])
+  for (const node of state.tasks.filter((candidate) => candidate.id === task.id || candidate.parentTaskId === task.id)) {
+    assert.equal(node.projectId, to.id)
+  }
+  assert.equal(state.tasks.find((candidate) => candidate.id === task.id).sessionId, 'session-m')
+  assert.equal(state.tasks.find((candidate) => candidate.id === child.id).sessionId, 'session-c')
   assert.equal(state.projects.find((project) => project.id === from.id) !== undefined, true)
+  assert.throws(() => applyAction(state, { action: 'moveTask', taskId: child.id, projectId: from.id }), /子任务不能移动到其他项目/)
   assert.throws(() => applyAction(state, { action: 'moveTask', taskId: task.id, projectId: 'missing' }), /找不到该项目/)
 })
 
-test('rename and delete actions keep task ownership consistent', () => {
-  let state = applyAction(emptyState(), { action: 'createProject', name: 'one' })
+test('deleteTask cascades subtasks; deleteProject removes every task node', () => {
+  let state = setupProject()
   const projectId = state.projects[0].id
   state = applyAction(state, { action: 'createTask', projectId, title: 'task' })
   const taskId = state.tasks[0].id
-  state = applyAction(state, { action: 'renameTask', taskId, title: 'renamed' })
-  assert.equal(state.tasks[0].title, 'renamed')
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: 'child' })
+  state = applyAction(state, { action: 'renameTask', taskId: state.tasks.find((task) => task.parentTaskId === taskId).id, title: 'renamed child' })
+  assert.equal(state.tasks.find((task) => task.parentTaskId === taskId).title, 'renamed child')
   state = applyAction(state, { action: 'deleteTask', taskId })
   assert.equal(state.tasks.length, 0)
 
   state = applyAction(state, { action: 'createTask', projectId, title: 'another' })
+  state = applyAction(state, { action: 'createSubtask', parentTaskId: state.tasks[0].id, title: 'another child' })
   state = applyAction(state, { action: 'deleteProject', projectId })
   assert.equal(state.projects.length, 0)
   assert.equal(state.tasks.length, 0)
 })
 
-test('rejects empty names and missing owners', () => {
+test('a version-1 file migrates: first session stays, extras become subtasks', () => {
+  const { dir, file } = tempFile()
+  try {
+    const v1 = {
+      version: 1,
+      projects: [{ id: 'p1', name: 'legacy', createdAt: '', updatedAt: '' }],
+      tasks: [
+        { id: 't1', projectId: 'p1', title: 'two sessions', sessionIds: ['s1', 's2', 's2'], createdAt: '', updatedAt: '' },
+        { id: 't2', projectId: 'p1', title: 'no session', sessionIds: [], createdAt: '', updatedAt: '' },
+      ],
+    }
+    writeFileSync(file, JSON.stringify(v1), 'utf8')
+    const migrated = readState(file)
+    assert.equal(migrated.version, 2)
+    const root = migrated.tasks.find((task) => task.id === 't1')
+    assert.equal(root.sessionId, 's1')
+    assert.equal(root.parentTaskId, null)
+    const child = migrated.tasks.find((task) => task.parentTaskId === 't1')
+    assert.equal(child.id, 't1__sub_1')
+    assert.equal(child.sessionId, 's2')
+    assert.equal(child.title, '子任务 1')
+    assert.equal(migrated.tasks.find((task) => task.id === 't2').sessionId, null)
+    // Deterministic ids let repeated reads (and later writes) refer to the same subtask.
+    assert.deepEqual(readState(file), migrated)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('rejects empty names and unknown actions', () => {
   assert.throws(() => applyAction(emptyState(), { action: 'createProject', name: '   ' }), /项目名称不能为空/)
   assert.throws(() => applyAction(emptyState(), { action: 'createTask', projectId: 'missing', title: 'x' }), /找不到该项目/)
   assert.throws(() => applyAction(emptyState(), { action: 'nope' }), /未知操作/)
@@ -117,10 +177,12 @@ test('round-trips through the state file and treats a missing file as empty', ()
   const { dir, file } = tempFile()
   try {
     assert.deepEqual(readState(file), emptyState())
-    let state = applyAction(emptyState(), { action: 'createProject', name: 'saved' })
+    let state = setupProject()
     const projectId = state.projects[0].id
     state = applyAction(state, { action: 'createTask', projectId, title: 'saved task' })
-    state = applyAction(state, { action: 'linkSession', taskId: state.tasks[0].id, sessionId: 'session-x' })
+    const taskId = state.tasks[0].id
+    state = applyAction(state, { action: 'createSubtask', parentTaskId: taskId, title: 'saved child' })
+    state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'session-x' })
     writeState(file, state)
     assert.deepEqual(readState(file), state)
   } finally {
