@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 交互重做：工作台改为常驻双栏 master–detail（左导航 + 右直接编辑），不再有总览/项目详情/任务详情页面，见 [工作台改为常驻双栏 master–detail](2026-12-21-ai-desk-workbench-master-detail.md)。
+
 ## Problem
 
 `main` / `ai-desk` 仍是一个占位壳。侧栏项目区负责快速进入会话，但项目背景、任务目标/上下文/验收这些长文本没有地方看和改；用户还要求工作台不只总览，也要管理/编辑项目和任务。上下文数据层（v4、`setProjectContext` / `setTaskContext`、`buildTaskDraftPrompt`）已由前一任务落地，本任务把它接成真实的 Workbench。
