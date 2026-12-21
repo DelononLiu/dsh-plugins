@@ -488,8 +488,10 @@ export async function readCommits(root, options = {}) {
     root,
     [
       'log', '-n', String(limit + 1), '--no-color', '--format=' + LOG_FORMAT,
-      // `%D` lists `origin/HEAD` right next to `origin/main`; the symbolic alias
-      // is not a branch of its own, so keep only the real remote ref.
+      // Full ref names let `parseRefDecoration` tell a local branch from a
+      // remote-tracking one (`feat/x` vs `origin/feat/x` are both short names).
+      '--decorate=full',
+      // `origin/HEAD` is a symbolic alias of `origin/main`, not a branch of its own.
       '--decorate-refs-exclude=refs/remotes/**/HEAD',
     ],
     { timeoutMs },
@@ -537,6 +539,42 @@ export async function readCommitDetail(root, hash, options = {}) {
   return { ok: true, commit, patch: truncate(patch.stdout, maxBytes) }
 }
 
+/** Badge order of VS Code's history item refs: current branch, other local branches, remotes, tags. */
+const REF_KIND_RANK = { head: 0, detached: 0, branch: 1, remote: 2, tag: 3, other: 4 }
+
+/**
+ * Classify one full `git log --decorate=full` (`%D`) decoration for a COMMITS badge.
+ *
+ * The name is the short display name git uses (`main`, `origin/main`, `v1`); `kind`
+ * picks the badge icon/colour in the client. `detached` is the bare `HEAD` of a
+ * detached checkout (a real `HEAD -> <branch>` is `head`).
+ *
+ * @param {string} raw one decoration from `%D`, e.g. `HEAD -> refs/heads/main` or `tag: refs/tags/v1`
+ * @returns {{ name: string, kind: 'head'|'detached'|'branch'|'remote'|'tag'|'other' } | null}
+ */
+export function parseRefDecoration(raw) {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  if (text === '') return null
+  if (text === 'HEAD') return { name: 'HEAD', kind: 'detached' }
+  if (text.startsWith('HEAD -> ')) {
+    const full = text.slice('HEAD -> '.length)
+    return { name: full.replace(/^refs\/heads\//u, ''), kind: 'head' }
+  }
+  if (text.startsWith('tag: ')) {
+    const full = text.slice('tag: '.length)
+    return { name: full.replace(/^refs\/tags\//u, ''), kind: 'tag' }
+  }
+  if (text.startsWith('refs/heads/')) return { name: text.slice('refs/heads/'.length), kind: 'branch' }
+  if (text.startsWith('refs/remotes/')) return { name: text.slice('refs/remotes/'.length), kind: 'remote' }
+  return { name: text, kind: 'other' }
+}
+
+/** Sort commit refs the way VS Code orders history item references. */
+function compareRefDecorations(left, right) {
+  const delta = (REF_KIND_RANK[left.kind] ?? 9) - (REF_KIND_RANK[right.kind] ?? 9)
+  return delta !== 0 ? delta : left.name.localeCompare(right.name)
+}
+
 /**
  * Parse the `LOG_FORMAT` stream of `readCommits`.
  *
@@ -558,7 +596,11 @@ export function parseCommitLog(text) {
       author,
       email,
       time: Number.isFinite(time) ? time * 1000 : 0,
-      refs: String(refs ?? '').split(',').map((ref) => ref.trim()).filter((ref) => ref !== ''),
+      refs: String(refs ?? '')
+        .split(',')
+        .map(parseRefDecoration)
+        .filter((ref) => ref !== null)
+        .sort(compareRefDecorations),
       subject: subject === '' ? '(无提交信息)' : subject,
     })
   }

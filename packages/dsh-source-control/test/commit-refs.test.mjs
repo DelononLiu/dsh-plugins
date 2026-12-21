@@ -177,7 +177,11 @@ function renderBadges(commits) {
   }), seeds)
   hookContext = null
   return findByClass(tree, 'dsc-commitRow')
-    .map((row) => findByClass(row, 'dsc-ref').map(textOf))
+    .map((row) => findByClass(row, 'dsc-ref').map((badge) => ({
+      label: textOf(badge),
+      kind: badge.props['data-kind'],
+      icon: badge.children.some((child) => child !== null && typeof child === 'object' && child.type === 'svg'),
+    })))
 }
 
 function git(dir, args) {
@@ -208,9 +212,18 @@ test('a pushed tip shows both its local branch and its origin branch', async (t)
   const history = await readCommits(dir, { limit: 10 })
   assert.equal(history.ok, true)
   const [head] = history.commits
-  assert.deepEqual(head.refs, ['HEAD -> main', 'origin/main'], 'origin/HEAD is an alias and is dropped')
+  assert.deepEqual(head.refs, [
+    { name: 'main', kind: 'head' },
+    { name: 'origin/main', kind: 'remote' },
+  ], 'origin/HEAD is an alias and is dropped')
 
-  assert.deepEqual(renderBadges(history.commits), [['main', 'origin/main'], []])
+  assert.deepEqual(renderBadges(history.commits), [
+    [
+      { label: 'main', kind: 'head', icon: true },
+      { label: 'origin/main', kind: 'remote', icon: true },
+    ],
+    [],
+  ])
 })
 
 test('remote-tracking branches and tags keep their own badges', async (t) => {
@@ -218,8 +231,16 @@ test('remote-tracking branches and tags keep their own badges', async (t) => {
   const first = git(dir, ['rev-parse', 'HEAD~1']).trim()
   git(dir, ['update-ref', 'refs/remotes/origin/release', first])
   git(dir, ['tag', 'v1.0.0', first])
+  git(dir, ['branch', 'feature/z', first])
 
   const history = await readCommits(dir, { limit: 10 })
   assert.equal(history.ok, true)
-  assert.deepEqual(renderBadges(history.commits), [['main'], ['v1.0.0', 'origin/release']])
+  assert.deepEqual(renderBadges(history.commits), [
+    [{ label: 'main', kind: 'head', icon: true }],
+    [
+      { label: 'feature/z', kind: 'branch', icon: true },
+      { label: 'origin/release', kind: 'remote', icon: true },
+      { label: 'v1.0.0', kind: 'tag', icon: true },
+    ],
+  ])
 })

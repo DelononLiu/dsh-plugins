@@ -204,6 +204,11 @@ window.__ModuleLoader__.load({
      */
     const FILLED_ICONS = {
       worktree: ['M4.5 0A2.503 2.503 0 0 0 2 2.5c0 1.207.86 2.217 2 2.449v6.101c-1.14.232-2 1.242-2 2.449c0 1.378 1.122 2.5 2.5 2.5s2.5-1.122 2.5-2.5c0-1.207-.86-2.217-2-2.449V4.949C6.14 4.717 7 3.707 7 2.5C7 1.122 5.878 0 4.5 0M6 13.5c0 .827-.673 1.5-1.5 1.5S3 14.327 3 13.5S3.673 12 4.5 12s1.5.673 1.5 1.5M4.5 4C3.673 4 3 3.327 3 2.5S3.673 1 4.5 1S6 1.673 6 2.5S5.327 4 4.5 4M14 5.5C14 4.122 12.878 3 11.5 3A2.503 2.503 0 0 0 9 5.5c0 1.199.849 2.201 1.977 2.443a1.5 1.5 0 0 1-.727 1.123c-.02.011-.032.03-.049.044a.5.5 0 0 0-.073.065a.5.5 0 0 0-.054.08a.4.4 0 0 0-.041.085q-.014.047-.02.098c-.003.022-.013.041-.013.064c0 .011.006.02.006.031q.005.044.018.089a.5.5 0 0 0 .035.104l.008.025c.009.016.025.026.036.041q.033.047.075.085q.033.027.071.048a.5.5 0 0 0 .091.044q.048.014.097.02c.021.003.04.013.062.013c.011 0 .02-.005.031-.006q.047-.005.094-.019a.5.5 0 0 0 .1-.034c.009-.004.018-.004.027-.009c.034-.02.059-.049.091-.07l.013-.01a2.49 2.49 0 0 0 1.12-1.899A2.5 2.5 0 0 0 14 5.503zM11.5 7c-.827 0-1.5-.673-1.5-1.5S10.673 4 11.5 4s1.5.673 1.5 1.5S12.327 7 11.5 7m-5 2a.5.5 0 1 1 0 1a.5.5 0 0 1 0-1m2.5.5a.5.5 0 1 1-1 0a.5.5 0 0 1 1 0'],
+      // Per-ref badge icons, verbatim from VS Code's git extension (Icons.head / branch / remoteBranch / tag).
+      target: ['M9 8C9 8.552 8.552 9 8 9C7.448 9 7 8.552 7 8C7 7.448 7.448 7 8 7C8.552 7 9 7.448 9 8ZM12 8C12 10.209 10.209 12 8 12C5.791 12 4 10.209 4 8C4 5.791 5.791 4 8 4C10.209 4 12 5.791 12 8ZM11 8C11 6.343 9.657 5 8 5C6.343 5 5 6.343 5 8C5 9.657 6.343 11 8 11C9.657 11 11 9.657 11 8ZM15 8C15 11.866 11.866 15 8 15C4.134 15 1 11.866 1 8C1 4.134 4.134 1 8 1C11.866 1 15 4.134 15 8ZM14 8C14 4.686 11.314 2 8 2C4.686 2 2 4.686 2 8C2 11.314 4.686 14 8 14C11.314 14 14 11.314 14 8Z'],
+      cloud: ['M8 4C6.34315 4 5 5.34315 5 7C5 7.27614 4.77614 7.5 4.5 7.5H4.25C3.00736 7.5 2 8.50736 2 9.75C2 10.9926 3.00736 12 4.25 12H11.75C12.9926 12 14 10.9926 14 9.75C14 8.50736 12.9926 7.5 11.75 7.5H11.5C11.2239 7.5 11 7.27614 11 7C11 5.34315 9.65685 4 8 4ZM4.03004 6.50733C4.27283 4.53062 5.95767 3 8 3C10.0423 3 11.7272 4.53063 11.97 6.50733C13.6623 6.62043 15 8.029 15 9.75C15 11.5449 13.5449 13 11.75 13H4.25C2.45507 13 1 11.5449 1 9.75C1 8.029 2.33769 6.62043 4.03004 6.50733Z'],
+      tag: ['M11 6C10.4477 6 10 5.55228 10 5C10 4.44772 10.4477 4 11 4C11.5523 4 12 4.44772 12 5C12 5.55228 11.5523 6 11 6ZM2.58722 10.1357C1.80426 9.3566 1.80426 8.0934 2.58722 7.31428L7.32688 2.59785C7.70082 2.22574 8.20735 2.01572 8.73617 2.01353L11.9867 2.00002C13.1029 1.99538 14.008 2.89877 13.9999 4.00947L13.9755 7.3725C13.9717 7.89662 13.7608 8.3982 13.3884 8.76882L8.71865 13.4157C7.93569 14.1948 6.66627 14.1948 5.88331 13.4157L2.58722 10.1357ZM3.29605 8.01964C2.90458 8.4092 2.90458 9.0408 3.29606 9.43036L6.59214 12.7103C6.98362 13.0999 7.61834 13.0999 8.00982 12.7103L12.6795 8.06346C12.8658 7.87815 12.9712 7.62736 12.9731 7.3653L12.9975 4.00227C13.0016 3.44692 12.549 2.99522 11.9909 2.99754L8.74036 3.01105C8.47595 3.01215 8.22268 3.11716 8.03571 3.30321L3.29605 8.01964Z'],
+      gitBranch: ['M14 5.5C14 4.121 12.879 3 11.5 3C10.121 3 9 4.121 9 5.5C9 6.682 9.826 7.669 10.93 7.928C10.744 8.546 10.177 9 9.5 9H6.5C5.935 9 5.419 9.195 5 9.512V4.949C6.14 4.717 7 3.707 7 2.5C7 1.121 5.879 0 4.5 0C3.121 0 2 1.121 2 2.5C2 3.708 2.86 4.717 4 4.949V11.05C2.86 11.282 2 12.292 2 13.499C2 14.878 3.121 15.999 4.5 15.999C5.879 15.999 7 14.878 7 13.499C7 12.317 6.174 11.33 5.07 11.071C5.256 10.453 5.823 9.999 6.5 9.999H9.5C10.723 9.999 11.74 9.115 11.954 7.953C13.116 7.738 14 6.723 14 5.5ZM3 2.5C3 1.673 3.673 1 4.5 1C5.327 1 6 1.673 6 2.5C6 3.327 5.327 4 4.5 4C3.673 4 3 3.327 3 2.5ZM6 13.5C6 14.327 5.327 15 4.5 15C3.673 15 3 14.327 3 13.5C3 12.673 3.673 12 4.5 12C5.327 12 6 12.673 6 13.5ZM11.5 7C10.673 7 10 6.327 10 5.5C10 4.673 10.673 4 11.5 4C12.327 4 13 4.673 13 5.5C13 6.327 12.327 7 11.5 7Z'],
     }
 
     function Glyph(props) {
@@ -467,18 +472,40 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** VS Code's history-item icons: HEAD target, branch, remote cloud, tag. */
+    const REF_ICON = {
+      head: 'target',
+      detached: 'target',
+      branch: 'gitBranch',
+      remote: 'cloud',
+      tag: 'tag',
+      other: 'gitBranch',
+    }
+
     /**
-     * Shorten one `git log %D` decoration for the narrow panel.
+     * One COMMITS ref badge: its label and the kind that picks icon/colour.
+     * The host sends `{ name, kind }`; the raw `%D` string form stays accepted
+     * so a client reloaded against an older host still renders.
      *
-     * @param {string} ref
-     * @returns {{ label: string, head: boolean }}
+     * @param {{name: string, kind: string}|string} ref
+     * @returns {{ label: string, kind: string }}
      */
     function decorateRef(ref) {
-      const text = String(ref)
-      const head = text.startsWith('HEAD -> ') || text === 'HEAD'
-      let label = text.replace(/^HEAD -> /u, '')
-      label = label.replace(/^tag: /u, '')
-      return { label, head }
+      if (ref !== null && typeof ref === 'object') {
+        const kind = typeof ref.kind === 'string' ? ref.kind : 'other'
+        return { label: String(ref.name ?? ''), kind: REF_ICON[kind] === undefined ? 'other' : kind }
+      }
+      const text = String(ref ?? '').trim()
+      if (text === 'HEAD') return { label: 'HEAD', kind: 'detached' }
+      if (text.startsWith('HEAD -> ')) {
+        return { label: text.slice('HEAD -> '.length).replace(/^refs\/heads\//u, ''), kind: 'head' }
+      }
+      if (text.startsWith('tag: ')) {
+        return { label: text.slice('tag: '.length).replace(/^refs\/tags\//u, ''), kind: 'tag' }
+      }
+      if (text.startsWith('refs/heads/')) return { label: text.slice('refs/heads/'.length), kind: 'branch' }
+      if (text.startsWith('refs/remotes/')) return { label: text.slice('refs/remotes/'.length), kind: 'remote' }
+      return { label: text, kind: 'other' }
     }
 
     // ── components ──────────────────────────────────────────────────────────
@@ -727,9 +754,11 @@ window.__ModuleLoader__.load({
             refs.map((ref, index) => h('span', {
               key: 'ref:' + index,
               className: 'dsc-ref',
-              'data-head': ref.head ? 'true' : undefined,
+              'data-kind': ref.kind,
               title: ref.label,
-            }, ref.label)),
+            },
+            h(Glyph, { name: REF_ICON[ref.kind] ?? 'gitBranch', size: 11 }),
+            h('span', { className: 'dsc-refName' }, ref.label))),
           ),
         h('span', { className: 'dsc-commitHash' }, commit.shortHash),
         h('span', { className: 'dsc-commitTime' }, relativeTime(commit.time)),
@@ -1579,9 +1608,12 @@ window.__ModuleLoader__.load({
 .dsc-commitSubject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-commitHash{flex:none;font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-commitTime{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap}
-.dsc-refs{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden}
-.dsc-ref{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#57606a)}
-.dsc-ref[data-head="true"]{color:var(--dsw-alias-state-business-primary,#0969da);border-color:currentColor}
+.dsc-refs{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:55%;overflow:hidden}
+.dsc-ref{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;padding:0 5px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));border-radius:999px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-ref svg{flex:none}
+.dsc-refName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-ref[data-kind="head"],.dsc-ref[data-kind="detached"]{color:var(--dsw-alias-state-business-primary,#0969da);border-color:currentColor}
+.dsc-ref[data-kind="remote"]{color:#8250df;border-color:currentColor}
 .dsc-loadMore{display:block;width:100%;margin-top:2px;padding:4px 8px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-state-business-primary,#0969da);font:inherit;font-size:12px;cursor:pointer}
 .dsc-loadMore:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .dsc-loadMore:disabled{opacity:.5;cursor:default}

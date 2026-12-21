@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  clampCommitLimit, configureGit, parseCommitLog, parseCommitMeta, readCommitDetail, readCommits,
+  clampCommitLimit, configureGit, parseCommitLog, parseCommitMeta, parseRefDecoration, readCommitDetail, readCommits,
 } from '../src/git.js'
 
 configureGit({})
@@ -48,7 +48,7 @@ test('readCommits lists commits newest first with refs and author', async (t) =>
   assert.equal(head.author, 'Test Author')
   assert.equal(head.email, 'author@example.com')
   assert.ok(head.time > 0)
-  assert.deepEqual(head.refs, ['HEAD -> main'])
+  assert.deepEqual(head.refs, [{ name: 'main', kind: 'head' }])
 })
 
 test('readCommits reports hasMore when the limit cuts the history', async (t) => {
@@ -99,7 +99,7 @@ test('parseCommitLog skips malformed rows and fills untitled subjects', () => {
   const commits = parseCommitLog(row + '\nlooks like junk\n')
   assert.equal(commits.length, 1)
   assert.equal(commits[0].subject, '(无提交信息)')
-  assert.deepEqual(commits[0].refs, ['HEAD -> main'])
+  assert.deepEqual(commits[0].refs, [{ name: 'main', kind: 'head' }])
   assert.equal(commits[0].time, 1700000000000)
 })
 
@@ -123,4 +123,13 @@ test('clampCommitLimit keeps the history length sane', () => {
   assert.equal(clampCommitLimit('abc'), 50)
   assert.equal(clampCommitLimit(12), 12)
   assert.equal(clampCommitLimit(5000), 200)
+})
+
+test('parseRefDecoration classifies full refs for the badge icon', () => {
+  assert.deepEqual(parseRefDecoration('HEAD -> refs/heads/main'), { name: 'main', kind: 'head' })
+  assert.deepEqual(parseRefDecoration('refs/heads/feature/x'), { name: 'feature/x', kind: 'branch' })
+  assert.deepEqual(parseRefDecoration('refs/remotes/origin/main'), { name: 'origin/main', kind: 'remote' })
+  assert.deepEqual(parseRefDecoration('tag: refs/tags/v1.0.0'), { name: 'v1.0.0', kind: 'tag' })
+  assert.deepEqual(parseRefDecoration('HEAD'), { name: 'HEAD', kind: 'detached' })
+  assert.equal(parseRefDecoration(''), null)
 })
