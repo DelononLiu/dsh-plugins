@@ -22,7 +22,7 @@ Status: implemented
   `.dsc-repoHead` 按钮（chevron + `.dsc-sectionTitle`（CSS uppercase→`REPOSITORIES`）+
   `.dsc-count` 工作树数，`aria-expanded`），新增 `reposOpen` state（默认展开）控制
   `.dsc-worktrees` 显隐。主工作树行改用 codicon `repo`（新增 path 进 `FILLED_ICONS`），
-  链接工作树仍是 `worktree`；目录名不再大写；行右侧统一放 `gitBranch` 图标 + 分支名
+  链接工作树仍是 `worktree`；行右侧统一放 `gitBranch` 图标 + 分支名（2026-12-21 晚用户要求主工作树行恢复大写并可折叠 worktrees，见 [折叠 note](2026-12-21-source-control-collapsible-sections-worktrees.md)，本条“目录名不再大写”被部分取代）
   （`.dsc-wtBranch`/`.dsc-wtBranchName`，省略号截断）；adopted 相对路径改用
   `.dsc-wtAdopted`，不再挤占分支槽。行点击/高亮/`data-root` 切换逻辑不变。
 - **英文区标题**：zh/en 两份字典都改为 `Changes` / `Staged Changes` / `Merge Changes` /

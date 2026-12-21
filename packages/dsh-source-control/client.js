@@ -89,6 +89,7 @@ window.__ModuleLoader__.load({
       'worktrees.open': '点击查看该工作树',
       'worktrees.viewing': '正在查看',
       'worktrees.back': '返回工作区',
+      'worktrees.toggle': '展开或折叠工作树',
       'commitDetail.loading': '正在读取提交…',
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
@@ -156,6 +157,7 @@ window.__ModuleLoader__.load({
       'worktrees.open': 'Open this worktree',
       'worktrees.viewing': 'Viewing',
       'worktrees.back': 'Back to workspace',
+      'worktrees.toggle': 'Expand or collapse worktrees',
       'commitDetail.loading': 'Reading commit…',
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
@@ -895,8 +897,18 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'dsc-sectionHead' },
-          h('span', { className: 'dsc-sectionTitle' }, title),
-          h('span', { className: 'dsc-count' }, String(files.length)),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsc-sectionToggle',
+              'aria-expanded': props.collapsed !== true,
+              onClick: () => props.onToggle?.(),
+            },
+            h('span', { className: 'dsc-chevron' }, h(Glyph, { name: 'chevron', size: 12 })),
+            h('span', { className: 'dsc-sectionTitle' }, title),
+            h('span', { className: 'dsc-count' }, String(files.length)),
+          ),
           h('span', { className: 'dsc-flex' }),
           h(
             'span',
@@ -927,16 +939,18 @@ window.__ModuleLoader__.load({
               }, h(Glyph, { name: 'undo', size: 14 })),
           ),
         ),
-        files.map((file) => h(FileRow, {
-          key: kind + ':' + file.path,
-          t,
-          file,
-          staged: kind === 'staged',
-          onOpen: props.onOpen,
-          onStage: props.onStage,
-          onUnstage: props.onUnstage,
-          onDiscard: props.onDiscard,
-        })),
+        props.collapsed === true
+          ? null
+          : files.map((file) => h(FileRow, {
+            key: kind + ':' + file.path,
+            t,
+            file,
+            staged: kind === 'staged',
+            onOpen: props.onOpen,
+            onStage: props.onStage,
+            onUnstage: props.onUnstage,
+            onDiscard: props.onDiscard,
+          })),
       )
     }
 
@@ -1201,6 +1215,10 @@ window.__ModuleLoader__.load({
       const [hoverCommit, setHoverCommit] = useState(null)
       /** 悬浮在展开文件上的 diff 卡：{ hash, path, style }。 */
       const [hoverFile, setHoverFile] = useState(null)
+      /** 折叠的更改分区（kind → true；默认全部展开）。 */
+      const [collapsedSections, setCollapsedSections] = useState({})
+      /** 主工作树（大写）下的链接工作树是否展开。 */
+      const [worktreesOpen, setWorktreesOpen] = useState(true)
 
       const busyRef = useRef(false)
       const cwdRef = useRef(cwd)
@@ -1749,25 +1767,51 @@ window.__ModuleLoader__.load({
         const hint = active
           ? t('worktrees.viewing')
           : isSessionRow ? t('worktrees.back') : t('worktrees.open')
-        // The primary row is special: it is the workspace header, so no
-        // worktree glyph and no branch text — just the upper-case folder name.
-        // It still clicks to go back to the session worktree.
+        // The primary row is the root of the REPOSITORIES tree: its folder name is
+        // UPPER CASE and (when linked worktrees exist) its chevron folds the N
+        // worktrees below it. Clicking the rest of the row still switches to it.
+        const hasChildren = isRoot && visibleWorktrees.length > 1
         return h(
-          'button',
+          'div',
           {
             key: entry.path + '\n' + branch,
-            type: 'button',
+            role: 'button',
+            tabIndex: 0,
             className: 'dsc-wtRow',
             'data-root': isRoot ? 'true' : undefined,
             'data-active': active ? 'true' : undefined,
             'aria-current': active ? 'true' : undefined,
             'data-prunable': entry.prunable === true ? 'true' : undefined,
-            disabled: entry.prunable === true,
+            'aria-disabled': entry.prunable === true ? 'true' : undefined,
             title: hint + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
+            onKeyDown: (event) => {
+              // Only the row itself: Enter on the nested fold button must not
+              // also switch the viewed worktree.
+              if (event.target !== event.currentTarget) return
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                openWorktree(entry)
+              }
+            },
           },
+          isRoot
+            ? (hasChildren
+              ? h('button', {
+                type: 'button',
+                className: 'dsc-wtToggle',
+                title: t('worktrees.toggle'),
+                'aria-label': t('worktrees.toggle'),
+                'aria-expanded': worktreesOpen,
+                onClick: (event) => {
+                  event.stopPropagation()
+                  setWorktreesOpen((value) => !value)
+                },
+              }, h('span', { className: 'dsc-chevron' }, h(Glyph, { name: 'chevron', size: 12 })))
+              : h('span', { className: 'dsc-wtToggleSpacer' }))
+            : null,
           h(Glyph, { name: isRoot ? 'repo' : 'worktree', size: 13 }),
-          h('span', { className: 'dsc-wtName' }, folder),
+          h('span', { className: 'dsc-wtName' }, isRoot ? folder.toUpperCase() : folder),
           // A checkout adopted from a subdirectory says where it came from, so
           // the panel never looks like it is showing a different project.
           isRoot && typeof status?.adopted?.relative === 'string' && status.adopted.relative !== ''
@@ -1802,7 +1846,9 @@ window.__ModuleLoader__.load({
             ? h(
               'div',
               { className: 'dsc-worktrees', 'aria-label': t('worktrees.label') },
-              visibleWorktrees.map((entry) => renderWorktreeRow(entry)),
+              visibleWorktrees
+                .filter((entry) => entry.primary === true || worktreesOpen)
+                .map((entry) => renderWorktreeRow(entry)),
             )
             : null,
         )
@@ -1927,6 +1973,8 @@ window.__ModuleLoader__.load({
             t,
             kind: 'conflicts',
             files: conflicts,
+            collapsed: collapsedSections.conflicts === true,
+            onToggle: () => setCollapsedSections((previous) => ({ ...previous, conflicts: !previous.conflicts })),
             onOpen: openDiff,
             onStage: stageFile,
             onUnstage: unstageFile,
@@ -1941,6 +1989,8 @@ window.__ModuleLoader__.load({
           t,
           kind: 'changes',
           files: changes,
+          collapsed: collapsedSections.changes === true,
+          onToggle: () => setCollapsedSections((previous) => ({ ...previous, changes: !previous.changes })),
           onOpen: openDiff,
           onStage: stageFile,
           onUnstage: unstageFile,
@@ -1954,6 +2004,8 @@ window.__ModuleLoader__.load({
           t,
           kind: 'staged',
           files: staged,
+          collapsed: collapsedSections.staged === true,
+          onToggle: () => setCollapsedSections((previous) => ({ ...previous, staged: !previous.staged })),
           onOpen: openDiff,
           onStage: stageFile,
           onUnstage: unstageFile,
@@ -2141,6 +2193,10 @@ window.__ModuleLoader__.load({
 .dsc-wtRow[data-active="true"]{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));font-weight:600;cursor:default}
 .dsc-wtRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 .dsc-wtRow:not([data-root="true"]){margin-left:16px;width:auto}
+.dsc-wtToggle{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:20px;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);cursor:pointer}
+.dsc-wtToggle:hover{color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-wtToggle[aria-expanded="false"] .dsc-chevron{transform:rotate(-90deg)}
+.dsc-wtToggleSpacer{flex:none;display:inline-block;width:16px}
 .dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-primary,#1f2328);font-size:12px;font-weight:500}
 .dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
@@ -2219,6 +2275,10 @@ window.__ModuleLoader__.load({
 .dsc-count{font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));border-radius:8px;padding:0 6px;line-height:16px}
 .dsc-sectionActions{display:none;align-items:center;gap:2px}
 .dsc-sectionHead:hover .dsc-sectionActions{display:inline-flex}
+.dsc-sectionToggle{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:0;border:none;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.dsc-sectionToggle:hover .dsc-sectionTitle{color:var(--dsw-alias-label-primary,#1f2328)}
+.dsc-sectionToggle[aria-expanded="false"] .dsc-chevron{transform:rotate(-90deg)}
+.dsc-sectionToggle:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:1px}
 .dsc-row{display:flex;align-items:center;gap:6px;width:100%;padding:3px 4px 3px 6px;border-radius:var(--dsw-radius-sm,4px);cursor:pointer;min-height:26px}
 .dsc-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .dsc-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}

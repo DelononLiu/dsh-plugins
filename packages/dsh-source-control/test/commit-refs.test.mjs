@@ -133,7 +133,7 @@ function findByClass(node, className, out = []) {
 }
 
 /** Render the panel in its post-`/status` + post-`/commits` state. */
-function renderPanelTree(commits, action = '', extra = []) {
+function renderPanelTree(commits, action = '', extra = [], statusPatch = {}) {
   const status = {
     git: true,
     isRepo: true,
@@ -154,6 +154,7 @@ function renderPanelTree(commits, action = '', extra = []) {
       current: true, prunable: false,
     }],
   }
+  Object.assign(status, statusPatch)
   const seeds = [
     status,
     false,
@@ -334,7 +335,7 @@ test('REPOSITORIES header counts rows; the primary row shows its branch on the r
   assert.equal(head.props['aria-expanded'], true)
   assert.deepEqual(findByClass(head, 'dsc-count').map(textOf), ['1'])
   assert.equal(textOf(head).includes('repos.title'), true)
-  assert.equal(textOf(findByClass(tree, 'dsc-wtName')[0]), 'repo')
+  assert.equal(textOf(findByClass(tree, 'dsc-wtName')[0]), 'REPO')
   assert.equal(textOf(findByClass(tree, 'dsc-wtBranchName')[0]), 'main')
   assert.equal(allNodes(findByClass(tree, 'dsc-wtBranch')[0]).some((node) => node.type === 'svg'), true)
 })
@@ -497,4 +498,43 @@ test('file diff preview is portalled to body and fixed to the left of the right 
 test('expanded changed-file rows use the hand (pointer) cursor on hover', () => {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(source, /\.dsc-commitFile\{[^}]*cursor:pointer/u)
+})
+
+test('CHANGES sections fold from their header toggle (default expanded)', () => {
+  const commit = graphCommit('1', [], 1700000001000)
+  const change = { path: 'src/a.txt', code: 'M' }
+  const tree = renderPanelTree([commit], '', [], { changes: [change] })
+  const toggles = findByClass(tree, 'dsc-sectionToggle')
+  assert.equal(toggles.length, 1)
+  assert.equal(toggles[0].props['aria-expanded'], true)
+  assert.equal(findByClass(tree, 'dsc-row').length, 1)
+  assert.match(textOf(toggles[0]), /changes\.unstaged/u)
+
+  const hidden = renderPanelTree([commit], '', [undefined, undefined, undefined, undefined, undefined, { changes: true }], { changes: [change] })
+  const hiddenToggle = findByClass(hidden, 'dsc-sectionToggle')[0]
+  assert.equal(hiddenToggle.props['aria-expanded'], false)
+  assert.equal(findByClass(hidden, 'dsc-row').length, 0)
+  assert.equal(typeof hiddenToggle.props.onClick, 'function')
+})
+
+test('REPOSITORIES: upper-case primary root folds the linked worktrees below it', () => {
+  const commit = graphCommit('1', [], 1700000001000)
+  const worktrees = [
+    { path: '/repo', cwd: '/repo', branch: 'main', head: commit.hash.slice(0, 7), primary: true, current: true, prunable: false },
+    { path: '/repo-wt', cwd: '/repo-wt', branch: 'feat/x', head: commit.hash.slice(0, 7), primary: false, current: false, prunable: false },
+  ]
+  const tree = renderPanelTree([commit], '', [], { worktrees })
+  assert.deepEqual(findByClass(tree, 'dsc-wtName').map(textOf), ['REPO', 'repo-wt'])
+  assert.equal(findByClass(tree, 'dsc-wtRow').length, 2)
+  const toggle = findByClass(tree, 'dsc-wtToggle')[0]
+  assert.ok(toggle, 'primary worktree has the fold chevron')
+  assert.equal(toggle.props['aria-expanded'], true)
+  assert.equal(typeof toggle.props.onClick, 'function')
+
+  const folded = renderPanelTree([commit], '', [undefined, undefined, undefined, undefined, undefined, undefined, false], { worktrees })
+  assert.deepEqual(findByClass(folded, 'dsc-wtName').map(textOf), ['REPO'])
+  assert.equal(findByClass(folded, 'dsc-wtRow').length, 1)
+  assert.equal(findByClass(folded, 'dsc-wtToggle')[0].props['aria-expanded'], false)
+  const repoBox = findByClass(folded, 'dsc-repositories')[0]
+  assert.deepEqual(findByClass(repoBox, 'dsc-count').map(textOf), ['2'], 'the REPOSITORIES count stays the total')
 })

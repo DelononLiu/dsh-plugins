@@ -34,12 +34,14 @@ input row. This version has no commit-message box: commits are made from the ter
     `SVN` (the panel itself manages Git only).
 - The panel's header is a collapsible **REPOSITORIES** section (count = worktree
   count, expanded by default): the primary worktree uses the codicon `repo`
-  icon, linked worktrees are indented with the `worktree` icon; every row shows
-  its folder name on the left and `git-branch` + branch name on the right. No
-  separate title / branch row and no branch-switching or branch-creation
-  entries (with worktrees around it is ambiguous which working tree a switch
-  would hit — use the terminal or an agent); `checkout` / `createBranch` stay
-  available on the Host for later.
+  icon, its folder name is UPPER CASE and its chevron folds the N linked
+  worktrees below it (indented `worktree` rows); every row shows
+  `git-branch` + branch name on the right. Each CHANGES section
+  (Merge Changes / Changes / Staged Changes) also has a chevron toggle to fold
+  its file rows. No separate title / branch row and no branch-switching or
+  branch-creation entries (with worktrees around it is ambiguous which working
+  tree a switch would hit — use the terminal or an agent); `checkout` /
+  `createBranch` stay available on the Host for later.
 - Every worktree row is clickable: clicking one highlights that row and reloads
   CHANGES/COMMITS/diffs, routing operations to it via the host-resolvable `cwd`;
   clicking the session's own row goes back. A single-worktree repository shows
