@@ -489,7 +489,7 @@ describe('0.3 侧栏结构（root > scrollRegion > scrollArea > [panelList, regi
 describe('任务置顶行（与 session 置顶同区共存）', () => {
   let h: Harness
   let disposers: Array<() => void>
-  let tasks: Array<{ id: string; title: string; status: 'todo' | 'doing' | 'done'; projectName?: string }>
+  let tasks: Array<{ id: string; title: string; status: 'todo' | 'doing' | 'done'; projectName?: string; sessionId?: string | null; running?: boolean }>
   let taskCbs: Array<() => void>
   let openedTasks: string[]
 
@@ -542,6 +542,24 @@ describe('任务置顶行（与 session 置顶同区共存）', () => {
     expect(strip?.querySelector('[data-dsh-pinned-list]')?.firstElementChild?.hasAttribute('data-dsh-pinned-row')).toBe(true)
     taskRows[0].click()
     expect(openedTasks).toEqual(['t1'])
+  })
+
+  it('绑定会话运行中：任务状态槽显示转圈（running），结束后回到 doing 方块', () => {
+    tasks = [{ id: 't1', title: '任务甲', status: 'doing', projectName: '项目甲', sessionId: 's1', running: true }]
+    startWithTasks()
+    const stateEl = (): HTMLElement | null =>
+      stripEl()?.querySelector<HTMLElement>('[data-dsh-pinned-task-row] [data-dsh-pinned-task-state]') ?? null
+    expect(stateEl()?.dataset.state).toBe('running')
+    expect(stateEl()?.querySelector('svg.dsh-pinned-task-spin path')?.getAttribute('d')).toContain('M12.596 12.596')
+    expect(stripEl()?.querySelector('[data-dsh-pinned-task-row] [data-dsh-pinned-task-title]')?.textContent).toBe('任务甲')
+    expect(stripEl()?.querySelector('[data-dsh-pinned-task-row]')?.getAttribute('aria-label')).toContain('会话运行中')
+    const pinnedCss = document.querySelector('style[data-plugin-css="@dsh-focus-session/pinned-strip"]')?.textContent ?? ''
+    expect(pinnedCss).toContain('dsh-focus-task-spin')
+    // 运行结束（sessionStatus 订阅触发 sync）：任务自身仍是 doing → 回到静态蓝方块。
+    tasks = [{ id: 't1', title: '任务甲', status: 'doing', projectName: '项目甲', sessionId: 's1', running: false }]
+    taskCbs.forEach((cb) => cb())
+    expect(stateEl()?.dataset.state).toBe('doing')
+    expect(stateEl()?.querySelector('svg')).toBeNull()
   })
 
   it('只有任务置顶（无会话置顶）时也保留置顶区；任务钉被移除后，空置顶区清理', () => {

@@ -44,7 +44,7 @@ export const inject = ['sessions', 'configForms', 'uiSession', 'uiSession.sessio
 const FOCUS_SESSION_ENTRY_ID = 'dsh-focus-session'
 
 /** ai-desk state 的任务置顶只读投影（缺省/损坏/无 ai-desk = 空列表）。 */
-function derivePinnedTaskRows(state: unknown): PinnedTaskRow[] {
+export function derivePinnedTaskRows(state: unknown): PinnedTaskRow[] {
   if (state === null || typeof state !== 'object') return []
   const record = state as { projects?: unknown; tasks?: unknown }
   if (!Array.isArray(record.projects) || !Array.isArray(record.tasks)) return []
@@ -65,7 +65,8 @@ function derivePinnedTaskRows(state: unknown): PinnedTaskRow[] {
     if (task.pinnedAt == null || typeof task.id !== 'string' || typeof task.title !== 'string') continue
     if (typeof task.projectId !== 'string' || archivedTasks.has(task.id) || archivedProjects.has(task.projectId)) continue
     const status = task.status === 'doing' || task.status === 'done' ? task.status : 'todo'
-    rows.push({ id: task.id, title: task.title, status, projectName: projectName.get(task.projectId) })
+    const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
+    rows.push({ id: task.id, title: task.title, status, sessionId, projectName: projectName.get(task.projectId) })
     pinnedAtById.set(task.id, String(task.pinnedAt))
   }
   return rows.sort((left, right) => (pinnedAtById.get(right.id) ?? '').localeCompare(pinnedAtById.get(left.id) ?? ''))
@@ -148,6 +149,17 @@ export function apply(ctx: ClientContext): void {
     return normalizePendingKind(entry?.pendingInteraction?.kind)
   }
 
+  /**
+   * 任务绑定会话是否正在运行。与 dsh-ai-desk 项目区 `runtimeOf` 同一判据：
+   * 会话状态表的 running，或会话列表快照的 running（任一为 true 即是）。
+   */
+  const sessionRunning = (sessionId: string | null | undefined): boolean => {
+    if (typeof sessionId !== 'string' || sessionId === '') return false
+    const status = ctx.uiSession.sessionStatus.getSnapshot().get(SessionId(sessionId))
+    if (status?.running === true) return true
+    return ctx.sessions.list.getSnapshot().byId[SessionId(sessionId)]?.running === true
+  }
+
   // —— 胶囊标签（Config 字段 `tags`）：本包拥有并写入 ——
   const tagsMapOf = (): TagMap => form.getSnapshot().value?.tags ?? {}
   /** 会话 id → 该会话标签数组的读写（删除最后一个标签时清掉该键）。 */
@@ -190,7 +202,7 @@ export function apply(ctx: ClientContext): void {
     subscribePending: (fn) => ctx.uiSession.sessionStatus.subscribe(fn),
     officialActions,
     ...tagsApi,
-    getPinnedTasks: () => pinnedTaskRows,
+    getPinnedTasks: () => pinnedTaskRows.map((row) => ({ ...row, running: sessionRunning(row.sessionId) })),
     subscribePinnedTasks: (fn) => {
       pinnedTaskListeners.add(fn)
       return () => { pinnedTaskListeners.delete(fn) }

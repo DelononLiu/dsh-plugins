@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apply } from '../src/client/index.ts'
+import { apply, derivePinnedTaskRows } from '../src/client/index.ts'
 
 /** 官方 SidebarRoot.module.css 的 hash 类前缀（css-modules 形式）。 */
 const H = (name: string): string => `_${name}_abc123`
@@ -165,5 +165,18 @@ describe('apply 接线：两侧栏区行点击走官方 uiWorkspace.openSession'
     expect(row.dataset.sessionId).toBe('a')
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     expect(h.openSessionCalls).toEqual(['a'])
+  })
+})
+
+describe('derivePinnedTaskRows', () => {
+  it('carries the task sessionId so the pinned row can show the running spinner', () => {
+    const rows = derivePinnedTaskRows({
+      projects: [{ id: 'p1', name: '项目甲', archivedAt: null }],
+      tasks: [
+        { id: 't1', title: '任务甲', projectId: 'p1', status: 'doing', pinnedAt: '2026-12-21T00:00:00.000Z', sessionId: 's1', archivedAt: null },
+        { id: 't2', title: '任务乙', projectId: 'p1', status: 'todo', pinnedAt: '2026-12-20T00:00:00.000Z', sessionId: null, archivedAt: null },
+      ],
+    })
+    expect(rows.map((row) => [row.id, row.sessionId])).toEqual([['t1', 's1'], ['t2', null]])
   })
 })

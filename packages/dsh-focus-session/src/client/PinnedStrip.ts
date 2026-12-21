@@ -89,9 +89,16 @@ export interface PinnedTaskRow {
   id: string
   title: string
   status: 'todo' | 'doing' | 'done'
+  /** 任务绑定的会话（ai-desk task.sessionId；未绑定为 null）。运行态来自它。 */
+  sessionId?: string | null
+  /** 绑定会话正在运行：状态槽显示转圈（与项目区任务行一致），不再画状态方块。 */
+  running?: boolean
   /** 所属项目名（可省略）；显示在标题后的轻量标签。 */
   projectName?: string
 }
+
+/** 任务状态中文名（tooltip 用，与项目区一致）。 */
+const TASK_STATUS_LABEL: Record<PinnedTaskRow['status'], string> = { todo: '待办', doing: '进行中', done: '已完成' }
 
 /** 置顶区依赖（全部注入以便测试；DOM 仅在 start 后使用）。 */
 export interface PinnedStripDeps {
@@ -207,6 +214,12 @@ function pinnedCss(): string {
     `[${PINNED_STRIP_ATTR}] [${PINNED_TASK_ROW_ATTR}]:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary);outline-offset:-1px}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state]{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:12px;height:12px;border-radius:3px;border:1.5px solid currentColor;color:var(--dsw-alias-label-tertiary)}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='doing']{color:var(--dsw-alias-state-business-primary)}`,
+    // 绑定会话运行中：项目区任务行同款转圈（IconLoadingOutlineRegular 的弧线），
+    // 去掉方块边框、占 16px 与项目区对齐。
+    `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='running']{width:16px;height:16px;border:0;border-radius:0;color:var(--dsw-alias-state-business-primary)}`,
+    `[${PINNED_STRIP_ATTR}] .dsh-pinned-task-spin{display:block;animation:dsh-focus-task-spin 1.2s linear infinite}`,
+    `@keyframes dsh-focus-task-spin{to{transform:rotate(360deg)}}`,
+    `@media (prefers-reduced-motion:reduce){[${PINNED_STRIP_ATTR}] .dsh-pinned-task-spin{animation:none}}`,
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='done']{color:var(--dsw-alias-state-success-primary);background:currentColor}`,
     // done 的状态方块要有和项目区任务复选框一样的白色对勾（纯 CSS，不增加 DOM）。
     `[${PINNED_STRIP_ATTR}] [data-dsh-pinned-task-state][data-state='done']::after{content:'';display:block;box-sizing:border-box;width:3.5px;height:6.5px;margin-top:-1px;border:solid var(--dsw-alias-label-on-color,#fff);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}`,
@@ -378,6 +391,35 @@ export function syncStatusSlot(slot: HTMLElement, status: RowStatusView, doc: Do
   }
 }
 
+/**
+ * 任务置顶行状态槽：todo/doing/done 画方块（CSS），绑定会话运行中（running）
+ * 换成项目区同款转圈图标（IconLoadingOutlineRegular 的弧线）。幂等：一致时不写
+ * DOM——sync 由 body observer 驱动，无条件重建会造成自触发。
+ */
+export function syncTaskStateSlot(slot: HTMLElement, state: PinnedTaskRow['status'] | 'running', doc: Document): void {
+  const first = slot.firstElementChild
+  const settled = state === 'running'
+    ? slot.dataset.state === state && first instanceof SVGSVGElement && first.classList.contains('dsh-pinned-task-spin')
+    : slot.dataset.state === state && first === null
+  if (settled) return
+  if (slot.dataset.state !== state) slot.dataset.state = state
+  slot.replaceChildren()
+  if (state !== 'running') return
+  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.classList.add('dsh-pinned-task-spin')
+  svg.setAttribute('width', '16')
+  svg.setAttribute('height', '16')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('aria-hidden', 'true')
+  const arc = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+  arc.setAttribute('d', 'M12.596 12.596C11.687 13.5049 10.5288 14.1239 9.26798 14.3747C8.00716 14.6255 6.70028 14.4968 5.51261 14.0048C4.32494 13.5129 3.30981 12.6798 2.59557 11.611C1.88134 10.5421 1.50008 9.2855 1.5 7.99998C1.50008 6.71446 1.88134 5.45783 2.59557 4.38898C3.30981 3.32013 4.32494 2.48707 5.51261 1.99513C6.70028 1.50319 8.00716 1.37447 9.26798 1.62524C10.5288 1.87602 11.687 2.49502 12.596 3.40398')
+  arc.setAttribute('stroke', 'currentColor')
+  arc.setAttribute('stroke-width', '1')
+  svg.appendChild(arc)
+  slot.appendChild(svg)
+}
+
 /** 幂等同步：按派生行补齐/删除/更新/排序置顶区 DOM；无钉或座位缺席时移除。 */
 function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElement | null }): void {
   const snapshot = deps.sessions.getSnapshot()
@@ -496,13 +538,17 @@ function syncRows(deps: PinnedStripDeps, doc: Document, stripRef: { el: HTMLElem
     const titleEl = rowEl.querySelector<HTMLElement>('[data-dsh-pinned-task-title]')
     if (titleEl !== null && titleEl.textContent !== row.title) titleEl.textContent = row.title
     const stateEl = rowEl.querySelector<HTMLElement>('[data-dsh-pinned-task-state]')
-    if (stateEl !== null && stateEl.dataset.state !== row.status) stateEl.dataset.state = row.status
+    const running = row.running === true
+    if (stateEl !== null) syncTaskStateSlot(stateEl, running ? 'running' : row.status, doc)
     const projectEl = rowEl.querySelector<HTMLElement>('[data-dsh-pinned-task-project]')
     const projectName = row.projectName ?? ''
     if (projectEl !== null && projectEl.textContent !== projectName) projectEl.textContent = projectName
-    const tip = projectName === '' ? row.title : `${row.title} · ${projectName}`
+    const tip = running
+      ? `${row.title} · 会话运行中（任务状态：${TASK_STATUS_LABEL[row.status]}）`
+      : projectName === '' ? row.title : `${row.title} · ${projectName}`
     if (rowEl.title !== tip) rowEl.title = tip
-    if (rowEl.getAttribute('aria-label') !== row.title) rowEl.setAttribute('aria-label', row.title)
+    const aria = running ? `${row.title} · 会话运行中` : row.title
+    if (rowEl.getAttribute('aria-label') !== aria) rowEl.setAttribute('aria-label', aria)
   }
   for (let i = 0; i < taskRows.length; i++) {
     const node = existingTasks.get(taskRows[i].id)
