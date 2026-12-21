@@ -302,3 +302,51 @@ test('toolbar spin uses a CSS rotation rather than swapping the list', () => {
   assert.match(source, /\.dsc-toolGlyphSpin\{animation:dsc-tool-spin 1s linear infinite\}/u)
   assert.match(source, /@keyframes dsc-tool-spin\{to\{transform:rotate\(360deg\)\}\}/u)
 })
+
+test('COMMITS rows: no commit id; first row of a day shows MM-DD HH:mm, later rows HH:mm, days divided', () => {
+  const base = { author: 'A', email: 'a@b.c', refs: [] }
+  const commits = [
+    { ...base, hash: '1'.repeat(40), shortHash: '1111111', subject: 'noon', time: new Date(2026, 11, 17, 11, 2).getTime() },
+    { ...base, hash: '2'.repeat(40), shortHash: '2222222', subject: 'morning', time: new Date(2026, 11, 17, 9, 22).getTime() },
+    { ...base, hash: '3'.repeat(40), shortHash: '3333333', subject: 'late', time: new Date(2026, 11, 16, 23, 15).getTime() },
+    { ...base, hash: '4'.repeat(40), shortHash: '4444444', subject: 'early', time: new Date(2026, 11, 16, 8, 5).getTime() },
+  ]
+  const tree = renderPanelTree(commits)
+  assert.equal(findByClass(tree, 'dsc-commitHash').length, 0, 'commit id is not shown')
+  assert.deepEqual(findByClass(tree, 'dsc-commitTime').map(textOf), [
+    '12-17 11:02', '09:22', '12-16 23:15', '08:05',
+  ])
+  const rows = findByClass(tree, 'dsc-commitRow')
+  assert.equal(rows.length, 4)
+  for (const row of rows) {
+    assert.doesNotMatch(textOf(row), /\b[0-9a-f]{7}\b/u, 'short hash must not appear in the row')
+  }
+  assert.equal(findByClass(tree, 'dsc-commitDaySep').length, 1, 'one divider between the two days')
+})
+
+test('REPOSITORIES header counts rows; the primary row shows its branch on the right', () => {
+  const commit = { hash: 'a'.repeat(40), shortHash: 'aaaaaaa', author: 'A', email: 'a@b.c', time: 1700000000000, refs: [], subject: 'x' }
+  const tree = renderPanelTree([commit])
+  assert.equal(findByClass(tree, 'dsc-repositories').length, 1)
+  const head = findByClass(tree, 'dsc-repoHead')[0]
+  assert.ok(head, 'REPOSITORIES header exists')
+  assert.equal(head.props['aria-expanded'], true)
+  assert.deepEqual(findByClass(head, 'dsc-count').map(textOf), ['1'])
+  assert.equal(textOf(head).includes('repos.title'), true)
+  assert.equal(textOf(findByClass(tree, 'dsc-wtName')[0]), 'repo')
+  assert.equal(textOf(findByClass(tree, 'dsc-wtBranchName')[0]), 'main')
+  assert.equal(allNodes(findByClass(tree, 'dsc-wtBranch')[0]).some((node) => node.type === 'svg'), true)
+})
+
+test('section titles use CHANGES / COMMITS English labels in both locales', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  for (const line of [
+    "'changes.unstaged': 'Changes'",
+    "'changes.staged': 'Staged Changes'",
+    "'changes.conflicts': 'Merge Changes'",
+    "'commits.title': 'Commits'",
+    "'repos.title': 'Repositories'",
+  ]) {
+    assert.equal(source.split(line).length - 1, 2, line + ' must be in zh and en dictionaries')
+  }
+})

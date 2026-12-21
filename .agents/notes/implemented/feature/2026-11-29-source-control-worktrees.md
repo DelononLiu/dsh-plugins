@@ -13,6 +13,8 @@ VS Code 的参照实现：1.103 起在 **Source Control Repositories** 视图里
 
 ## Decision
 
+> 2026-12-21：顶部改版为可折叠的 **REPOSITORIES** 区（标题 + 数量、主行 `repo` 图标 + 分支名右对齐、目录名不再大写），见 [REPOSITORIES / COMMITS 排版 note](2026-12-21-source-control-repositories-commits-layout.md)；下面的「主工作树行无图标无分支 / 大写目录名」等行样式细节被它取代，切换查看逻辑不变。
+
 1. **Host 把工作树列表并入 `/status`**：多跑一条 `git worktree list --porcelain`，解析为
    `worktrees: [{ path, head, branch, bare, detached, locked, prunable, primary, current }]`。
    - `primary` = porcelain 的第一条（主工作树）；`current` = 与本仓库 `rev-parse --show-toplevel` 相同的路径（比较 git 的原始拼写，再做显示转换）；

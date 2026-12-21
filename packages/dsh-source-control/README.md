@@ -13,8 +13,10 @@ input row. This version has no commit-message box: commits are made from the ter
 - Client half (`client.js`) renders the panel as two stacked regions — CHANGES
   (staging groups) above COMMITS (history rows badge every ref decoration with
   VS Code codicons — blue `target` for the HEAD branch, `git-branch`, purple
-  `cloud` for a remote-tracking branch such as `origin/main`, `tag`; click a
-  commit for its metadata and unified diff) — and registers two seats:
+  `cloud` for a remote-tracking branch such as `origin/main`, `tag`; no commit
+  id is shown, and the time column groups local days: `MM-DD HH:mm` on a day's
+  first row, `HH:mm` on later rows, a rule between days; click a commit for its
+  metadata and unified diff) — and registers two seats:
   - a right-Sidebar tab type (`kind: 'source-control'`, registered through
     `ctx.sidebarRightTabs` and the `sidebar.right.pane.tab` seat) plus its guide
     entry. The tab strip already carries the title, so this rendering omits an
@@ -25,14 +27,14 @@ input row. This version has no commit-message box: commits are made from the ter
     Sidebar tab on click. The button is hidden entirely when the workspace is
     neither a Git repository nor an SVN working copy; an SVN working copy shows
     `SVN` (the panel itself manages Git only).
-- The panel's header **is the worktree list**: the first row is special — the
-  primary worktree shown as the session workspace directory only (upper case,
-  no worktree icon, no branch text) — and every other worktree follows (worktree
-  icon + folder name, branch after it). No separate title /
-  branch row and no branch-switching or branch-creation entries (with worktrees
-  around it is ambiguous which working tree a switch would hit — use the
-  terminal or an agent); `checkout` / `createBranch` stay available on the Host
-  for later.
+- The panel's header is a collapsible **REPOSITORIES** section (count = worktree
+  count, expanded by default): the primary worktree uses the codicon `repo`
+  icon, linked worktrees are indented with the `worktree` icon; every row shows
+  its folder name on the left and `git-branch` + branch name on the right. No
+  separate title / branch row and no branch-switching or branch-creation
+  entries (with worktrees around it is ambiguous which working tree a switch
+  would hit — use the terminal or an agent); `checkout` / `createBranch` stay
+  available on the Host for later.
 - Every worktree row is clickable: clicking one highlights that row and reloads
   CHANGES/COMMITS/diffs, routing operations to it via the host-resolvable `cwd`;
   clicking the session's own row goes back. A single-worktree repository shows

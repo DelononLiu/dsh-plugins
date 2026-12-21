@@ -53,9 +53,9 @@ window.__ModuleLoader__.load({
       'action.back': '返回列表',
       'action.init': '初始化仓库',
       'action.cancel': '取消',
-      'changes.unstaged': '更改',
-      'changes.staged': '暂存的更改',
-      'changes.conflicts': '合并冲突',
+      'changes.unstaged': 'Changes',
+      'changes.staged': 'Staged Changes',
+      'changes.conflicts': 'Merge Changes',
       'changes.none': '没有更改',
       'changes.trackedHint': '工作区干净',
       'branch.detached': '分离 HEAD',
@@ -65,7 +65,7 @@ window.__ModuleLoader__.load({
       'diff.empty': '没有可显示的差异',
       'diff.loading': '正在读取差异…',
       'diff.truncated': '差异过大，已截断',
-      'commits.title': '提交记录',
+      'commits.title': 'Commits',
       'commits.empty': '还没有提交',
       'commits.error': '读取提交历史失败',
       'commits.staleHost': '宿主端插件未更新：重启一次 DeepSeek Harness 后即可加载提交记录',
@@ -73,6 +73,8 @@ window.__ModuleLoader__.load({
       'commits.open': '查看提交详情',
       'commits.toggle': '展开或折叠提交记录',
       'split.label': '拖动调整改动区与提交历史区的高度',
+      'repos.title': 'Repositories',
+      'repos.toggle': '展开或折叠仓库列表',
       'worktrees.label': '工作树',
       'worktrees.open': '点击查看该工作树',
       'worktrees.viewing': '正在查看',
@@ -117,8 +119,8 @@ window.__ModuleLoader__.load({
       'action.init': 'Initialize repository',
       'action.cancel': 'Cancel',
       'changes.unstaged': 'Changes',
-      'changes.staged': 'Staged changes',
-      'changes.conflicts': 'Merge conflicts',
+      'changes.staged': 'Staged Changes',
+      'changes.conflicts': 'Merge Changes',
       'changes.none': 'No changes',
       'changes.trackedHint': 'Working tree clean',
       'branch.detached': 'Detached HEAD',
@@ -136,6 +138,8 @@ window.__ModuleLoader__.load({
       'commits.open': 'Show commit details',
       'commits.toggle': 'Expand or collapse commits',
       'split.label': 'Drag to resize the changes and commits areas',
+      'repos.title': 'Repositories',
+      'repos.toggle': 'Expand or collapse repositories',
       'worktrees.label': 'Worktrees',
       'worktrees.open': 'Open this worktree',
       'worktrees.viewing': 'Viewing',
@@ -200,6 +204,8 @@ window.__ModuleLoader__.load({
      */
     const FILLED_ICONS = {
       worktree: ['M4.5 0A2.503 2.503 0 0 0 2 2.5c0 1.207.86 2.217 2 2.449v6.101c-1.14.232-2 1.242-2 2.449c0 1.378 1.122 2.5 2.5 2.5s2.5-1.122 2.5-2.5c0-1.207-.86-2.217-2-2.449V4.949C6.14 4.717 7 3.707 7 2.5C7 1.122 5.878 0 4.5 0M6 13.5c0 .827-.673 1.5-1.5 1.5S3 14.327 3 13.5S3.673 12 4.5 12s1.5.673 1.5 1.5M4.5 4C3.673 4 3 3.327 3 2.5S3.673 1 4.5 1S6 1.673 6 2.5S5.327 4 4.5 4M14 5.5C14 4.122 12.878 3 11.5 3A2.503 2.503 0 0 0 9 5.5c0 1.199.849 2.201 1.977 2.443a1.5 1.5 0 0 1-.727 1.123c-.02.011-.032.03-.049.044a.5.5 0 0 0-.073.065a.5.5 0 0 0-.054.08a.4.4 0 0 0-.041.085q-.014.047-.02.098c-.003.022-.013.041-.013.064c0 .011.006.02.006.031q.005.044.018.089a.5.5 0 0 0 .035.104l.008.025c.009.016.025.026.036.041q.033.047.075.085q.033.027.071.048a.5.5 0 0 0 .091.044q.048.014.097.02c.021.003.04.013.062.013c.011 0 .02-.005.031-.006q.047-.005.094-.019a.5.5 0 0 0 .1-.034c.009-.004.018-.004.027-.009c.034-.02.059-.049.091-.07l.013-.01a2.49 2.49 0 0 0 1.12-1.899A2.5 2.5 0 0 0 14 5.503zM11.5 7c-.827 0-1.5-.673-1.5-1.5S10.673 4 11.5 4s1.5.673 1.5 1.5S12.327 7 11.5 7m-5 2a.5.5 0 1 1 0 1a.5.5 0 0 1 0-1m2.5.5a.5.5 0 1 1-1 0a.5.5 0 0 1 1 0'],
+      // Repository row mark (VS Code codicon `repo`).
+      repo: ['M12.5 12C12.776 12 13 11.776 13 11.5V3C13 1.895 12.105 1 11 1H5C3.895 1 3 1.895 3 3V13C3 14.105 3.895 15 5 15V15.5C5 15.702 5.122 15.885 5.309 15.962C5.495 16.039 5.711 15.997 5.854 15.854L6.5 15.208L7.146 15.854C7.242 15.95 7.37 16 7.5 16C7.564 16 7.63 15.987 7.691 15.962C7.878 15.885 8 15.702 8 15.5V15H12.5C12.776 15 13 14.776 13 14.5C13 14.224 12.776 14 12.5 14H8V13.5C8 13.224 7.776 13 7.5 13H5.5C5.224 13 5 13.224 5 13.5V14C4.448 14 4 13.552 4 13V12H12.5ZM4 3C4 2.448 4.448 2 5 2H11C11.552 2 12 2.448 12 3V11H4V3Z'],
       // Per-ref badge icons, verbatim from VS Code's git extension (Icons.head / branch / remoteBranch / tag).
       target: ['M9 8C9 8.552 8.552 9 8 9C7.448 9 7 8.552 7 8C7 7.448 7.448 7 8 7C8.552 7 9 7.448 9 8ZM12 8C12 10.209 10.209 12 8 12C5.791 12 4 10.209 4 8C4 5.791 5.791 4 8 4C10.209 4 12 5.791 12 8ZM11 8C11 6.343 9.657 5 8 5C6.343 5 5 6.343 5 8C5 9.657 6.343 11 8 11C9.657 11 11 9.657 11 8ZM15 8C15 11.866 11.866 15 8 15C4.134 15 1 11.866 1 8C1 4.134 4.134 1 8 1C11.866 1 15 4.134 15 8ZM14 8C14 4.686 11.314 2 8 2C4.686 2 2 4.686 2 8C2 11.314 4.686 14 8 14C11.314 14 14 11.314 14 8Z'],
       cloud: ['M8 4C6.34315 4 5 5.34315 5 7C5 7.27614 4.77614 7.5 4.5 7.5H4.25C3.00736 7.5 2 8.50736 2 9.75C2 10.9926 3.00736 12 4.25 12H11.75C12.9926 12 14 10.9926 14 9.75C14 8.50736 12.9926 7.5 11.75 7.5H11.5C11.2239 7.5 11 7.27614 11 7C11 5.34315 9.65685 4 8 4ZM4.03004 6.50733C4.27283 4.53062 5.95767 3 8 3C10.0423 3 11.7272 4.53063 11.97 6.50733C13.6623 6.62043 15 8.029 15 9.75C15 11.5449 13.5449 13 11.75 13H4.25C2.45507 13 1 11.5449 1 9.75C1 8.029 2.33769 6.62043 4.03004 6.50733Z'],
@@ -475,6 +481,27 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Local calendar-day key used to group COMMITS rows ('' for invalid times). */
+    function commitDayKey(time) {
+      if (!Number.isFinite(time) || time <= 0) return ''
+      const date = new Date(time)
+      return date.getFullYear() + '-' + (date.getMonth() + 1) + '-' + date.getDate()
+    }
+
+    /** `HH:mm` for commits after the first one of the same day. */
+    function commitClockTime(time) {
+      if (!Number.isFinite(time) || time <= 0) return ''
+      const date = new Date(time)
+      return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+    }
+
+    /** `MM-DD HH:mm` for the first commit of a day (VS Code's COMMITS column). */
+    function commitDateTime(time) {
+      if (!Number.isFinite(time) || time <= 0) return ''
+      const date = new Date(time)
+      return String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') + ' ' + commitClockTime(time)
+    }
+
     /** VS Code's history-item icons: HEAD target, branch, remote cloud, tag. */
     const REF_ICON = {
       head: 'target',
@@ -725,13 +752,15 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** One row of the COMMITS list: dot, subject, ref badges, short hash, relative time. */
+    /** One row of the COMMITS list: dot, subject, ref badges, time (`MM-DD HH:mm` only on a day's first row). */
     function CommitRow(props) {
       const t = props.t
       const commit = props.commit
       // Every decoration gets its own badge: a pushed tip is both `main` (HEAD)
       // and `origin/main`, and a tag must not disappear behind the branch.
       const refs = Array.isArray(commit.refs) ? commit.refs.map(decorateRef) : []
+      const when = Number(commit.time)
+      const stamp = props.firstOfDay === true ? commitDateTime(when) : commitClockTime(when)
       return h(
         'div',
         {
@@ -763,8 +792,7 @@ window.__ModuleLoader__.load({
             h(Glyph, { name: REF_ICON[ref.kind] ?? 'gitBranch', size: 11 }),
             h('span', { className: 'dsc-refName' }, ref.label))),
           ),
-        h('span', { className: 'dsc-commitHash' }, commit.shortHash),
-        h('span', { className: 'dsc-commitTime' }, relativeTime(commit.time)),
+        h('span', { className: 'dsc-commitTime' }, stamp),
       )
     }
 
@@ -804,12 +832,25 @@ window.__ModuleLoader__.load({
       } else if (commits.list.length === 0) {
         content = h('div', { className: 'dsc-commitsEmpty' }, t('commits.empty'))
       } else {
-        content = commits.list.map((commit) => h(CommitRow, {
-          key: commit.hash,
-          t,
-          commit,
-          onOpen: props.onOpen,
-        }))
+        const rows = []
+        let previousDay = null
+        for (let index = 0; index < commits.list.length; index += 1) {
+          const commit = commits.list[index]
+          const day = commitDayKey(commit.time)
+          const firstOfDay = day !== previousDay
+          if (firstOfDay && previousDay !== null) {
+            rows.push(h('div', { key: 'day-sep:' + index, className: 'dsc-commitDaySep', role: 'separator' }))
+          }
+          rows.push(h(CommitRow, {
+            key: commit.hash,
+            t,
+            commit,
+            firstOfDay,
+            onOpen: props.onOpen,
+          }))
+          previousDay = day
+        }
+        content = rows
       }
       return h(
         'div',
@@ -910,6 +951,8 @@ window.__ModuleLoader__.load({
       const [worktreeView, setWorktreeView] = useState(null)
       /** COMMITS 标题栏正在执行的图标动作（refresh/fetch/pull/push）；只驱动该图标转圈。 */
       const [commitsAction, setCommitsAction] = useState('')
+      /** 「REPOSITORIES」区是否展开（默认展开，与 COMMITS 折叠同款）。 */
+      const [reposOpen, setReposOpen] = useState(true)
 
       const busyRef = useRef(false)
       const cwdRef = useRef(cwd)
@@ -1331,14 +1374,16 @@ window.__ModuleLoader__.load({
             title: hint + '\n' + folder + '\n' + branch + '\n' + entry.path,
             onClick: () => openWorktree(entry),
           },
-          isRoot ? null : h(Glyph, { name: 'worktree', size: 13 }),
-          h('span', { className: 'dsc-wtName' }, isRoot ? folder.toUpperCase() : folder),
+          h(Glyph, { name: isRoot ? 'repo' : 'worktree', size: 13 }),
+          h('span', { className: 'dsc-wtName' }, folder),
           // A checkout adopted from a subdirectory says where it came from, so
           // the panel never looks like it is showing a different project.
           isRoot && typeof status?.adopted?.relative === 'string' && status.adopted.relative !== ''
-            ? h('span', { className: 'dsc-wtBranch', title: status.adopted.path }, status.adopted.relative)
+            ? h('span', { className: 'dsc-wtAdopted', title: status.adopted.path }, status.adopted.relative)
             : null,
-          isRoot ? null : h('span', { className: 'dsc-wtBranch' }, branch),
+          h('span', { className: 'dsc-wtBranch', title: branch },
+            h(Glyph, { name: 'gitBranch', size: 11 }),
+            h('span', { className: 'dsc-wtBranchName' }, branch)),
         )
       }
 
@@ -1346,8 +1391,28 @@ window.__ModuleLoader__.load({
         ? null
         : h(
           'div',
-          { className: 'dsc-worktrees', 'aria-label': t('worktrees.label') },
-          visibleWorktrees.map((entry) => renderWorktreeRow(entry)),
+          { className: 'dsc-repositories', 'aria-label': t('repos.title') },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsc-repoHead',
+              title: t('repos.toggle'),
+              'aria-label': t('repos.toggle'),
+              'aria-expanded': reposOpen,
+              onClick: () => setReposOpen((value) => !value),
+            },
+            h('span', { className: 'dsc-chevron' }, h(Glyph, { name: 'chevron', size: 12 })),
+            h('span', { className: 'dsc-sectionTitle' }, t('repos.title')),
+            h('span', { className: 'dsc-count' }, String(visibleWorktrees.length)),
+          ),
+          reposOpen
+            ? h(
+              'div',
+              { className: 'dsc-worktrees', 'aria-label': t('worktrees.label') },
+              visibleWorktrees.map((entry) => renderWorktreeRow(entry)),
+            )
+            : null,
         )
 
       // ── body ──────────────────────────────────────────────────────────────
@@ -1587,6 +1652,10 @@ window.__ModuleLoader__.load({
 @keyframes dsc-tool-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.dsc-toolGlyphSpin{animation:none}}
 .dsc-worktrees{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow-y:auto}
+.dsc-repoHead{display:flex;align-items:center;gap:6px;width:100%;padding:2px 4px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;font:inherit;text-align:left;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer}
+.dsc-repoHead:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}
+.dsc-repoHead:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+.dsc-repoHead[aria-expanded="false"] .dsc-chevron{transform:rotate(-90deg)}
 .dsc-wtRow{position:relative;display:flex;align-items:center;gap:6px;width:100%;min-height:22px;padding:2px 4px 2px 12px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;font:inherit;font-size:12px;text-align:left;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer}
 .dsc-wtRow::before{content:'';position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12))}
 .dsc-wtRow:last-child::before{bottom:50%}
@@ -1597,11 +1666,14 @@ window.__ModuleLoader__.load({
 .dsc-wtRow[data-active="true"]{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));font-weight:600;cursor:default}
 .dsc-wtRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 .dsc-wtRow:not([data-root="true"]){margin-left:16px;width:auto}
-.dsc-wtRow[data-root="true"]{padding-left:0;color:var(--dsw-alias-label-secondary,#57606a);font-size:11px;font-weight:600;letter-spacing:.04em}
+.dsc-wtRow[data-root="true"]{padding-left:4px;color:var(--dsw-alias-label-primary,#1f2328);font-size:12px;font-weight:500}
 .dsc-wtRow[data-root="true"]::before,.dsc-wtRow[data-root="true"]::after{display:none}
 .dsc-wtBadge{flex:none;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:10px;line-height:16px}
-.dsc-wtName{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsc-wtBranch{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
+.dsc-wtName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-wtAdopted{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
+.dsc-wtBranch{flex:none;display:inline-flex;align-items:center;gap:3px;max-width:46%;min-width:0;overflow:hidden;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
+.dsc-wtBranch svg{flex:none}
+.dsc-wtBranchName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.03));color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;cursor:pointer}
 .dsc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .dsc-btn.primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff;font-weight:500}
@@ -1629,8 +1701,8 @@ window.__ModuleLoader__.load({
 .dsc-commitRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 .dsc-commitDot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-business-primary,#0969da);opacity:.6}
 .dsc-commitSubject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsc-commitHash{flex:none;font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-commitTime{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap}
+.dsc-commitDaySep{height:0;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin:4px 2px}
 .dsc-refs{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:55%;overflow:hidden}
 .dsc-ref{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;padding:0 5px;border:none;border-radius:999px;font-size:10px;line-height:14px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.06));color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-ref svg{flex:none}
