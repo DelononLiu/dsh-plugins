@@ -22,8 +22,9 @@ Status: implemented
   （`origin/<branch>`）与标签（`tag:` 前缀照旧剥掉）。
 - 徽章按 VS Code 的 history item refs 实现对齐（`extensions/git/src/historyProvider.ts` /
   `icons.ts` / `scmHistoryViewPane.ts`）：
-  - 图标用 VS Code codicon：当前 HEAD 分支 `target`（蓝）、本地分支 `git-branch`、远端
-    跟踪分支 `cloud`（紫 `#8250df`）、标签 `tag`；徽章内「图标 + 名字」都显示（VS Code
+  - 图标用 VS Code codicon：当前 HEAD 分支 `target`（蓝底白字 `#1a5cff`）、本地分支
+    `git-branch`、远端跟踪分支 `cloud`（紫底白字 `#652d90`，取 VS Code 浅色主题
+    charts.blue / charts.purple 的实测值）、标签 `tag`；徽章内「图标 + 名字」都显示（VS Code
     默认 filter 模式远端只显示云图标，这里保留名字以便直接看到 `origin/main`）；
   - 顺序同 VS Code：HEAD 分支 → 其它本地分支 → 远端分支 → 标签，同类按名字排序；
   - host 的 `git log` 加 `--decorate=full`，`parseRefDecoration` 按完整 ref 路径把 `%D`
@@ -51,7 +52,7 @@ Status: implemented
 
 ## Consequences
 
-- 推送后的提交行显示 `main`（蓝，target 图标）与 `origin/main`（紫，cloud 图标）两枚徽章，
+- 推送后的提交行显示 `main`（蓝底白字，target 图标）与 `origin/main`（紫底白字，cloud 图标）两枚徽章，
   同提交的标签也会显示；多个远端分支时逐枚显示，放不下时省略并保留 title。
 - 数据面只多传 kind：`%D` 本来就带这些 refs，没有新增 git 调用；`readCommits` 的 `refs` 从
   原始 `%D` 字符串改为 `{ name, kind }` 数组，客户端兼容旧 host 的字符串形式。

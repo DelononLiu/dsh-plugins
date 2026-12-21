@@ -11,7 +11,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configureGit, readCommits } from '../src/git.js'
@@ -243,4 +243,10 @@ test('remote-tracking branches and tags keep their own badges', async (t) => {
       { label: 'v1.0.0', kind: 'tag', icon: true },
     ],
   ])
+})
+
+test('badge palette follows VS Code: solid blue head, solid purple remote', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /data-kind="head"\][^}]*background:#1a5cff/u)
+  assert.match(source, /data-kind="remote"\]\)?\{[^}]*background:#652d90/u)
 })
