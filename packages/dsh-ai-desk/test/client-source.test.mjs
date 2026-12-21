@@ -203,6 +203,27 @@ test('workbench uses a dark project rail, a project document, and right-side car
   assert.match(source, /className: 'dadw-mobileProject'/u)
 })
 
+test('workbench has light and dark palettes auto-switched by DSH body[data-ds-dark-theme]', () => {
+  const cssStart = source.indexOf('const WORKBENCH_CSS = `')
+  const cssEnd = source.indexOf('const PROJECTS_CSS = `', cssStart)
+  const css = source.slice(cssStart, cssEnd)
+  assert.match(css, /\.dadw-root\{--dw-bg:#edf1f6;--dw-panel:#fff;--dw-ink:#0e1c2f/u)
+  assert.match(css, /body\[data-ds-dark-theme\] \.dadw-root\{--dw-bg:#0f1724;--dw-nav-bg:/u)
+  assert.ok(css.includes('--dw-panel:#142131;--dw-ink:#e8f1fd;'))
+  const darkStart = css.indexOf('body[data-ds-dark-theme] .dadw-root{')
+  const darkBlock = css.slice(darkStart, css.indexOf('\n', darkStart))
+  for (const token of ['--dw-bg', '--dw-nav-bg', '--dw-panel', '--dw-ink', '--dw-muted', '--dw-line', '--dw-blue', '--dw-blue-soft', '--dw-field-bg', '--dw-stage', '--dw-ring-track'])
+    assert.ok(darkBlock.includes(token + ':'), 'dark palette token missing: ' + token)
+  assert.match(css, /\.dadw-doc\{[^}\n]*background:var\(--dw-stage\)/u)
+  assert.match(css, /\.dadw-nav\{[^}\n]*background:var\(--dw-nav-bg\)/u)
+  assert.match(css, /\.dadw-root ::selection\{background:var\(--dw-selection\)\}/u)
+  assert.match(css, /\.dadw-primary\{[^}\n]*background:var\(--dw-primary-bg\)/u)
+  assert.match(css, /-webkit-font-smoothing:antialiased;color-scheme:light\}/u)
+  assert.match(darkBlock, /;color-scheme:dark\}/u)
+  assert.match(source, /var\(--dw-ring-track\)/u)
+  assert.doesNotMatch(css, /prefers-color-scheme/u)
+})
+
 test('ProjectsSection does not reference WorkbenchView-only selection state', () => {
   const projectsStart = source.indexOf('    function ProjectsSection(')
   const projectsEnd = source.indexOf('    /**\n     * Mount the 项目区 block', projectsStart)
