@@ -170,3 +170,20 @@ test('workbench is a persistent master-detail view with default task selection',
   assert.doesNotMatch(source, /renderOverview/u)
   assert.doesNotMatch(source, /view\.kind === 'home'/u)
 })
+
+
+test('workbench uses a resizable top list / bottom editor stack', () => {
+  assert.match(source, /const WORKBENCH_SPLIT_KEY = 'dsh\.aiDesk\.workbenchSplit'/u)
+  assert.match(source, /function readWorkbenchSplit\(/u)
+  assert.match(source, /function writeWorkbenchSplit\(/u)
+  assert.match(source, /const \[splitRatio, setSplitRatio\] = useState\(\(\) => readWorkbenchSplit\(\)\)/u)
+  assert.match(source, /className: 'dadw-topPane'/u)
+  assert.match(source, /className: 'dadw-splitter'/u)
+  assert.match(source, /'aria-orientation': 'horizontal'/u)
+  assert.match(source, /onPointerDown: beginWorkbenchSplitDrag/u)
+  assert.match(source, /onKeyDown: onWorkbenchSplitKeyDown/u)
+  assert.match(source, /window\.addEventListener\('pointermove', onMove\)/u)
+  assert.match(source, /flexBasis: \(splitRatio \* 100\)\.toFixed\(2\) \+ '%'/u)
+  assert.match(source, /\.dadw-work\{display:flex;flex:1;flex-direction:column/u)
+  assert.doesNotMatch(source, /\.dadw-work\{display:grid;flex:1;grid-template-columns:286px/u)
+})

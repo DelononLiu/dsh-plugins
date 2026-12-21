@@ -251,7 +251,14 @@ window.__ModuleLoader__.load({
 .dadw-topTitle{min-width:0}
 .dadw-topbar .dadw-lead{margin:5px 0 0}
 .dadw-topbar .dadw-stats{flex:none;justify-content:flex-end;margin:4px 0 0;max-width:55%}
-.dadw-work{display:grid;flex:1;grid-template-columns:286px minmax(0,1fr);gap:18px;min-height:0;padding-bottom:24px}
+.dadw-work{display:flex;flex:1;flex-direction:column;gap:0;min-height:0;padding-bottom:10px}
+.dadw-topPane{display:flex;flex:0 0 36%;min-width:0;min-height:120px;overflow:hidden}
+.dadw-topPane>.dadw-nav{flex:1;min-width:0;min-height:0}
+.dadw-splitter{display:flex;flex:none;align-items:center;justify-content:center;height:14px;margin:0 -4px;border-radius:4px;outline:none;cursor:row-resize;touch-action:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
+.dadw-splitter::before{content:'';width:46px;height:3px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12));transition:width 120ms var(--ds-ease-in-out),background-color 120ms var(--ds-ease-in-out)}
+.dadw-splitter:hover::before,.dadw-splitter:focus-visible::before,.dadw-resizing .dadw-splitter::before{width:72px;background:var(--dsw-alias-state-business-primary,#0969da)}
+@media (hover:hover){.dadw-splitter:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}}
+.dadw-resizing{cursor:row-resize}
 .dadw-nav{display:flex;flex-direction:column;min-height:0;overflow:hidden;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.015))}
 .dadw-navSearch{display:flex;align-items:center;gap:6px;height:30px;margin:10px 8px 4px;padding:0 7px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-tertiary,#8c959f);flex:none}
 .dadw-navSearch:focus-within{border-color:var(--dsw-alias-state-business-primary,#0969da);outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
@@ -282,17 +289,15 @@ window.__ModuleLoader__.load({
 .dadw-navTaskAdder{display:flex;gap:6px;padding:4px 4px 6px 18px}
 .dadw-navFoot{display:flex;gap:6px;flex:none;padding:8px;border-top:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1))}
 .dadw-navInput{height:28px;min-width:0;font-size:12px}
-.dadw-editor{min-width:0;min-height:0;overflow:auto;padding-right:3px;padding-bottom:8px}
+.dadw-editor{flex:1;min-width:0;min-height:180px;overflow:auto;padding:2px 3px 8px 0}
 .dadw-editorHead{margin-bottom:8px}
 .dadw-eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-bottom:3px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dadw-eyebrow .dadw-link{font-size:12px}
 .dadw-editorEmpty{display:flex;align-items:center;justify-content:center;min-height:240px;padding:24px;color:var(--dsw-alias-label-tertiary,#8c959f);text-align:center}
 .dadw-shellLoading{justify-content:center;align-items:center;gap:8px;min-height:100%;padding-bottom:24px}
 .dadw-loading{font-size:13px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-@media (max-width:1180px){.dadw-work{grid-template-columns:250px minmax(0,1fr)}.dadw-panels{grid-template-columns:1fr}}
-@media (max-width:860px){
-.dadw-root{overflow:auto}.dadw-shell{height:auto;min-height:100%;padding:18px 18px 0}.dadw-topbar{flex-wrap:wrap}.dadw-topbar .dadw-stats{max-width:none;justify-content:flex-start}.dadw-work{display:flex;flex-direction:column;flex:1}.dadw-nav{max-height:300px}.dadw-editor{overflow:visible}.dadw-shellLoading{min-height:100vh}
-}
+@media (max-width:1180px){.dadw-panels{grid-template-columns:1fr}}
+@media (max-width:860px){.dadw-shell{padding:16px 16px 0}.dadw-topbar{flex-wrap:wrap}.dadw-topbar .dadw-stats{max-width:none;justify-content:flex-start}}
 `
 
     const PROJECTS_CSS = `
@@ -614,6 +619,20 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [draggingTaskId, setDraggingTaskId] = useState(null)
       const [dropTarget, setDropTarget] = useState(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
+
+      // Switching selection should show the top of the editor, and keep the
+      // selected row visible in the persisted top list.
+      useEffect(() => {
+        if (view === null) return
+        if (editorRef.current !== null) editorRef.current.scrollTop = 0
+        const list = navListRef.current
+        if (list !== null) {
+          const selected = list.querySelector('[aria-current="true"]')
+          if (selected !== null && typeof selected.scrollIntoView === 'function') {
+            selected.scrollIntoView({ block: 'nearest' })
+          }
+        }
+      }, [view?.kind, view?.id])
 
       useEffect(() => {
         let alive = true
@@ -2272,6 +2291,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
     let pendingWorkbenchTarget = null
 
     const WORKBENCH_SELECTION_KEY = 'dsh.aiDesk.workbenchSelection'
+    const WORKBENCH_SPLIT_KEY = 'dsh.aiDesk.workbenchSplit'
+    const WORKBENCH_SPLIT_MIN = 0.18
+    const WORKBENCH_SPLIT_MAX = 0.72
+    const WORKBENCH_SPLIT_DEFAULT = 0.36
 
     /** Read the last selected project/task for the workbench (best effort only). */
     function readWorkbenchSelection() {
@@ -2288,6 +2311,26 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         // A bad/stale preference must never break the workbench.
       }
       return null
+    }
+
+    /** Drag-resize preference for the top list / bottom editor stack. */
+    function readWorkbenchSplit() {
+      try {
+        const raw = window.localStorage.getItem(WORKBENCH_SPLIT_KEY)
+        const value = raw === null ? NaN : Number(raw)
+        if (Number.isFinite(value)) return Math.min(WORKBENCH_SPLIT_MAX, Math.max(WORKBENCH_SPLIT_MIN, value))
+      } catch {
+        // Fall back to the default split when preference storage is unavailable.
+      }
+      return WORKBENCH_SPLIT_DEFAULT
+    }
+
+    function writeWorkbenchSplit(value) {
+      try {
+        window.localStorage.setItem(WORKBENCH_SPLIT_KEY, String(value))
+      } catch {
+        // localStorage is a convenience, not a contract.
+      }
     }
 
     function writeWorkbenchSelection(selection) {
@@ -2341,7 +2384,62 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [moveTarget, setMoveTarget] = useState('')
       const [notice, setNotice] = useState('')
       const [deleteTarget, setDeleteTarget] = useState(null)
+      const [splitRatio, setSplitRatio] = useState(() => readWorkbenchSplit())
+      const [resizingSplit, setResizingSplit] = useState(false)
+      const workAreaRef = useRef(null)
+      const editorRef = useRef(null)
+      const navListRef = useRef(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
+
+      const updateWorkbenchSplit = (next) => {
+        const clamped = Math.min(WORKBENCH_SPLIT_MAX, Math.max(WORKBENCH_SPLIT_MIN, next))
+        setSplitRatio(clamped)
+        writeWorkbenchSplit(clamped)
+      }
+      const beginWorkbenchSplitDrag = (event) => {
+        if (event.button !== undefined && event.button !== 0) return
+        event.preventDefault()
+        setResizingSplit(true)
+      }
+      const onWorkbenchSplitKeyDown = (event) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault()
+          updateWorkbenchSplit(splitRatio + (event.key === 'ArrowUp' ? -0.04 : 0.04))
+        } else if (event.key === 'Home') {
+          event.preventDefault()
+          updateWorkbenchSplit(WORKBENCH_SPLIT_MIN)
+        } else if (event.key === 'End') {
+          event.preventDefault()
+          updateWorkbenchSplit(WORKBENCH_SPLIT_MAX)
+        }
+      }
+
+      // Pointer drag on the splitter uses window listeners so the handle keeps
+      // tracking while the cursor is outside the 14px gutter. Cleanup restores
+      // text selection/cursor even if the workbench unmounts mid-drag.
+      useEffect(() => {
+        if (!resizingSplit) return undefined
+        const onMove = (event) => {
+          const area = workAreaRef.current
+          if (area === null) return
+          const rect = area.getBoundingClientRect()
+          if (rect.height <= 0) return
+          updateWorkbenchSplit((event.clientY - rect.top) / rect.height)
+        }
+        const stop = () => setResizingSplit(false)
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', stop)
+        window.addEventListener('pointercancel', stop)
+        document.body.style.cursor = 'row-resize'
+        document.body.style.userSelect = 'none'
+        return () => {
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', stop)
+          window.removeEventListener('pointercancel', stop)
+          document.body.style.cursor = ''
+          document.body.style.userSelect = ''
+        }
+      }, [resizingSplit])
 
       useEffect(() => {
         let alive = true
@@ -2816,7 +2914,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           ),
           h(
             'div',
-            { className: 'dadw-navList' },
+            { className: 'dadw-navList', ref: navListRef },
             groups.length === 0
               ? h('div', { className: 'dadw-navEmpty' }, query !== '' || statusFilter !== 'all' ? '没有匹配的项目或任务' : '还没有项目')
               : groupNodes,
@@ -3163,7 +3261,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               'div',
               { className: 'dadw-topTitle' },
               h('h1', { className: 'dadw-heading' }, t('page.heading')),
-              h('p', { className: 'dadw-lead' }, '左侧选择项目或任务，右侧直接编辑。'),
+              h('p', { className: 'dadw-lead' }, '上方选择项目或任务，下方直接编辑。'),
             ),
             h(
               'div',
@@ -3178,15 +3276,36 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           notice === '' ? null : h('div', { style: { marginBottom: '10px' } }, h('span', { className: 'dadw-notice', role: 'status' }, notice)),
           h(
             'div',
-            { className: 'dadw-work' },
-            renderNav(),
+            { className: 'dadw-work' + (resizingSplit ? ' dadw-resizing' : ''), ref: workAreaRef },
+            h(
+              'div',
+              {
+                className: 'dadw-topPane',
+                style: { flexBasis: (splitRatio * 100).toFixed(2) + '%' },
+              },
+              renderNav(),
+            ),
+            h('div', {
+              className: 'dadw-splitter',
+              role: 'separator',
+              tabIndex: 0,
+              'aria-orientation': 'horizontal',
+              'aria-label': '调整项目列表与编辑区高度',
+              'aria-valuemin': Math.round(WORKBENCH_SPLIT_MIN * 100),
+              'aria-valuemax': Math.round(WORKBENCH_SPLIT_MAX * 100),
+              'aria-valuenow': Math.round(splitRatio * 100),
+              title: '拖动调整高度，双击恢复默认',
+              onPointerDown: beginWorkbenchSplitDrag,
+              onKeyDown: onWorkbenchSplitKeyDown,
+              onDoubleClick: () => updateWorkbenchSplit(WORKBENCH_SPLIT_DEFAULT),
+            }),
             h(
               'main',
-              { className: 'dadw-editor', 'aria-label': '编辑区' },
+              { className: 'dadw-editor', 'aria-label': '编辑区', ref: editorRef },
               editor !== null
                 ? editor
                 : h('div', { className: 'dadw-editorEmpty' },
-                  projects.length === 0 ? '还没有项目。先在左侧新建一个项目。' : '从左侧选择一个项目或任务。'),
+                  projects.length === 0 ? '还没有项目。先在上方新建一个项目。' : '在上方选择一个项目或任务。'),
             ),
           ),
           renderDeleteDialog(),
