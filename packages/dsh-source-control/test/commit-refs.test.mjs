@@ -350,3 +350,45 @@ test('section titles use CHANGES / COMMITS English labels in both locales', () =
     assert.equal(source.split(line).length - 1, 2, line + ' must be in zh and en dictionaries')
   }
 })
+
+function graphCommit(hash, parents, time) {
+  return { hash: hash.repeat(40), shortHash: hash.repeat(7), author: 'A', email: 'a@b.c', refs: [], subject: 'commit ' + hash, parents, time }
+}
+
+test('COMMITS graph: a linear history stays in one lane, connected top to bottom, one colour', () => {
+  const c3 = graphCommit('3', [], 1700000003000)
+  const c2 = graphCommit('2', [c3.hash], 1700000002000)
+  const c1 = graphCommit('1', [c2.hash], 1700000001000)
+  const tree = renderPanelTree([c1, c2, c3])
+  const graphs = findByClass(tree, 'dsc-commitGraph')
+  assert.equal(graphs.length, 3)
+  const circles = graphs.map((g) => allNodes(g).find((node) => node.type === 'circle'))
+  assert.deepEqual(circles.map((circle) => circle.props.fill), ['#FFB000', '#FFB000', '#FFB000'])
+  // top row → down only; middle → up + down; bottom → up only: the chain is unbroken.
+  assert.deepEqual(graphs.map((g) => allNodes(g).filter((node) => node.type === 'line').length), [1, 2, 1])
+})
+
+test('COMMITS graph: a merge forks a second coloured lane and joins the parent back in', () => {
+  const root = graphCommit('4', [], 1700000004000)
+  const left = graphCommit('2', [root.hash], 1700000002000)
+  const right = graphCommit('3', [root.hash], 1700000003000)
+  const merge = graphCommit('1', [left.hash, right.hash], 1700000001000)
+  const tree = renderPanelTree([merge, left, right, root])
+  const graphs = findByClass(tree, 'dsc-commitGraph')
+  assert.equal(graphs.length, 4)
+  const circles = graphs.map((g) => allNodes(g).find((node) => node.type === 'circle'))
+  assert.deepEqual(circles.map((circle) => circle.props.fill), ['#FFB000', '#FFB000', '#DC267F', '#FFB000'])
+  // merge row forks into the new lane; the branch row joins back into lane 0.
+  assert.equal(allNodes(graphs[0]).filter((node) => node.type === 'path').length, 1)
+  assert.equal(allNodes(graphs[2]).filter((node) => node.type === 'path').length, 1)
+  assert.ok(allNodes(graphs[1]).some((node) => node.type === 'line' && node.props.key === 'pass:1'))
+})
+
+test('readCommits supplies the parent hashes the graph is drawn from', async (t) => {
+  const dir = makeRepo(t)
+  const history = await readCommits(dir, { limit: 10 })
+  assert.equal(history.ok, true)
+  const [head, parent] = history.commits
+  assert.deepEqual(head.parents, [parent.hash])
+  assert.deepEqual(parent.parents, [])
+})

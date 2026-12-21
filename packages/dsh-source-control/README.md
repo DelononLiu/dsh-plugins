@@ -15,7 +15,9 @@ input row. This version has no commit-message box: commits are made from the ter
   VS Code codicons — blue `target` for the HEAD branch, `git-branch`, purple
   `cloud` for a remote-tracking branch such as `origin/main`, `tag`; no commit
   id is shown, and the time column groups local days: `MM-DD HH:mm` on a day's
-  first row, `HH:mm` on later rows, a rule between days; click a commit for its
+  first row, `HH:mm` on later rows, a rule between days; the left edge is a
+  connected swim-lane graph built from the log's parent hashes, with lanes
+  coloured from VS Code's `scmGraph.foreground1..5`; click a commit for its
   metadata and unified diff) — and registers two seats:
   - a right-Sidebar tab type (`kind: 'source-control'`, registered through
     `ctx.sidebarRightTabs` and the `sidebar.right.pane.tab` seat) plus its guide

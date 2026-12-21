@@ -502,6 +502,124 @@ window.__ModuleLoader__.load({
       return String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') + ' ' + commitClockTime(time)
     }
 
+    /** VS Code Source Control Graph lane palette (scmGraph.foreground1..5), in lane order. */
+    const COMMIT_GRAPH_COLORS = ['#FFB000', '#DC267F', '#994F00', '#40B0A6', '#B66DFF']
+    const COMMIT_GRAPH_LANE_GAP = 12
+    const COMMIT_GRAPH_ROW_HEIGHT = 26
+
+    /**
+     * Lay out one page of commits as swim lanes (newest first), from the `parents`
+     * git log reports. Each row says where its node sits, which lanes pass through
+     * and which lanes its parents continue on — enough to draw connected dots.
+     *
+     * `before`/`after` hold the lane colour (or null) above/below the row, so a
+     * lane keeps its colour while it lives; a new fork gets the next of the five
+     * VS Code graph colours.
+     *
+     * @param {object[]} commits readCommits rows, newest first
+     * @returns {{ rows: Array<{ node: number, nodeColor: string, before: Array<string|null>, after: Array<string|null>, targets: number[] }>, lanes: number }}
+     */
+    function buildCommitGraph(commits) {
+      const lanes = []
+      const rows = []
+      let colorIndex = -1
+      let laneCount = 1
+      for (const commit of commits) {
+        const parents = Array.isArray(commit.parents) ? commit.parents : []
+        const before = lanes.map((lane) => (lane === null ? null : lane.color))
+        let node = lanes.findIndex((lane) => lane !== null && lane.hash === commit.hash)
+        if (node === -1) {
+          node = lanes.findIndex((lane) => lane === null)
+          if (node === -1) {
+            node = lanes.length
+            lanes.push(null)
+          }
+          colorIndex += 1
+          lanes[node] = { hash: commit.hash, color: COMMIT_GRAPH_COLORS[colorIndex % COMMIT_GRAPH_COLORS.length] }
+        }
+        const nodeColor = lanes[node].color
+        const targets = []
+        if (parents.length === 0) {
+          lanes[node] = null
+        } else {
+          const first = parents[0]
+          let target = lanes.findIndex((lane) => lane !== null && lane.hash === first)
+          if (target === -1) {
+            lanes[node] = { hash: first, color: nodeColor }
+            target = node
+          } else if (target !== node) {
+            lanes[node] = null
+          }
+          targets.push(target)
+          for (let index = 1; index < parents.length; index += 1) {
+            const parent = parents[index]
+            let lane = lanes.findIndex((item) => item !== null && item.hash === parent)
+            if (lane === -1) {
+              lane = lanes.findIndex((item) => item === null)
+              if (lane === -1) {
+                lane = lanes.length
+                lanes.push(null)
+              }
+              colorIndex += 1
+              lanes[lane] = { hash: parent, color: COMMIT_GRAPH_COLORS[colorIndex % COMMIT_GRAPH_COLORS.length] }
+            }
+            if (!targets.includes(lane)) targets.push(lane)
+          }
+        }
+        rows.push({ node, nodeColor, before, after: lanes.map((lane) => (lane === null ? null : lane.color)), targets })
+        laneCount = Math.max(laneCount, before.length, lanes.length)
+      }
+      return { rows, lanes: laneCount }
+    }
+
+    /** One COMMITS row's graph cell: pass-through lanes, the node circle and edges to its parents. */
+    function CommitGraph(props) {
+      const row = props.row
+      const H = COMMIT_GRAPH_ROW_HEIGHT
+      const W = Math.max(14, props.lanes * COMMIT_GRAPH_LANE_GAP + 2)
+      const x = (lane) => 5 + lane * COMMIT_GRAPH_LANE_GAP
+      const cy = H / 2
+      const children = []
+      const laneTotal = Math.max(row.before.length, row.after.length)
+      for (let lane = 0; lane < laneTotal; lane += 1) {
+        const color = row.before[lane] ?? row.after[lane]
+        if (!color) continue
+        if (lane === row.node) {
+          if (row.before[lane]) {
+            children.push(h('line', { key: 'up', x1: x(lane), y1: 0, x2: x(lane), y2: cy, stroke: color, strokeWidth: 1.4 }))
+          }
+          continue
+        }
+        if (row.before[lane]) {
+          children.push(h('line', { key: 'pass:' + lane, x1: x(lane), y1: 0, x2: x(lane), y2: H, stroke: color, strokeWidth: 1.4 }))
+        }
+      }
+      row.targets.forEach((target, index) => {
+        const color = row.after[target] ?? row.nodeColor
+        if (target === row.node) {
+          children.push(h('line', { key: 'down', x1: x(target), y1: cy, x2: x(target), y2: H, stroke: color, strokeWidth: 1.4 }))
+        } else {
+          children.push(h('path', {
+            key: 'edge:' + index,
+            d: 'M ' + x(row.node) + ' ' + cy
+              + ' C ' + x(row.node) + ' ' + (cy + 8) + ', ' + x(target) + ' ' + (H - 8) + ', ' + x(target) + ' ' + H,
+            fill: 'none',
+            stroke: color,
+            strokeWidth: 1.4,
+          }))
+        }
+      })
+      children.push(h('circle', { key: 'node', cx: x(row.node), cy, r: 3.2, fill: row.nodeColor }))
+      return h('svg', {
+        className: 'dsc-commitGraph',
+        width: W,
+        height: H,
+        viewBox: '0 0 ' + W + ' ' + H,
+        'aria-hidden': true,
+        focusable: false,
+      }, children)
+    }
+
     /** VS Code's history-item icons: HEAD target, branch, remote cloud, tag. */
     const REF_ICON = {
       head: 'target',
@@ -776,7 +894,7 @@ window.__ModuleLoader__.load({
             }
           },
         },
-        h('span', { className: 'dsc-commitDot' }),
+        h(CommitGraph, { row: props.graph, lanes: props.lanes }),
         h('span', { className: 'dsc-commitSubject' }, commit.subject),
         refs.length === 0
           ? null
@@ -832,6 +950,7 @@ window.__ModuleLoader__.load({
       } else if (commits.list.length === 0) {
         content = h('div', { className: 'dsc-commitsEmpty' }, t('commits.empty'))
       } else {
+        const graph = buildCommitGraph(commits.list)
         const rows = []
         let previousDay = null
         for (let index = 0; index < commits.list.length; index += 1) {
@@ -846,6 +965,8 @@ window.__ModuleLoader__.load({
             t,
             commit,
             firstOfDay,
+            graph: graph.rows[index],
+            lanes: graph.lanes,
             onOpen: props.onOpen,
           }))
           previousDay = day
@@ -1696,10 +1817,10 @@ window.__ModuleLoader__.load({
 .dsc-commitList{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 8px}
 .dsc-commitsEmpty{padding:8px 4px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
 .dsc-commitsEmpty[data-error="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dsc-commitRow{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 6px;border-radius:var(--dsw-radius-sm,4px);cursor:pointer;min-height:24px}
+.dsc-commitRow{display:flex;align-items:center;gap:6px;padding:0 4px 0 2px;border-radius:var(--dsw-radius-sm,4px);cursor:pointer;min-height:26px}
 .dsc-commitRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .dsc-commitRow:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-.dsc-commitDot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-business-primary,#0969da);opacity:.6}
+.dsc-commitGraph{flex:none;display:block;overflow:visible}
 .dsc-commitSubject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-commitTime{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap}
 .dsc-commitDaySep{height:0;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin:4px 2px}

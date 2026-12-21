@@ -24,8 +24,8 @@ const CONFLICT_PAIRS = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'])
 /** Field separator used by the log/show formats below (never a git output byte). */
 const FIELD = '\u001f'
 
-/** One `git log` record per line: hash, short hash, author, email, author time, refs, subject. */
-const LOG_FORMAT = ['%H', '%h', '%an', '%ae', '%at', '%D', '%s'].join('%x1f')
+/** One `git log` record per line: hash, short hash, author, email, author time, refs, subject, parents. */
+const LOG_FORMAT = ['%H', '%h', '%an', '%ae', '%at', '%D', '%s', '%P'].join('%x1f')
 
 /** `git show -s` record: hash, short hash, author, email, author time, committer, commit time, parents, subject, body. */
 const COMMIT_FORMAT = ['%H', '%h', '%an', '%ae', '%at', '%cn', '%ct', '%P', '%s', '%b'].join('%x1f')
@@ -601,6 +601,9 @@ export function parseCommitLog(text) {
         .map(parseRefDecoration)
         .filter((ref) => ref !== null)
         .sort(compareRefDecorations),
+      // Appended after the old fields so a client reloaded against an older
+      // host (7 fields) stays compatible; an old client ignores this extra field.
+      parents: String(parts[7] ?? '').split(' ').filter((parent) => parent !== ''),
       subject: subject === '' ? '(无提交信息)' : subject,
     })
   }

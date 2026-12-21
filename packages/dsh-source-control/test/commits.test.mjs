@@ -49,6 +49,7 @@ test('readCommits lists commits newest first with refs and author', async (t) =>
   assert.equal(head.email, 'author@example.com')
   assert.ok(head.time > 0)
   assert.deepEqual(head.refs, [{ name: 'main', kind: 'head' }])
+  assert.equal(head.parents.length, 1, 'commit parents feed the COMMITS graph')
 })
 
 test('readCommits reports hasMore when the limit cuts the history', async (t) => {
@@ -94,13 +95,14 @@ test('readCommitDetail rejects a hash that is not a commit id', async (t) => {
 
 test('parseCommitLog skips malformed rows and fills untitled subjects', () => {
   const row = [
-    'a'.repeat(40), 'aaaaaaa', 'A', 'a@b.c', '1700000000', 'HEAD -> main', '',
+    'a'.repeat(40), 'aaaaaaa', 'A', 'a@b.c', '1700000000', 'HEAD -> main', '', 'p1 p2',
   ].join('\u001f')
   const commits = parseCommitLog(row + '\nlooks like junk\n')
   assert.equal(commits.length, 1)
   assert.equal(commits[0].subject, '(无提交信息)')
   assert.deepEqual(commits[0].refs, [{ name: 'main', kind: 'head' }])
   assert.equal(commits[0].time, 1700000000000)
+  assert.deepEqual(commits[0].parents, ['p1', 'p2'])
 })
 
 test('parseCommitMeta splits stat and body from the formatted record', () => {
