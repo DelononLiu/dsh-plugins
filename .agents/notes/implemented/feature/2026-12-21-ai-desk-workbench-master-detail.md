@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 布局后由 [A 深色项目导航 + B 项目文档 + 右侧卡片（A 配色）](2026-12-21-ai-desk-workbench-a-rail-b-studio.md) 取代（该重做仍采用三栏而非左右主区）；本 note 的常驻编辑/选择模型背景仍适用。
+
 > 布局后续调整：由左右双栏改为上下分区（上项目/任务列表 + 下编辑区），中间分隔条可拖、键盘可调和本地记忆比例，见 [工作台改为上下分区](2026-12-21-ai-desk-workbench-stacked-resizable.md)。
 
 ## Problem
