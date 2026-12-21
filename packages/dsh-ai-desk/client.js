@@ -32,6 +32,7 @@ window.__ModuleLoader__.load({
       IconLayersOutlineRegular,
       IconLoadingOutlineRegular,
       IconLinkOutlineRegular,
+      IconNewChatOutlineRegular,
       IconAppsAddOutlineRegular,
       IconListPenOutlineRegular,
       IconSearchOutlineRegular,
@@ -84,6 +85,20 @@ window.__ModuleLoader__.load({
       if (taskContext !== '') blocks.push('【任务上下文】\n' + taskContext)
       const acceptance = text(task.acceptance)
       if (acceptance !== '') blocks.push('【验收标准】\n' + acceptance)
+      return blocks.join('\n\n')
+    }
+
+    /**
+     * Draft for a project-level main conversation: project context only, no
+     * task goal/acceptance because this session is not attached to a task.
+     */
+    function buildProjectDraftPrompt(project) {
+      const text = (value) => typeof value === 'string' ? value.trim() : ''
+      const blocks = []
+      const name = text(project?.name)
+      if (name !== '') blocks.push('项目：' + name)
+      const context = text(project?.context)
+      if (context !== '') blocks.push('【项目背景】\n' + context)
       return blocks.join('\n\n')
     }
 
@@ -363,6 +378,8 @@ window.__ModuleLoader__.load({
 [data-dsh-ai-desk-projects] .dadp-row:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
 [data-dsh-ai-desk-projects] .dadp-projectRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) - 4px)}
 [data-dsh-ai-desk-projects] .dadp-taskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
+[data-dsh-ai-desk-projects] .dadp-projectMainRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 12px)}
+[data-dsh-ai-desk-projects] .dadp-projectMainRow .dadp-lead{color:var(--dsw-alias-label-secondary,#57606a)}
 [data-dsh-ai-desk-projects] .dadp-subtaskRow{padding-left:calc(var(--dsh-sidebar-row-padding,12px) + 30px)}
 [data-dsh-ai-desk-projects] .dadp-lead{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8c959f)}
 [data-dsh-ai-desk-projects] .dadp-leadBase{display:inline-flex;align-items:center;justify-content:center}
@@ -734,6 +751,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       for (const task of tasks) {
         if (typeof task.sessionId === 'string' && task.sessionId !== '') linkedSessionIds.add(task.sessionId)
       }
+      for (const project of projects) {
+        if (typeof project.mainSessionId === 'string' && project.mainSessionId !== '') linkedSessionIds.add(project.mainSessionId)
+      }
       const subtasksByParent = new Map()
       for (const task of tasks) {
         if (task.parentTaskId === null) continue
@@ -973,6 +993,56 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         } finally {
           setCreatingSession(false)
         }
+      }
+
+      const createMainSession = async (project) => {
+        if (creatingSession) return
+        const currentCwd = currentSessionId === undefined ? '' : sessions[currentSessionId]?.cwd
+        const workspace = workspaceItems.find((item) => normalizePath(item.path) === normalizePath(currentCwd))
+          ?? workspaceItems[0]
+        if (workspace === undefined) {
+          setError('没有可用工作区')
+          return
+        }
+        setCreatingSession(true)
+        setError('')
+        try {
+          const sessionId = await ctx.sessions.create({ workspaceId: workspace.workspaceId })
+          ctx.uiWorkspace.openSession(sessionId)
+          let draftError = ''
+          try {
+            // A project main conversation gets only the project context; it is
+            // not a task and must not inherit a task goal/acceptance.
+            const binding = ctx.sessions.binding(sessionId)
+            const conversation = ctx.get('conversation')
+            const input = conversation?.input
+            const result = binding === undefined || input === undefined
+              ? 'blocked'
+              : input.requestDraftInitialization(binding, {
+                prompt: buildProjectDraftPrompt(project),
+                whenDraftExists: 'replace',
+              })
+            if (result === 'blocked') draftError = '新会话已打开，但项目背景未能填入输入框'
+          } catch (reason) {
+            draftError = '新会话已打开，但项目背景未能填入输入框：' + messageOf(reason)
+          }
+          const linked = await runAction({ action: 'linkMainSession', projectId: project.id, sessionId })
+          if (!linked) setError('新会话已打开，但主对话绑定失败')
+          else if (draftError !== '') setError(draftError)
+        } catch (reason) {
+          setError(messageOf(reason))
+        } finally {
+          setCreatingSession(false)
+        }
+      }
+
+      const openMainSession = (project) => {
+        setSelectedTaskId(null)
+        const sessionId = typeof project.mainSessionId === 'string' && project.mainSessionId !== ''
+          ? project.mainSessionId
+          : null
+        if (sessionId !== null) ctx.uiWorkspace.openSession(sessionId)
+        else void createMainSession(project)
       }
 
       const openTaskSession = (task) => {
@@ -1368,6 +1438,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             onClick: () => { setRowMenu(null); beginNewTask(project.id) },
           }, h(IconListPenOutlineRegular, { size: 14, 'aria-hidden': true }), '新建任务'))
           items.push(h('button', {
+            key: 'main-conversation', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
+            onClick: () => { setRowMenu(null); openMainSession(project) },
+          }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }),
+          project.mainSessionId == null ? '开始主对话' : '打开主对话'))
+          items.push(h('button', {
             key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => beginRename('project', project.id, project.name),
           }, h(IconEditOutlineRegular, { size: 14, 'aria-hidden': true }), '重命名项目…'))
@@ -1671,6 +1746,32 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         return h(statusMeta.icon, { status, 'aria-hidden': true })
       }
 
+      const renderMainConversation = (project) => {
+        const mainSessionId = typeof project.mainSessionId === 'string' && project.mainSessionId !== ''
+          ? project.mainSessionId
+          : null
+        const selected = mainSessionId !== null && mainSessionId === selectedSessionId
+        const open = () => openMainSession(project)
+        const title = mainSessionId === null ? '主对话' : `主对话 · ${titleOf(mainSessionId)}`
+        return h(
+          'div',
+          {
+            key: 'project-main-conversation-' + project.id,
+            className: 'dadp-row dadp-projectMainRow' + (selected ? ' dadp-selected' : ''),
+            role: 'treeitem',
+            tabIndex: 0,
+            'aria-label': mainSessionId === null ? '开始项目主对话' : '打开项目主对话',
+            'aria-selected': selected,
+            title,
+            onClick: open,
+            onKeyDown: (event) => activateRowKey(event, open),
+          },
+          h('span', { className: 'dadp-lead', 'aria-hidden': true }, h(IconNewChatOutlineRegular, { size: 16 })),
+          h('span', { className: 'dadp-name' }, '主对话'),
+          renderRuntimeBadge(mainSessionId),
+        )
+      }
+
       const renderSubtask = (task) => {
         const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
         const sessionTitle = sessionId === null ? '' : titleOf(sessionId)
@@ -1856,7 +1957,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         let forceOpen = false
         let subtaskFilters = null
         if (search !== null) {
+          const mainId = typeof project.mainSessionId === 'string' && project.mainSessionId !== '' ? project.mainSessionId : null
           const projectHit = matchesSearch(project.name)
+            || (mainId !== null && matchesSearch(titleOf(mainId)))
           const matched = []
           const filters = new Map()
           for (const task of projectTasks) {
@@ -1882,6 +1985,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const totalTaskCount = projectTaskNodes.length
         const collapsed = forceOpen ? false : collapsedProjects.has(project.id)
         const children = []
+        children.push(renderMainConversation(project))
         if (editing !== null && editing.kind === 'task' && editing.projectId === project.id) {
           children.push(h('div', { key: 'new-task' }, renderEditInput('任务名称，回车确认')))
         }

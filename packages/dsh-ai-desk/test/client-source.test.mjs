@@ -200,3 +200,21 @@ test('ProjectsSection does not reference WorkbenchView-only selection state', ()
   assert.match(workbenchBlock, /Switching selection should show the top of the editor/u)
   assert.match(workbenchBlock, /editorRef\.current\.scrollTop = 0/u)
 })
+
+test('project main conversation uses mainSessionId, project-only draft, and a first child row', () => {
+  assert.match(source, /function buildProjectDraftPrompt\(project\)/u)
+  assert.match(source, /action: 'linkMainSession'/u)
+  assert.match(source, /const renderMainConversation = \(project\) =>/u)
+  assert.match(source, /children\.push\(renderMainConversation\(project\)\)/u)
+  assert.match(source, /'开始主对话' : '打开主对话'/u)
+  assert.match(source, /project\.mainSessionId/u)
+  const start = source.indexOf('function buildProjectDraftPrompt(project)')
+  const block = source.slice(start, source.indexOf('function TaskStatusIcon', start))
+  assert.doesNotMatch(block, /task\.goal|task\.context|task\.acceptance|task\.title/u)
+})
+
+test('linkedSessionIds also excludes the project main conversation from 未归属会话', () => {
+  const block = source.slice(source.indexOf('const linkedSessionIds = new Set()'), source.indexOf('const subtasksByParent = new Map()'))
+  assert.match(block, /project\.mainSessionId/u)
+  assert.match(block, /linkedSessionIds\.add\(project\.mainSessionId\)/u)
+})

@@ -24,7 +24,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Current state-file schema. */
-export const STATE_VERSION = 6
+export const STATE_VERSION = 7
 
 /** User-owned task status; never derived from AI TODOs. */
 export const TASK_STATUSES = Object.freeze(['todo', 'doing', 'done'])
@@ -68,6 +68,7 @@ function normalizeProjects(value) {
       ...project,
       context: typeof project.context === 'string' ? project.context : '',
       archivedAt: typeof project.archivedAt === 'string' && project.archivedAt !== '' ? project.archivedAt : null,
+      mainSessionId: typeof project.mainSessionId === 'string' && project.mainSessionId !== '' ? project.mainSessionId : null,
       createdAt: typeof project.createdAt === 'string' ? project.createdAt : '',
       updatedAt: typeof project.updatedAt === 'string' ? project.updatedAt : '',
     }
@@ -122,7 +123,7 @@ function normalizeState(value) {
     throw new Error('invalid ai-desk state shape')
   }
   if (value.version === 1) value = migrateV1(value)
-  if (value.version === 2 || value.version === 3 || value.version === 4 || value.version === 5) value = { ...value, version: STATE_VERSION }
+  if (value.version === 2 || value.version === 3 || value.version === 4 || value.version === 5 || value.version === 6) value = { ...value, version: STATE_VERSION }
   if (value.version !== STATE_VERSION) throw new Error('unsupported ai-desk state version')
   if (!Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
     throw new Error('invalid ai-desk state shape')
@@ -171,6 +172,11 @@ function normalizeState(value) {
     if (task.sessionId === null) continue
     if (sessions.has(task.sessionId)) throw new Error('ai-desk session is assigned to more than one task')
     sessions.add(task.sessionId)
+  }
+  for (const project of projects) {
+    if (project.mainSessionId === null) continue
+    if (sessions.has(project.mainSessionId)) throw new Error('ai-desk main conversation session is also assigned to a task')
+    sessions.add(project.mainSessionId)
   }
   return { version: STATE_VERSION, projects, tasks }
 }
@@ -250,7 +256,8 @@ function findTask(state, taskId) {
  * never change a task’s project, parent, session or status.
  *
  * Context fields are user-owned text: a project has one `context`; a task has
- * `goal`, `context` and `acceptance`; projects and tasks also carry an
+ * `goal`, `context` and `acceptance`; projects also carry `mainSessionId`
+ * (one optional project-level main conversation). Projects and tasks carry an
  * `archivedAt` timestamp (null when active), and tasks carry `pinnedAt`
  * (null when not in the task pin list). setTaskContext updates only the fields
  * present in the action, so a form can save them independently.
@@ -272,7 +279,7 @@ export function applyAction(previous, action) {
   switch (action.action) {
     case 'createProject': {
       const name = requireString(action.name, '项目名称')
-      const project = { id: 'p_' + randomUUID(), name, context: '', archivedAt: null, createdAt: at, updatedAt: at }
+      const project = { id: 'p_' + randomUUID(), name, context: '', archivedAt: null, mainSessionId: null, createdAt: at, updatedAt: at }
       state.projects.push(project)
       return state
     }
@@ -450,6 +457,8 @@ export function applyAction(previous, action) {
       const sessionId = requireString(action.sessionId, '会话')
       const owner = state.tasks.find((candidate) => candidate.id !== task.id && candidate.sessionId === sessionId)
       if (owner !== undefined) throw new Error(`该会话已属于任务「${owner.title}」`)
+      const mainOwner = state.projects.find((candidate) => candidate.mainSessionId === sessionId)
+      if (mainOwner !== undefined) throw new Error(`该会话已属于项目「${mainOwner.name}」的主对话`)
       if (task.sessionId !== sessionId) {
         task.sessionId = sessionId
         task.updatedAt = at
@@ -462,6 +471,9 @@ export function applyAction(previous, action) {
       for (const candidate of state.tasks) {
         if (candidate.sessionId === sessionId) candidate.sessionId = null
       }
+      for (const candidate of state.projects) {
+        if (candidate.mainSessionId === sessionId) candidate.mainSessionId = null
+      }
       task.sessionId = sessionId
       task.updatedAt = at
       return state
@@ -472,6 +484,28 @@ export function applyAction(previous, action) {
       if (task.sessionId === sessionId) {
         task.sessionId = null
         task.updatedAt = at
+      }
+      return state
+    }
+    case 'linkMainSession': {
+      const project = findProject(state, requireString(action.projectId, '项目'))
+      const sessionId = requireString(action.sessionId, '会话')
+      const taskOwner = state.tasks.find((candidate) => candidate.sessionId === sessionId)
+      if (taskOwner !== undefined) throw new Error(`该会话已属于任务「${taskOwner.title}」`)
+      const mainOwner = state.projects.find((candidate) => candidate.id !== project.id && candidate.mainSessionId === sessionId)
+      if (mainOwner !== undefined) throw new Error(`该会话已属于项目「${mainOwner.name}」的主对话`)
+      if (project.mainSessionId !== sessionId) {
+        project.mainSessionId = sessionId
+        project.updatedAt = at
+      }
+      return state
+    }
+    case 'unlinkMainSession': {
+      const project = findProject(state, requireString(action.projectId, '项目'))
+      const sessionId = requireString(action.sessionId, '会话')
+      if (project.mainSessionId === sessionId) {
+        project.mainSessionId = null
+        project.updatedAt = at
       }
       return state
     }

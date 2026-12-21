@@ -30,6 +30,7 @@
 - 任务 / 子任务 `⋯` 菜单的会话动作按是否有**非空白**会话显示：**已绑定**时只显示「解除会话关联」；解除后变成未绑定，菜单只显示「绑定已有会话」。`blank` 草稿会话（刚打开的新会话输入页，首条消息未发送）不算已绑定，同样只显示「绑定已有会话」；点击任务行本身就是新建并绑定，菜单不再重复提供「新建会话并绑定…」。换绑有意走两步：先解除，再点任务行新建或选择已有会话。**「打开会话」不在菜单里**——点任务/子任务整行就会打开（工作台任务详情仍保留按钮）。菜单还有重命名、删除；根任务还有「移动到项目…」，`任务` 行还提供新建子任务。
 - 官方**会话右键菜单 →「关联到任务…」**：弹出项目 / 任务 / 子任务选择器，选择一个节点即把该会话绑定过去（一个会话只属于一个节点）；当前所属的节点标「当前」。
 - **图标/交互照官方「工作区」**：项目行是叠层图标 `IconLayersOutlineRegular`；任务/子任务行左侧是**任务状态图标**（见下）；根任务有子任务时，hover 行首会换成官方展开三角 `IconTriangleRightFillRegular`（16px 图标槽，展开时旋转 90°），**只有这个三角负责展开/收起子任务**。点项目行仍整行展开/收起任务；点任务 / 子任务行的标题或其余区域直接打开它绑定的会话。
+- **项目主对话**：每个项目最多一个 `project.mainSessionId`，它**不是任务**：没有任务状态、不计入 `已完成/总任务数`、不进入任务的父子关系。展开项目后第一行固定是「主对话」：没有会话时点击打开官方新会话输入页，只预填项目背景（`buildProjectDraftPrompt`）并 `linkMainSession` 绑定；已有则打开。项目菜单也有「开始主对话 / 打开主对话」。主对话会话从「未归属会话」中排除；搜索也匹配它的会话标题。一个会话仍只属于一个任务、子任务或项目主对话。
 - **项目 / 任务上下文**：项目有 `context`；任务/子任务有 `goal`、`context`、`acceptance`（默认空串）。已实现迁移、`setProjectContext` / `setTaskContext`；**工作台的项目/任务详情里有编辑表单**，新建会话的 prompt 会组合这些字段。
 - **任务状态（用户字段）**：每个任务/子任务有 `status`，默认「待办」。三态统一用自绘 16px 圆角方框（官方没有方形 checkbox 图标）：`待办` = 灰色空框；`进行中` = 蓝色空框（约 10% 蓝色底加强可辨）；`已完成` = 绿色实心方框 + 白勾。`⋯` 菜单按当前状态只显示**一个下一步动作**：待办 →「标记为进行中」；进行中 →「标记为已完成」；已完成 →「重新打开（待办）」。绑定会话正在运行时，左侧状态槽临时换成蓝色旋转 loading（见「会话运行态」），不改 `status`。
 - **当前任务选中**：用官方主视图会话信号 `sessions.byId[*].retainedBy.mainView` 找到当前会话，对应任务/子任务行加 `.dadp-selected` 背景和 `aria-selected`（和官方 session 行同一个 hover token）；从任务打开会话后选中跟随，切到官方工作区打开同一会话也一样，子任务会话选中对应子任务。**新建任务/子任务成功后**（回车或按钮），先本地选中新节点（`selectedTaskId`），随后自动进入它的 blank 草稿会话输入页；主视图会话换成其它会话或点击任意任务行后清除本地选中、恢复按当前会话高亮。
@@ -56,12 +57,13 @@
 
 - 状态保存在 `$DSH_HOME/ai-desk/state.json`（默认 `~/.dsh/ai-desk/state.json`），与工作区无关。
 - Host 半区（`index.js` / `src/`）只在回环地址注册 `/api/dsh-ai-desk/state`（GET）和 `/api/dsh-ai-desk/action`（POST）。
-- State v6：项目有 `context`、`archivedAt`；任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, goal, context, acceptance, archivedAt, pinnedAt, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；三个 context 字段默认空串，`archivedAt` 与 `pinnedAt` 默认 `null`；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
-- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；v3→v4：项目 `context`、任务 `goal/context/acceptance` 默认补空串；v4→v5：项目/任务 `archivedAt` 默认 `null`；v5→v6：任务 `pinnedAt` 默认 `null`；下一次写入动作后落盘为 v6。
+- State v7：项目有 `context`、`archivedAt`、`mainSessionId`；任务节点 `{ id, projectId, parentTaskId, title, sessionId, status, goal, context, acceptance, archivedAt, pinnedAt, createdAt, updatedAt }`；`status ∈ todo|doing|done`，默认 todo；三个 context 字段默认空串，`archivedAt` 与 `pinnedAt` 默认 `null`，`mainSessionId` 默认 `null`；`parentTaskId` 为 `null` 是根任务，子任务只有一层；`sessionId` 可为 `null`（未关联）。一个会话最多属于一个任务或子任务。
+- **数据迁移**：读旧 `state.json` 时自动迁移。v1→v2：每个旧任务第一个会话留作主会话，多余会话按顺序生成 `子任务 1` / `子任务 2` …（标题可在 UI 改名）；v2→v3：任务状态默认补 `todo`；v3→v4：项目 `context`、任务 `goal/context/acceptance` 默认补空串；v4→v5：项目/任务 `archivedAt` 默认 `null`；v5→v6：任务 `pinnedAt` 默认 `null`；v6→v7：项目 `mainSessionId` 默认 `null`；下一次写入动作后落盘为 v7。
 - `moveTask` 改根任务的 `projectId`，连同它的子任务一起移动；`moveSession` 把会话从原节点改绑到目标节点（会把目标节点原会话解除关联）；`deleteTask` 级联删除子任务；`setTaskStatus` 改任务/子任务的 `status`。
 - `setProjectContext { projectId, context }` / `setTaskContext { taskId, goal?, context?, acceptance? }`：只接受字符串、两端 trim；任务字段可局部更新；上下文只属于用户，不读 AI TODO。
 - `archiveProject` / `restoreProject` / `archiveTask` / `restoreTask`：写/清 `archivedAt`（不级联修改子任务自己的归档标记；项目归档在视图上隐藏整棵树，恢复后按原状显示）。
 - `pinTask` / `unpinTask`：写/清任务 `pinnedAt`，不修改会话、状态或排序。
+- `linkMainSession { projectId, sessionId }` / `unlinkMainSession { projectId, sessionId }`：绑定/解除项目的单个主对话会话；`linkMainSession` 拒绝已属于任务或其他项目主对话的会话；`moveSession` 移到任务时也会清掉原项目的主对话引用。
 - 新建会话草稿由 `buildTaskDraftPrompt(task, project)` 组合：任务标题 + 项目名 / 项目背景 + 任务目标 / 上下文 / 验收标准；空字段省略，全空时只剩任务标题；仍只填草稿不发送。
 - `reorderTask`（`taskId` / `targetTaskId` / `position: before|after`）：只允许同一 `projectId` 且同一 `parentTaskId` 的两个任务节点；在 `tasks` 数组里重排 sibling 顺序（数组顺序即显示顺序，无额外 order 字段）；拒绝跨项目、跨父级及无效 position。
 - 新建排序：`createTask` / `createSubtask` 把新节点插入 `tasks` 数组最前，所以在各自的同级列表里排第一（已有节点的相对顺序不变）；之后仍可用 `reorderTask` / 拖动重排。
