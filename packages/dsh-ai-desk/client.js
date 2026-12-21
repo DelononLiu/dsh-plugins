@@ -620,20 +620,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [dropTarget, setDropTarget] = useState(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
 
-      // Switching selection should show the top of the editor, and keep the
-      // selected row visible in the persisted top list.
-      useEffect(() => {
-        if (view === null) return
-        if (editorRef.current !== null) editorRef.current.scrollTop = 0
-        const list = navListRef.current
-        if (list !== null) {
-          const selected = list.querySelector('[aria-current="true"]')
-          if (selected !== null && typeof selected.scrollIntoView === 'function') {
-            selected.scrollIntoView({ block: 'nearest' })
-          }
-        }
-      }, [view?.kind, view?.id])
-
       useEffect(() => {
         let alive = true
         requestJson('/state').then((payload) => {
@@ -2390,6 +2376,20 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const editorRef = useRef(null)
       const navListRef = useRef(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
+
+      // Switching selection should show the top of the editor, and keep the
+      // selected row visible in the persisted top list.
+      useEffect(() => {
+        if (view === null) return
+        if (editorRef.current !== null) editorRef.current.scrollTop = 0
+        const list = navListRef.current
+        if (list !== null) {
+          const selected = list.querySelector('[aria-current="true"]')
+          if (selected !== null && typeof selected.scrollIntoView === 'function') {
+            selected.scrollIntoView({ block: 'nearest' })
+          }
+        }
+      }, [view?.kind, view?.id])
 
       const updateWorkbenchSplit = (next) => {
         const clamped = Math.min(WORKBENCH_SPLIT_MAX, Math.max(WORKBENCH_SPLIT_MIN, next))

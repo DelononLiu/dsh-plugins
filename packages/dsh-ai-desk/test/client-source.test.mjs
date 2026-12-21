@@ -187,3 +187,16 @@ test('workbench uses a resizable top list / bottom editor stack', () => {
   assert.match(source, /\.dadw-work\{display:flex;flex:1;flex-direction:column/u)
   assert.doesNotMatch(source, /\.dadw-work\{display:grid;flex:1;grid-template-columns:286px/u)
 })
+
+test('ProjectsSection does not reference WorkbenchView-only selection state', () => {
+  const projectsStart = source.indexOf('    function ProjectsSection(')
+  const projectsEnd = source.indexOf('    /**\n     * Mount the 项目区 block', projectsStart)
+  const workbenchStart = source.indexOf('    function WorkbenchView(')
+  assert.ok(projectsStart >= 0 && projectsEnd > projectsStart && workbenchStart > projectsEnd)
+  const projectsBlock = source.slice(projectsStart, projectsEnd)
+  const workbenchBlock = source.slice(workbenchStart)
+  assert.doesNotMatch(projectsBlock, /if \(view === null\) return/u)
+  assert.doesNotMatch(projectsBlock, /\beditorRef\b|\bnavListRef\b/u)
+  assert.match(workbenchBlock, /Switching selection should show the top of the editor/u)
+  assert.match(workbenchBlock, /editorRef\.current\.scrollTop = 0/u)
+})
