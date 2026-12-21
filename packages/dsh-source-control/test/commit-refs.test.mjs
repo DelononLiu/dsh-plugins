@@ -132,8 +132,8 @@ function findByClass(node, className, out = []) {
   return out
 }
 
-/** Render the panel in its post-`/status` + post-`/commits` state and read the row badges. */
-function renderBadges(commits) {
+/** Render the panel in its post-`/status` + post-`/commits` state. */
+function renderPanelTree(commits, action = '') {
   const status = {
     git: true,
     isRepo: true,
@@ -168,6 +168,7 @@ function renderBadges(commits) {
     0.5,
     false,
     null,
+    action,
   ]
   hookContext = { seeds, index: 0 }
   const tree = expand(panel.component({
@@ -176,12 +177,28 @@ function renderBadges(commits) {
     sessionId: 'session-1',
   }), seeds)
   hookContext = null
+  return tree
+}
+
+function renderBadges(commits) {
+  const tree = renderPanelTree(commits)
   return findByClass(tree, 'dsc-commitRow')
     .map((row) => findByClass(row, 'dsc-ref').map((badge) => ({
       label: textOf(badge),
       kind: badge.props['data-kind'],
       icon: badge.children.some((child) => child !== null && typeof child === 'object' && child.type === 'svg'),
     })))
+}
+
+function allNodes(node, out = []) {
+  if (node === null || node === undefined || typeof node !== 'object') return out
+  if (Array.isArray(node)) {
+    for (const child of node) allNodes(child, out)
+    return out
+  }
+  out.push(node)
+  for (const child of node.children ?? []) allNodes(child, out)
+  return out
 }
 
 function git(dir, args) {
@@ -249,4 +266,34 @@ test('badge palette follows VS Code: solid blue head, solid purple remote', () =
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(source, /data-kind="head"\][^}]*background:#1a5cff/u)
   assert.match(source, /data-kind="remote"\]\)?\{[^}]*background:#652d90/u)
+})
+
+test('COMMITS toolbar: the active action spins its own icon and leaves the list alone', async (t) => {
+  const dir = makeRepo(t)
+  const history = await readCommits(dir, { limit: 10 })
+  for (const action of ['refresh', 'fetch', 'pull', 'push']) {
+    const tree = renderPanelTree(history.commits, action)
+    const buttons = allNodes(tree).filter((node) => node.type === 'button'
+      && typeof node.props?.['aria-label'] === 'string'
+      && node.props['aria-label'].startsWith('action.'))
+    assert.deepEqual(buttons.map((button) => button.props['aria-label']).sort(), [
+      'action.fetch', 'action.pull', 'action.push', 'action.refresh',
+    ])
+    for (const button of buttons) {
+      const name = button.props['aria-label'].slice('action.'.length)
+      const glyph = allNodes(button).find((node) => typeof node.props?.className === 'string'
+        && node.props.className.includes('dsc-toolGlyph'))
+      assert.ok(glyph, 'toolbar icon glyph is missing')
+      assert.equal(glyph.props.className.includes('dsc-toolGlyphSpin'), name === action)
+      assert.equal(button.props.disabled, name !== action)
+      assert.equal(button.props['aria-busy'], name === action ? 'true' : undefined)
+    }
+    assert.equal(findByClass(tree, 'dsc-commitRow').length, history.commits.length, 'rows stay rendered')
+  }
+})
+
+test('toolbar spin uses a CSS rotation rather than swapping the list', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /\.dsc-toolGlyphSpin\{animation:dsc-tool-spin 1s linear infinite\}/u)
+  assert.match(source, /@keyframes dsc-tool-spin\{to\{transform:rotate\(360deg\)\}\}/u)
 })

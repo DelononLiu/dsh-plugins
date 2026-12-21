@@ -772,6 +772,26 @@ window.__ModuleLoader__.load({
       const open = props.open === true
       const toggle = () => props.onToggle(!open)
       const count = commits.list.length + (commits.hasMore ? '+' : '')
+      // 标题栏四个动作同一时刻只跑一个：只有被点的那个图标转圈（其余禁用），
+      // 列表保持原样——不置全局 busy、不清空行。
+      const action = typeof props.action === 'string' ? props.action : ''
+      const busy = props.busy === true
+      const toolButton = (name, labelKey, run) => h(
+        'button',
+        {
+          type: 'button',
+          className: 'dsc-iconBtn small',
+          title: t(labelKey),
+          'aria-label': t(labelKey),
+          'aria-busy': action === name ? 'true' : undefined,
+          disabled: busy || (action !== '' && action !== name),
+          onClick: (event) => {
+            event.stopPropagation()
+            run()
+          },
+        },
+        h('span', { className: 'dsc-toolGlyph' + (action === name ? ' dsc-toolGlyphSpin' : '') }, h(Glyph, { name, size: 14 })),
+      )
       let content
       if (commits.loading && commits.list.length === 0) {
         content = h('div', { className: 'dsc-commitsEmpty' }, t('loading'))
@@ -814,49 +834,10 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dsc-sectionTitle' }, t('commits.title')),
           h('span', { className: 'dsc-count' }, count),
           h('span', { className: 'dsc-flex' }),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn small',
-            title: t('action.refresh'),
-            'aria-label': t('action.refresh'),
-            onClick: (event) => {
-              event.stopPropagation()
-              props.onRefresh()
-            },
-          }, h(Glyph, { name: 'refresh', size: 14 })),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn small',
-            title: t('action.fetch'),
-            'aria-label': t('action.fetch'),
-            disabled: props.busy === true,
-            onClick: (event) => {
-              event.stopPropagation()
-              props.onFetch()
-            },
-          }, h(Glyph, { name: 'fetch', size: 14 })),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn small',
-            title: t('action.pull'),
-            'aria-label': t('action.pull'),
-            disabled: props.busy === true,
-            onClick: (event) => {
-              event.stopPropagation()
-              props.onPull()
-            },
-          }, h(Glyph, { name: 'pull', size: 14 })),
-          h('button', {
-            type: 'button',
-            className: 'dsc-iconBtn small',
-            title: t('action.push'),
-            'aria-label': t('action.push'),
-            disabled: props.busy === true,
-            onClick: (event) => {
-              event.stopPropagation()
-              props.onPush()
-            },
-          }, h(Glyph, { name: 'push', size: 14 })),
+          toolButton('refresh', 'action.refresh', props.onRefresh),
+          toolButton('fetch', 'action.fetch', props.onFetch),
+          toolButton('pull', 'action.pull', props.onPull),
+          toolButton('push', 'action.push', props.onPush),
         ),
         open
           ? h(
@@ -923,6 +904,8 @@ window.__ModuleLoader__.load({
       const [resizing, setResizing] = useState(false)
       /** Worktree being viewed; null = the one the session runs in. */
       const [worktreeView, setWorktreeView] = useState(null)
+      /** COMMITS 标题栏正在执行的图标动作（refresh/fetch/pull/push）；只驱动该图标转圈。 */
+      const [commitsAction, setCommitsAction] = useState('')
 
       const busyRef = useRef(false)
       const cwdRef = useRef(cwd)
@@ -969,6 +952,7 @@ window.__ModuleLoader__.load({
           return
         }
         setStatus(data.status)
+        return data.status
       }, [t])
 
       /** Identity of the history the COMMITS list shows. */
@@ -1108,11 +1092,41 @@ window.__ModuleLoader__.load({
         setCommitState({ loading: false, error: '', detail: null, diff: null })
       }, [])
 
-      /** Manual history refresh: drop the cache key, then let the next status tick reload. */
-      const reloadCommits = useCallback(() => {
-        commitsSignatureRef.current = ''
-        refresh()
-      }, [refresh])
+      /**
+       * COMMITS 标题栏四个动作（refresh/fetch/pull/push）：只有被点的那枚图标转圈，
+       * 不清空/不重挂列表、不置全局 busy、不写底部 notice——整块提交记录保持原样。
+       * 成功/失败后都重新读取 status 并显式 `loadCommits`（fetch 不改 HEAD，签名不变，
+       * 靠它才能拿到新的远端 ref）；git 输出只在失败时以 error 展示。
+       */
+      const runCommitsAction = useCallback(async (action) => {
+        if (busyRef.current) return
+        const target = repoRef.current
+        if (target === '') return
+        busyRef.current = true
+        setCommitsAction(action)
+        try {
+          if (action !== 'refresh') {
+            const data = await postOperation({ op: action, cwd: target })
+            if (data.ok === false) {
+              setError(typeof data.error === 'string' && data.error !== '' ? data.error : t('error.operationFailed'))
+              return
+            }
+          }
+          const next = await refresh()
+          if (next?.isRepo === true) {
+            // 后面这段显式 loadCommits 会取到最新历史；先写签名，避免 status 更新
+            // 触发 signature effect 再重复跑一次 git log（pull 改了 HEAD 时）。
+            commitsSignatureRef.current = historySignature(
+              typeof next.root === 'string' && next.root !== '' ? next.root : target,
+              next,
+            )
+            await loadCommits(commitsLimit)
+          }
+        } finally {
+          busyRef.current = false
+          setCommitsAction('')
+        }
+      }, [commitsLimit, loadCommits, refresh, t])
 
       const loadMoreCommits = useCallback(() => {
         const next = commitsLimit + 50
@@ -1525,12 +1539,13 @@ window.__ModuleLoader__.load({
             height: commitsOpen ? String(Math.round(splitRatio * 1000) / 10) + '%' : null,
             onToggle: setCommitsOpen,
             busy,
+            action: commitsAction,
             onOpen: openCommit,
             onMore: loadMoreCommits,
-            onRefresh: reloadCommits,
-            onFetch: () => runOperation('fetch'),
-            onPull: () => runOperation('pull'),
-            onPush: () => runOperation('push'),
+            onRefresh: () => runCommitsAction('refresh'),
+            onFetch: () => runCommitsAction('fetch'),
+            onPull: () => runCommitsAction('pull'),
+            onPush: () => runCommitsAction('push'),
           }),
         )
       }
@@ -1563,6 +1578,10 @@ window.__ModuleLoader__.load({
 .dsc-iconBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
 .dsc-iconBtn:disabled{opacity:.45;cursor:default}
 .dsc-iconBtn.small{width:22px;height:22px}
+.dsc-toolGlyph{display:inline-flex;align-items:center;justify-content:center}
+.dsc-toolGlyphSpin{animation:dsc-tool-spin 1s linear infinite}
+@keyframes dsc-tool-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dsc-toolGlyphSpin{animation:none}}
 .dsc-worktrees{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow-y:auto}
 .dsc-wtRow{position:relative;display:flex;align-items:center;gap:6px;width:100%;min-height:22px;padding:2px 4px 2px 12px;border:none;border-radius:var(--dsw-radius-sm,4px);background:transparent;font:inherit;font-size:12px;text-align:left;color:var(--dsw-alias-label-primary,#1f2328);cursor:pointer}
 .dsc-wtRow::before{content:'';position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12))}
