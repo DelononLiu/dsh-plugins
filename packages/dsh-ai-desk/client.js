@@ -47,9 +47,11 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'ai-desk'
     const API = '/api/dsh-ai-desk'
     const PROJECT_SECTION_ATTR = 'data-dsh-ai-desk-projects'
-    const COLLAPSED_PROJECTS_KEY = 'dsh.aiDesk.collapsedProjects'
     const COLLAPSED_TASKS_KEY = 'dsh.aiDesk.collapsedSubtasks'
     const COLLAPSED_UNASSIGNED_KEY = 'dsh.aiDesk.collapsedUnassigned'
+    const VIEWED_PROJECT_KEY = 'dsh.aiDesk.viewedProjectId'
+    const EXPANDED_TODO_KEY = 'dsh.aiDesk.expandedTodoProjects'
+    const EXPANDED_DONE_KEY = 'dsh.aiDesk.expandedDoneProjects'
     const SESSION_MENU_SLOT = 'sidebar.workspaces.session.menu.item'
     const STATE_EVENT = 'dsh-ai-desk:state-changed'
     const WORKBENCH_TARGET_EVENT = 'dsh-ai-desk:open-workbench-target'
@@ -425,6 +427,34 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 [data-dsh-ai-desk-projects] .dadp-select{flex:1;min-width:0;height:26px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px}
 [data-dsh-ai-desk-projects] .dadp-error{padding:2px var(--dsh-sidebar-row-padding,12px) 4px;color:var(--dsw-alias-state-error-primary,#cf222e);font-size:12px}
 [data-dsh-ai-desk-projects] .dadp-loading{padding:2px var(--dsh-sidebar-row-padding,12px) 4px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+
+[data-dsh-ai-desk-projects] .dadp-focusedProject{display:flex;align-items:center;gap:3px;min-width:0;min-height:32px;margin:2px 4px 4px;padding:0 4px 0 6px;border-radius:6px}
+[data-dsh-ai-desk-projects] .dadp-focusedProjectIcon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:20px;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-projectSelect{box-sizing:border-box;flex:1 1 auto;min-width:0;height:28px;margin:0;padding:0 0 0 2px;border:0;border-radius:4px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:14px;font-weight:600;line-height:20px;text-overflow:ellipsis;cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-projectSelect:focus-visible{outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+[data-dsh-ai-desk-projects] .dadp-mainConversationBtn{flex:none}
+@media (hover:hover){
+  [data-dsh-ai-desk-projects] .dadp-focusedProject:hover .dadp-actions{display:inline-flex}
+  [data-dsh-ai-desk-projects] .dadp-focusedProject:hover .dadp-resting{display:none}
+}
+html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-focusedProject:focus-within .dadp-actions{display:inline-flex}
+html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-focusedProject:focus-within .dadp-resting{display:none}
+[data-dsh-ai-desk-projects] .dadp-currentTask{margin:2px 4px 5px;padding:4px 4px 4px var(--dsh-sidebar-row-padding,12px);border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:8px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.02))}
+[data-dsh-ai-desk-projects] .dadp-currentTaskLabel{padding-left:22px;font-size:10px;font-weight:600;line-height:14px;letter-spacing:.04em;color:var(--dsw-alias-label-tertiary,#8c959f)}
+[data-dsh-ai-desk-projects] .dadp-currentTaskButton{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:2px 4px;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-currentTaskButton:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+[data-dsh-ai-desk-projects] .dadp-currentTag{flex:none;font-size:10px;font-weight:500;line-height:16px;color:var(--dsw-alias-state-business-primary,#0969da)}
+[data-dsh-ai-desk-projects] .dadp-group{margin:1px 0}
+[data-dsh-ai-desk-projects] .dadp-groupHead,[data-dsh-ai-desk-projects] .dadp-groupToggle{display:flex;align-items:center;gap:4px;width:100%;height:24px;margin:0;padding:0 6px 0 calc(var(--dsh-sidebar-row-padding,12px) + 8px);border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:11px;font-weight:600;line-height:16px;text-align:left}
+[data-dsh-ai-desk-projects] .dadp-groupToggle{cursor:pointer}
+[data-dsh-ai-desk-projects] .dadp-groupToggle:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a)}
+[data-dsh-ai-desk-projects] .dadp-groupArrow{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:16px;transition:transform 150ms var(--ds-ease-in-out)}
+[data-dsh-ai-desk-projects] .dadp-groupArrow.dadp-arrowOpen{transform:rotate(90deg)}
+[data-dsh-ai-desk-projects] .dadp-groupDot{flex:none;width:6px;height:6px;margin:0 3px;border-radius:50%;background:var(--dsw-alias-state-business-primary,#0969da)}
+[data-dsh-ai-desk-projects] .dadp-groupLabel{flex:1;min-width:0}
+[data-dsh-ai-desk-projects] .dadp-groupCount{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 5px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));font-size:10px;font-weight:500;color:var(--dsw-alias-label-tertiary,#8c959f);font-variant-numeric:tabular-nums}
+[data-dsh-ai-desk-projects] .dadp-groupRows{display:block}
+[data-dsh-ai-desk-projects] .dadp-searchProjectTitle{padding:4px 6px 2px calc(var(--dsh-sidebar-row-padding,12px) + 2px);font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#57606a)}
 `
 
     const TASK_MODAL_CSS = `
@@ -530,6 +560,24 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
     }
 
+    function readViewedProject() {
+      try {
+        const raw = window.localStorage.getItem(VIEWED_PROJECT_KEY)
+        return typeof raw === 'string' && raw !== '' ? raw : null
+      } catch {
+        return null
+      }
+    }
+
+    function persistViewedProject(projectId) {
+      try {
+        if (typeof projectId === 'string' && projectId !== '') window.localStorage.setItem(VIEWED_PROJECT_KEY, projectId)
+        else window.localStorage.removeItem(VIEWED_PROJECT_KEY)
+      } catch {
+        // localStorage can be unavailable in hardened webviews; view preference is optional.
+      }
+    }
+
     /**
      * Sidebar workspace/session browser seat: the flex column inside the
      * sidebar that sits right before the official 工作区 section.
@@ -625,8 +673,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [editing, setEditing] = useState(null)
       const [draft, setDraft] = useState('')
       const [pickingTask, setPickingTask] = useState(null)
-      const [collapsedProjects, setCollapsedProjects] = useState(() => readIdSet(COLLAPSED_PROJECTS_KEY))
       const [collapsedTasks, setCollapsedTasks] = useState(() => readIdSet(COLLAPSED_TASKS_KEY))
+      const [viewedProjectId, setViewedProjectId] = useState(() => readViewedProject())
+      const [expandedTodoProjects, setExpandedTodoProjects] = useState(() => readIdSet(EXPANDED_TODO_KEY))
+      const [expandedDoneProjects, setExpandedDoneProjects] = useState(() => readIdSet(EXPANDED_DONE_KEY))
       const [unassignedCollapsed, setUnassignedCollapsed] = useState(() => readCollapsed(COLLAPSED_UNASSIGNED_KEY))
       const [taskPickerSession, setTaskPickerSession] = useState(() => taskPicker.sessionId)
       const [rowMenu, setRowMenu] = useState(null)
@@ -799,6 +849,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         : null
       const selectedSessionId = highlightedTaskId === null ? currentSessionId : undefined
       useEffect(() => { setSelectedTaskId(null) }, [currentSessionId])
+      const currentSessionTask = currentSessionId === undefined
+        ? undefined
+        : tasks.find((task) => task.sessionId === currentSessionId)
+      const focusedTask = highlightedTaskId !== null
+        ? tasks.find((task) => task.id === highlightedTaskId)
+        : currentSessionTask
+      const focusedTaskId = focusedTask?.id ?? null
       const searchText = projectSearch.trim().toLowerCase()
       const searchActive = searchText !== ''
       const matchesSearch = (text) => text.toLowerCase().includes(searchText)
@@ -850,6 +907,110 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const visibleUnassignedIds = availableSessionIds.filter((id) => !searchActive || matchesSearch(titleOf(id)))
       const archivedCount = projects.filter((project) => project.archivedAt != null).length
         + tasks.filter((task) => task.archivedAt != null).length
+
+      const viewableProjects = projects.filter((project) => showArchived || project.archivedAt == null)
+      const viewedProject = viewableProjects.find((project) => project.id === viewedProjectId)
+        ?? viewableProjects[0]
+        ?? null
+      const childrenOfTask = (task) => (subtasksByParent.get(task.id) ?? [])
+        .filter((child) => showArchived || !isTaskArchived(child))
+      const taskNodeIsActive = (task) => {
+        if (taskStatusOf(task) === 'doing') return true
+        const runtime = task.sessionId === null ? null : runtimeOf(task.sessionId)
+        return runtime?.kind === 'running' || runtime?.kind === 'pending'
+      }
+      // A root belongs to 进行中 when it, or any visible subtask, is a doing
+      // task or has a live runtime. This is what keeps a still-todo task whose
+      // session is running out of the collapsed 待办 bucket.
+      const rootIsActive = (root) => taskNodeIsActive(root) || childrenOfTask(root).some(taskNodeIsActive)
+      const groupOfRoot = (root) => rootIsActive(root) ? 'active' : taskStatusOf(root) === 'done' ? 'done' : 'todo'
+      const focusedRoot = focusedTask === undefined
+        ? undefined
+        : focusedTask.parentTaskId === null
+          ? focusedTask
+          : (tasks.find((task) => task.id === focusedTask.parentTaskId) ?? focusedTask)
+      const focusedRootProjectId = focusedRoot?.projectId ?? null
+      const focusedGroup = focusedRoot === undefined ? null : groupOfRoot(focusedRoot)
+
+      // Follow the current main-view task's project when the focused task
+      // changes. A manual project switch leaves focusedTaskId unchanged, so
+      // this effect intentionally does not re-run until another task is picked.
+      useEffect(() => {
+        if (focusedTask === undefined) return
+        if (focusedTask.projectId === viewedProjectId) return
+        setViewedProjectId(focusedTask.projectId)
+        persistViewedProject(focusedTask.projectId)
+      }, [focusedTaskId, focusedTask?.projectId])
+
+      // Selecting/creating a task in 待办 or 已完成 must reveal its native group.
+      useEffect(() => {
+        if (focusedRootProjectId === null || focusedGroup === null) return
+        if (focusedGroup === 'todo') {
+          setExpandedTodoProjects((previous) => {
+            if (previous.has(focusedRootProjectId)) return previous
+            const next = new Set(previous)
+            next.add(focusedRootProjectId)
+            persistIdSet(EXPANDED_TODO_KEY, next)
+            return next
+          })
+        } else if (focusedGroup === 'done') {
+          setExpandedDoneProjects((previous) => {
+            if (previous.has(focusedRootProjectId)) return previous
+            const next = new Set(previous)
+            next.add(focusedRootProjectId)
+            persistIdSet(EXPANDED_DONE_KEY, next)
+            return next
+          })
+        }
+      }, [focusedTaskId, focusedGroup, focusedRootProjectId])
+
+      // Repair a missing/hidden viewed project without overriding a valid
+      // manual choice. Prefer the focused task's project, then the persisted
+      // last choice, then the first visible project.
+      useEffect(() => {
+        if (viewableProjects.length === 0) {
+          if (viewedProjectId !== null) {
+            setViewedProjectId(null)
+            persistViewedProject(null)
+          }
+          return
+        }
+        if (viewedProjectId !== null && viewableProjects.some((project) => project.id === viewedProjectId)) return
+        const focusedProject = focusedTask !== undefined && viewableProjects.some((project) => project.id === focusedTask.projectId)
+          ? focusedTask.projectId
+          : null
+        const stored = readViewedProject()
+        const next = focusedProject
+          ?? (stored !== null && viewableProjects.some((project) => project.id === stored)
+            ? stored
+            : viewableProjects[0].id)
+        setViewedProjectId(next)
+        persistViewedProject(next)
+      }, [focusedTaskId, viewedProjectId, projects, showArchived])
+
+      const selectViewedProject = (projectId) => {
+        setViewedProjectId(projectId)
+        persistViewedProject(projectId)
+      }
+      const toggleExpandedTodo = (projectId) => {
+        setExpandedTodoProjects((previous) => {
+          const next = new Set(previous)
+          if (next.has(projectId)) next.delete(projectId)
+          else next.add(projectId)
+          persistIdSet(EXPANDED_TODO_KEY, next)
+          return next
+        })
+      }
+      const toggleExpandedDone = (projectId) => {
+        setExpandedDoneProjects((previous) => {
+          const next = new Set(previous)
+          if (next.has(projectId)) next.delete(projectId)
+          else next.add(projectId)
+          persistIdSet(EXPANDED_DONE_KEY, next)
+          return next
+        })
+      }
+
       const runAction = async (payload) => {
         if (busy) return false
         setBusy(true)
@@ -880,16 +1041,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         } finally {
           setBusy(false)
         }
-      }
-
-      const toggleProject = (projectId) => {
-        setCollapsedProjects((previous) => {
-          const next = new Set(previous)
-          if (next.has(projectId)) next.delete(projectId)
-          else next.add(projectId)
-          persistIdSet(COLLAPSED_PROJECTS_KEY, next)
-          return next
-        })
       }
 
       const toggleSubtasks = (taskId) => {
@@ -925,13 +1076,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const beginNewTask = (projectId) => {
         setProjectSearch('')
         setSearchExpanded(false)
-        setCollapsedProjects((previous) => {
-          if (!previous.has(projectId)) return previous
-          const next = new Set(previous)
-          next.delete(projectId)
-          persistIdSet(COLLAPSED_PROJECTS_KEY, next)
-          return next
-        })
         setEditing({ kind: 'task', projectId })
         setDraft('')
       }
@@ -1272,13 +1416,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const ok = await runAction({ action: 'moveTask', taskId, projectId })
         if (!ok) return
         setMoveTaskId(null)
-        setCollapsedProjects((previous) => {
-          if (!previous.has(projectId)) return previous
-          const next = new Set(previous)
-          next.delete(projectId)
-          persistIdSet(COLLAPSED_PROJECTS_KEY, next)
-          return next
-        })
       }
 
       const renderEditInput = (placeholder, extraClass = '') => h(
@@ -1745,30 +1882,24 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const mainSessionId = typeof project.mainSessionId === 'string' && project.mainSessionId !== ''
           ? project.mainSessionId
           : null
-        const selected = mainSessionId !== null && mainSessionId === selectedSessionId
-        const open = () => openMainSession(project)
-        const title = mainSessionId === null ? '项目会话' : `项目会话 · ${titleOf(mainSessionId)}`
         const runtime = mainSessionId === null ? null : runtimeOf(mainSessionId)
+        const label = mainSessionId === null
+          ? `开始项目「${project.name}」的项目会话`
+          : `打开项目「${project.name}」的项目会话${runtime === null ? '' : '（' + runtime.label + '）'}`
         return h(
-          'div',
+          'button',
           {
-            key: 'project-main-conversation-' + project.id,
-            className: 'dadp-row dadp-projectMainRow' + (selected ? ' dadp-selected' : ''),
-            role: 'treeitem',
-            tabIndex: 0,
-            'aria-label': mainSessionId === null ? '开始项目会话' : '打开项目会话',
-            'aria-selected': selected,
-            title: runtime === null ? title : `${title} · ${runtime.label}`,
-            onClick: open,
-            onKeyDown: (event) => activateRowKey(event, open),
+            type: 'button',
+            className: 'dadp-iconBtn dadp-mainConversationBtn' + (runtime === null ? '' : ' dadp-mainConversationActive'),
+            title: label,
+            'aria-label': label,
+            disabled: busy,
+            onClick: () => openMainSession(project),
           },
-          h(
-            'span',
-            { className: 'dadp-lead', 'aria-hidden': true, title: runtime === null ? undefined : runtime.label },
-            runtime === null ? null : h(StateDot, { state: runtime.state }),
-          ),
-          h('span', { className: 'dadp-name' }, '项目会话'),
-          runtime === null ? null : h('span', { className: 'dadp-srOnly' }, runtime.label),
+          // This is the only 项目会话 entry in the focus view (there is no row
+          // text), so keep the chat icon visible while idle; runtime still takes
+          // the slot with the official StateDot.
+          runtime === null ? h(IconNewChatOutlineRegular, { size: 16 }) : h(StateDot, { state: runtime.state }),
         )
       }
 
@@ -1947,117 +2078,172 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
-      const renderProject = (project, search = null) => {
-        let projectTasks = tasks.filter((task) => task.projectId === project.id && task.parentTaskId === null
-          && (showArchived || !isTaskArchived(task)))
-        let forceOpen = false
-        let subtaskFilters = null
-        if (search !== null) {
-          const mainId = typeof project.mainSessionId === 'string' && project.mainSessionId !== '' ? project.mainSessionId : null
-          const projectHit = matchesSearch(project.name)
-            || (mainId !== null && matchesSearch(titleOf(mainId)))
-          const matched = []
-          const filters = new Map()
-          for (const task of projectTasks) {
-            const taskHit = matchesSearch(task.title)
-              || (task.sessionId !== null && matchesSearch(titleOf(task.sessionId)))
-            const children = (subtasksByParent.get(task.id) ?? []).filter((subtask) => showArchived || !isTaskArchived(subtask))
-            const matchedChildren = children.filter((subtask) => matchesSearch(subtask.title)
-              || (subtask.sessionId !== null && matchesSearch(titleOf(subtask.sessionId))))
-            if (projectHit || taskHit) {
-              matched.push(task)
-            } else if (matchedChildren.length > 0) {
-              matched.push(task)
-              filters.set(task.id, new Set(matchedChildren.map((subtask) => subtask.id)))
-            }
-          }
-          if (!projectHit && matched.length === 0) return null
-          projectTasks = matched
-          forceOpen = true
-          subtaskFilters = projectHit ? null : filters
-        }
+      const renderProjectSwitcher = (project) => {
         const projectTaskNodes = tasks.filter((task) => task.projectId === project.id && !archivedTaskIds.has(task.id))
         const doneTaskCount = projectTaskNodes.filter((task) => taskStatusOf(task) === 'done').length
         const totalTaskCount = projectTaskNodes.length
-        const collapsed = forceOpen ? false : collapsedProjects.has(project.id)
-        const children = []
-        children.push(renderMainConversation(project))
-        if (editing !== null && editing.kind === 'task' && editing.projectId === project.id) {
-          children.push(h('div', { key: 'new-task' }, renderEditInput('任务名称，回车确认')))
-        }
-        if (projectTasks.length === 0 && !(editing !== null && editing.kind === 'task' && editing.projectId === project.id)) {
-          children.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有任务'))
-        }
-        for (const task of projectTasks) {
-          children.push(renderTask(task, forceOpen, subtaskFilters === null ? null : (subtaskFilters.get(task.id) ?? null)))
-        }
         return h(
           'div',
-          { key: project.id, className: 'dadp-project' },
+          {
+            className: 'dadp-focusedProject',
+            onContextMenu: (event) => openRowContextMenu(event, 'project', project.id, project.name),
+          },
+          h('span', { className: 'dadp-focusedProjectIcon', 'aria-hidden': true }, h(IconLayersOutlineRegular, { size: 16 })),
           h(
-            'div',
+            'select',
             {
-              className: 'dadp-row dadp-projectRow' + (rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id ? ' dadp-menuOpen' : '') + (project.archivedAt != null ? ' dadp-archivedRow' : ''),
-              role: 'treeitem',
-              tabIndex: 0,
-              'aria-expanded': !collapsed,
-              onClick: () => toggleProject(project.id),
-              onContextMenu: (event) => openRowContextMenu(event, 'project', project.id, project.name),
-              onKeyDown: (event) => activateRowKey(event, () => toggleProject(project.id)),
+              className: 'dadp-projectSelect',
+              value: project.id,
+              title: '切换项目区显示的项目（不切换当前会话）',
+              'aria-label': '切换项目区显示的项目（不切换当前会话）',
+              onChange: (event) => selectViewedProject(event.target.value),
+            },
+            viewableProjects.map((candidate) => h('option', { key: candidate.id, value: candidate.id }, candidate.archivedAt == null ? candidate.name : candidate.name + '（已归档）')),
+          ),
+          h(
+            'span',
+            { className: 'dadp-resting' },
+            h('span', {
+              className: 'dadp-progress',
+              title: `已完成 ${doneTaskCount} 个 / 共 ${totalTaskCount} 个任务（含子任务）`,
+              'aria-label': `已完成 ${doneTaskCount} 个，共 ${totalTaskCount} 个任务`,
+            }, `${doneTaskCount}/${totalTaskCount}`),
+          ),
+          renderMainConversation(project),
+          h(
+            'span',
+            { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
+            h('button', {
+              type: 'button',
+              className: 'dadp-iconBtn',
+              title: '项目菜单',
+              'aria-label': `项目「${project.name}」菜单`,
+              'aria-haspopup': 'menu',
+              'aria-expanded': rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id,
+              disabled: busy,
+              onClick: (event) => openRowMenu(event, 'project', project.id, project.name),
+            }, h(IconEllipsisOutlineRegular, { size: 14 })),
+            h('button', {
+              type: 'button',
+              className: 'dadp-iconBtn',
+              title: '新建任务',
+              'aria-label': `在项目「${project.name}」中新建任务`,
+              disabled: busy,
+              onClick: () => beginNewTask(project.id),
+            }, h(IconListPenOutlineRegular, { size: 14 })),
+          ),
+        )
+      }
+
+      const renderPinnedCurrentTask = (task) => {
+        const sessionId = typeof task.sessionId === 'string' && task.sessionId !== '' ? task.sessionId : null
+        const status = taskStatusOf(task)
+        const statusMeta = TASK_STATUS_META[status]
+        const runtime = sessionId === null ? null : runtimeOf(sessionId)
+        return h(
+          'div',
+          { key: 'current-task-pin', className: 'dadp-currentTask' },
+          h('div', { className: 'dadp-currentTaskLabel' }, '当前任务'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dadp-currentTaskButton',
+              title: `当前任务：${task.title}`,
+              'aria-label': `当前任务：${task.title}`,
+              onClick: () => openTaskSession(task),
+              onContextMenu: (event) => openRowContextMenu(event, 'task', task.id, task.title),
             },
             h(
               'span',
-              { className: 'dadp-lead' },
-              h(
-                'span',
-                { className: 'dadp-leadBase' },
-                h(IconLayersOutlineRegular, { 'aria-hidden': true }),
-              ),
-              h(
-                'span',
-                { className: 'dadp-leadArrow' },
-                h(IconTriangleRightFillRegular, {
-                  className: collapsed ? undefined : 'dadp-arrowOpen',
-                  'aria-hidden': true,
-                }),
-              ),
+              { className: 'dadp-lead', style: runtime === null ? { color: statusMeta.color } : undefined },
+              h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, runtime)),
             ),
-            h('span', { className: 'dadp-name', title: project.name }, project.name),
-            project.archivedAt != null ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
-            h(
-              'span',
-              { className: 'dadp-resting' },
-              h('span', {
-                className: 'dadp-progress',
-                title: `已完成 ${doneTaskCount} 个 / 共 ${totalTaskCount} 个任务（含子任务）`,
-                'aria-label': `已完成 ${doneTaskCount} 个，共 ${totalTaskCount} 个任务`,
-              }, `${doneTaskCount}/${totalTaskCount}`),
-            ),
-            h(
-              'span',
-              { className: 'dadp-actions', onClick: (event) => event.stopPropagation() },
-              h('button', {
-                type: 'button',
-                className: 'dadp-iconBtn',
-                title: '项目菜单',
-                'aria-label': `项目「${project.name}」菜单`,
-                'aria-haspopup': 'menu',
-                'aria-expanded': rowMenu !== null && rowMenu.kind === 'project' && rowMenu.id === project.id,
-                disabled: busy,
-                onClick: (event) => openRowMenu(event, 'project', project.id, project.name),
-              }, h(IconEllipsisOutlineRegular, { size: 14 })),
-              h('button', {
-                type: 'button',
-                className: 'dadp-iconBtn',
-                title: '新建任务',
-                'aria-label': `在项目「${project.name}」中新建任务`,
-                disabled: busy,
-                onClick: () => beginNewTask(project.id),
-              }, h(IconListPenOutlineRegular, { size: 14 })),
-            ),
+            h('span', { className: 'dadp-name' }, task.title),
+            runtime === null ? null : h('span', { className: 'dadp-srOnly' }, runtime.label),
+            h('span', { className: 'dadp-currentTag' }, '当前'),
           ),
-          collapsed ? null : h('div', { className: 'dadp-projectChildren' }, children),
         )
+      }
+
+      const renderProject = (project, search = null) => {
+        let roots = tasks.filter((task) => task.projectId === project.id && task.parentTaskId === null
+          && (showArchived || !isTaskArchived(task)))
+        const mainId = typeof project.mainSessionId === 'string' && project.mainSessionId !== '' ? project.mainSessionId : null
+        const projectHit = search !== null && (matchesSearch(project.name)
+          || (mainId !== null && matchesSearch(titleOf(mainId))))
+        if (search !== null && !projectHit) {
+          roots = roots.filter((root) => {
+            const rootHit = matchesSearch(root.title)
+              || (typeof root.sessionId === 'string' && root.sessionId !== '' && matchesSearch(titleOf(root.sessionId)))
+            if (rootHit) return true
+            return childrenOfTask(root).some((child) => matchesSearch(child.title)
+              || (typeof child.sessionId === 'string' && child.sessionId !== '' && matchesSearch(titleOf(child.sessionId))))
+          })
+          if (roots.length === 0) return null
+        }
+
+        const groups = { active: [], todo: [], done: [] }
+        for (const root of roots) groups[groupOfRoot(root)].push(root)
+
+        const openFor = (kind) => {
+          if (search !== null) return true
+          if (kind === 'active') return true
+          return kind === 'todo' ? expandedTodoProjects.has(project.id) : expandedDoneProjects.has(project.id)
+        }
+
+        const content = []
+        if (search !== null) {
+          content.push(h('div', { key: 'search-project-' + project.id, className: 'dadp-searchProjectTitle' }, project.name))
+        }
+        if (editing !== null && editing.kind === 'task' && editing.projectId === project.id) {
+          content.push(h('div', { key: 'new-task' }, renderEditInput('任务名称，回车确认')))
+        }
+        if (roots.length === 0 && !(editing !== null && editing.kind === 'task' && editing.projectId === project.id)) {
+          content.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有任务'))
+        }
+
+        const addGroup = (kind, label, list) => {
+          if (list.length === 0) return
+          const open = openFor(kind)
+          const toggle = search === null && kind !== 'active'
+          const arrow = kind === 'active'
+            ? h('span', { className: 'dadp-groupDot', 'aria-hidden': true })
+            : h('span', { className: 'dadp-groupArrow' + (open ? ' dadp-arrowOpen' : ''), 'aria-hidden': true },
+              h(IconTriangleRightFillRegular, { size: 12 }))
+          const headingChildren = [
+            arrow,
+            h('span', { className: 'dadp-groupLabel' }, label),
+            h('span', {
+              className: 'dadp-groupCount',
+              title: `${list.length} 个上级任务（不含缩进的子任务）`,
+            }, String(list.length)),
+          ]
+          const header = toggle
+            ? h('button', {
+              type: 'button',
+              className: 'dadp-groupToggle',
+              'aria-expanded': open,
+              onClick: () => { if (kind === 'todo') toggleExpandedTodo(project.id); else if (kind === 'done') toggleExpandedDone(project.id) },
+            }, headingChildren)
+            : h('div', { className: 'dadp-groupHead' + (kind === 'active' ? ' dadp-groupHeadActive' : '') }, headingChildren)
+          content.push(
+            h(
+              'section',
+              { key: 'group-' + kind, className: 'dadp-group', role: 'group', 'aria-label': `${label} ${list.length}` },
+              header,
+              open
+                ? h('div', { className: 'dadp-groupRows' }, list.map((task) => renderTask(task, search !== null, null)))
+                : null,
+            ),
+          )
+        }
+
+        addGroup('active', '进行中', groups.active)
+        addGroup('todo', '待办', groups.todo)
+        addGroup('done', '已完成', groups.done)
+
+        return h('div', { key: 'project-content-' + project.id, className: 'dadp-focusProject' }, content)
       }
 
       const renderUnassignedSessions = () => {
@@ -2163,13 +2349,23 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         body.push(h('div', { key: 'empty', className: 'dadp-empty' }, '还没有项目'))
       }
       let visibleProjects = 0
-      for (const project of projects) {
-        if (!showArchived && project.archivedAt != null) continue
-        const node = renderProject(project, searchActive ? searchText : null)
-        if (node !== null) {
-          body.push(node)
-          visibleProjects += 1
+      if (!searchActive && viewedProject !== null) {
+        body.push(renderProjectSwitcher(viewedProject))
+      }
+      if (!loading && error === '' && focusedTask !== undefined) {
+        body.push(renderPinnedCurrentTask(focusedTask))
+      }
+      if (searchActive) {
+        for (const project of viewableProjects) {
+          const node = renderProject(project, searchText)
+          if (node !== null) {
+            body.push(node)
+            visibleProjects += 1
+          }
         }
+      } else if (viewedProject !== null) {
+        const node = renderProject(viewedProject, null)
+        if (node !== null) body.push(node)
       }
       const unassignedNode = renderUnassignedSessions()
       if (unassignedNode !== null) body.push(unassignedNode)

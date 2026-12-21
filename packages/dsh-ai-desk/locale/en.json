@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Workbench",
-    "description": "Workbench entry and the 项目区 section: 项目 → 任务 → optional 子任务, one session per task/subtask; persisted in $DSH_HOME/ai-desk. The official 工作区 block stays.",
+    "description": "Workbench entry and the focused 项目区 section: one current project, pinned current task, and 进行中 / 待办 / 已完成 groups; 项目 → 任务 → optional 子任务, one session per task/subtask, persisted in $DSH_HOME/ai-desk. The official 工作区 block stays.",
     "detail": "docs/DETAIL.md"
   }
 }

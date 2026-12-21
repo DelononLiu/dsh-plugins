@@ -2,6 +2,7 @@
 
 Status: implemented
 
+> 2026-12-21 焦点视图后：UI 入口从任务列表第一行改为**项目切换器行的图标按钮**（`renderMainConversation`），有 `title` / `aria-label`；创建/绑定/唯一归属模型仍按本 note。见 [项目区焦点视图](2026-12-21-ai-desk-projects-focus-view.md)。
 > 2026-12-21：UI 文案定为「项目会话」（原称「主对话」）；内部字段仍为 `mainSessionId`，历史决策正文保留旧称。
 
 ## Problem
@@ -33,3 +34,5 @@ Status: implemented
 - 搜索标题命中的 projectHit 包括 mainSession 的 displayTitle；`主对话` 行在所有项目（正常搜索/无搜索）都按项目子节点首项渲染。
 
 2026-12-21 补充：项目会话左侧**不再显示 `IconNewChatOutlineRegular` 常规图标**；保留 16px 对齐空槽。会话 running / pendingInteraction / completionFailed / completionUnread 时仍用官方 StateDot 显示运行态（即 doing / 有新消息时保留状态图标）；无运行态时槽内为空。`README` / `DETAIL` / `client-source.test.mjs` 已同步。
+
+2026-12-21 焦点视图补充：项目会话不再有旧任务行文字。项目切换器行的图标按钮是它唯一入口，因此空闲时仍显示 `IconNewChatOutlineRegular`，运行态时仍换成 `StateDot`；上一段“空闲时不显示常规图标”只描述旧行布局。见 [项目区焦点视图](2026-12-21-ai-desk-projects-focus-view.md)。
