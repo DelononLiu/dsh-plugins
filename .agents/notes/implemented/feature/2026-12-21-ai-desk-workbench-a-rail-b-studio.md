@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 后续交互补充：项目背景标题可点击折叠，左/右列宽可拖拽或用键盘调小并持久化，见 [工作台可折叠项目背景 + 左右列宽可调](2026-12-21-ai-desk-workbench-resizable-collapse.md)。
+
 > 配色补充：现在默认 A 浅色板，并在 `body[data-ds-dark-theme]` 下自动切深蓝暗色板，见 [工作台浅 / 深双色板随 DSH 主题自动切换](2026-12-21-ai-desk-workbench-theme.md)。
 
 ## Problem

@@ -191,8 +191,16 @@ body[data-ds-dark-theme] .dadw-root{--dw-bg:#0f1724;--dw-nav-bg:radial-gradient(
 .dadw-root svg{display:block;flex:none}
 .dadw-root ::selection{background:var(--dw-selection)}
 .dadw-root :focus-visible{outline:2px solid #2f66e8;outline-offset:2px;border-radius:3px}
-.dadw-app{display:grid;grid-template-columns:250px minmax(0,1fr) 332px;height:100%;min-height:0;background:var(--dw-bg)}
-.dadw-appEmpty{grid-template-columns:250px minmax(0,1fr)}
+.dadw-app{position:relative;display:grid;grid-template-columns:var(--dw-nav-width,250px) minmax(0,1fr) var(--dw-aside-width,332px);height:100%;min-height:0;background:var(--dw-bg)}
+.dadw-appEmpty{grid-template-columns:var(--dw-nav-width,250px) minmax(0,1fr)}
+.dadw-colResizer{position:absolute;top:0;bottom:0;z-index:30;display:flex;align-items:center;justify-content:center;width:11px;padding:0;border:0;background:transparent;color:var(--dw-quiet);cursor:col-resize;touch-action:none}
+.dadw-colResizer::before{content:"";width:2px;height:100%;background:transparent;transition:background-color .15s}
+.dadw-colResizer::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:28px;border-radius:99px;background:var(--dw-quiet);opacity:.36;transform:translate(-50%,-50%);transition:height .15s,opacity .15s,background-color .15s}
+.dadw-colResizer:hover::before,.dadw-colResizer:focus-visible::before,.dadw-colResizing .dadw-colResizer::before{background:var(--dw-blue)}
+.dadw-colResizer:hover::after,.dadw-colResizer:focus-visible::after,.dadw-colResizing .dadw-colResizer::after{height:46px;opacity:1;background:var(--dw-blue)}
+.dadw-colNav{left:var(--dw-nav-width,250px);transform:translateX(-50%)}
+.dadw-colAside{right:var(--dw-aside-width,332px);transform:translateX(50%)}
+.dadw-root [hidden]{display:none !important}
 /* A · dark project rail */
 .dadw-nav{display:flex;flex-direction:column;gap:20px;min-width:0;min-height:0;padding:24px 14px 16px;overflow:hidden;color:#d9e6f5;background:var(--dw-nav-bg);scrollbar-color:#324b66 transparent;scrollbar-width:thin}
 .dadw-brand{display:flex;align-items:center;gap:11px;min-width:0;padding:0 8px}
@@ -271,6 +279,10 @@ body[data-ds-dark-theme] .dadw-root{--dw-bg:#0f1724;--dw-nav-bg:radial-gradient(
 .dadw-metaText{color:var(--dw-quiet);font-size:11px}
 .dadw-docSection{margin-top:32px}
 .dadw-sectHead{display:flex;align-items:baseline;flex-wrap:wrap;gap:11px;margin-bottom:13px}
+.dadw-sectToggle{display:flex;align-items:baseline;flex-wrap:wrap;gap:11px;width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;text-align:left;color:inherit}
+.dadw-sectToggle:hover .dadw-sectTitle{color:var(--dw-blue)}
+.dadw-sectCaret{display:inline-flex;align-items:center;justify-content:center;flex:none;width:12px;height:16px;color:var(--dw-quiet);transition:transform .15s}
+.dadw-sectToggle[aria-expanded='true'] .dadw-sectCaret{transform:rotate(90deg)}
 .dadw-sectNo{color:var(--dw-quiet);font-family:Georgia,"Times New Roman",serif;font-size:12px;font-weight:600;letter-spacing:.04em}
 .dadw-sectTitle{margin:0;color:var(--dw-ink);font-family:var(--dw-serif);font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-.012em}
 .dadw-sectHint,.dadw-sectCount{margin-left:auto;color:var(--dw-muted);font-size:11px;font-variant-numeric:tabular-nums}
@@ -380,22 +392,22 @@ body[data-ds-dark-theme] .dadw-root{--dw-bg:#0f1724;--dw-nav-bg:radial-gradient(
 .dadw-dangerSolid{border-color:transparent;background:var(--dw-danger-bg);color:#fff}
 .dadw-dangerSolid:hover:not(:disabled){border-color:transparent;background:var(--dw-danger-hover);color:#fff}
 @media (max-width:1220px){
-  .dadw-app{grid-template-columns:222px minmax(0,1fr) 296px}
-  .dadw-appEmpty{grid-template-columns:222px minmax(0,1fr)}
   .dadw-editor{padding:26px 26px 54px}
   .dadw-asideInner{padding:22px 17px 18px}
   .dadw-projectTitle{font-size:42px}
 }
 @media (max-width:1080px){
-  .dadw-app{grid-template-columns:214px minmax(0,1fr)}
-  .dadw-appEmpty{grid-template-columns:214px minmax(0,1fr)}
+  .dadw-app{grid-template-columns:var(--dw-nav-width,214px) minmax(0,1fr)}
+  .dadw-appEmpty{grid-template-columns:var(--dw-nav-width,214px) minmax(0,1fr)}
   .dadw-aside{display:none}
+  .dadw-colAside{display:none}
   .dadw-editor{padding:24px 28px 50px}
   .dadw-docInner{max-width:none}
 }
 @media (max-width:860px){
   .dadw-app,.dadw-appEmpty{grid-template-columns:minmax(0,1fr)}
   .dadw-nav{display:none}
+  .dadw-colResizer{display:none}
   .dadw-mobileProject{display:flex;align-items:center;gap:8px;flex:none;padding:10px 20px;border-bottom:1px solid var(--dw-line);background:var(--dw-mobile-bg);color:var(--dw-muted);font-size:11px}
   .dadw-mobileProjectSelect{flex:1;min-width:0;height:30px;padding:0 7px;border:1px solid var(--dw-line-strong);border-radius:7px;outline:0;background:var(--dw-panel);color:var(--dw-ink-2);font-size:12px}
   .dadw-editor{padding:20px 22px 46px}
@@ -2474,6 +2486,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
     let pendingWorkbenchTarget = null
 
     const WORKBENCH_SELECTION_KEY = 'dsh.aiDesk.workbenchSelection'
+    const WORKBENCH_CONTEXT_COLLAPSED_KEY = 'dsh.aiDesk.workbenchCollapsedContext'
+    const WORKBENCH_NAV_WIDTH_KEY = 'dsh.aiDesk.workbenchNavWidth'
+    const WORKBENCH_ASIDE_WIDTH_KEY = 'dsh.aiDesk.workbenchAsideWidth'
+    const WORKBENCH_NAV_WIDTH_MIN = 176
+    const WORKBENCH_NAV_WIDTH_MAX = 340
+    const WORKBENCH_NAV_WIDTH_DEFAULT = 250
+    const WORKBENCH_ASIDE_WIDTH_MIN = 208
+    const WORKBENCH_ASIDE_WIDTH_MAX = 460
+    const WORKBENCH_ASIDE_WIDTH_DEFAULT = 332
 
     /** Read the last selected project/task for the workbench (best effort only). */
     function readWorkbenchSelection() {
@@ -2498,6 +2519,30 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         else window.localStorage.setItem(WORKBENCH_SELECTION_KEY, JSON.stringify({ kind: selection.kind, id: selection.id }))
       } catch {
         // localStorage is a convenience, not a contract.
+      }
+    }
+
+    function clampWorkbenchWidth(value, min, max) {
+      return Math.min(max, Math.max(min, Math.round(value)))
+    }
+
+    function readWorkbenchWidth(key, min, max, fallback) {
+      try {
+        const raw = window.localStorage.getItem(key)
+        if (raw === null) return fallback
+        const value = Number(raw)
+        if (!Number.isFinite(value)) return fallback
+        return clampWorkbenchWidth(value, min, max)
+      } catch {
+        return fallback
+      }
+    }
+
+    function writeWorkbenchWidth(key, value) {
+      try {
+        window.localStorage.setItem(key, String(value))
+      } catch {
+        // A width preference is a local convenience, not a contract.
       }
     }
 
@@ -2545,6 +2590,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [moveTarget, setMoveTarget] = useState('')
       const [notice, setNotice] = useState('')
       const [deleteTarget, setDeleteTarget] = useState(null)
+      const [collapsedContextProjects, setCollapsedContextProjects] = useState(() => readIdSet(WORKBENCH_CONTEXT_COLLAPSED_KEY))
+      const [navWidth, setNavWidth] = useState(() => readWorkbenchWidth(
+        WORKBENCH_NAV_WIDTH_KEY, WORKBENCH_NAV_WIDTH_MIN, WORKBENCH_NAV_WIDTH_MAX, WORKBENCH_NAV_WIDTH_DEFAULT,
+      ))
+      const [asideWidth, setAsideWidth] = useState(() => readWorkbenchWidth(
+        WORKBENCH_ASIDE_WIDTH_KEY, WORKBENCH_ASIDE_WIDTH_MIN, WORKBENCH_ASIDE_WIDTH_MAX, WORKBENCH_ASIDE_WIDTH_DEFAULT,
+      ))
+      const [resizingColumn, setResizingColumn] = useState(null)
+      const columnResizeRef = useRef(null)
       const editorRef = useRef(null)
       const navListRef = useRef(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
@@ -2562,6 +2616,82 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           }
         }
       }, [view?.kind, view?.id])
+
+      const updateWorkbenchColumn = (column, width) => {
+        if (column === 'nav') {
+          const next = clampWorkbenchWidth(width, WORKBENCH_NAV_WIDTH_MIN, WORKBENCH_NAV_WIDTH_MAX)
+          setNavWidth(next)
+          writeWorkbenchWidth(WORKBENCH_NAV_WIDTH_KEY, next)
+        } else if (column === 'aside') {
+          const next = clampWorkbenchWidth(width, WORKBENCH_ASIDE_WIDTH_MIN, WORKBENCH_ASIDE_WIDTH_MAX)
+          setAsideWidth(next)
+          writeWorkbenchWidth(WORKBENCH_ASIDE_WIDTH_KEY, next)
+        }
+      }
+      const beginWorkbenchColumnResize = (column) => (event) => {
+        if (event.button !== undefined && event.button !== 0) return
+        event.preventDefault()
+        if (typeof event.currentTarget.focus === 'function') event.currentTarget.focus({ preventScroll: true })
+        columnResizeRef.current = {
+          column, startX: event.clientX, startWidth: column === 'nav' ? navWidth : asideWidth,
+        }
+        setResizingColumn(column)
+      }
+      const onWorkbenchColumnKeyDown = (column) => (event) => {
+        const current = column === 'nav' ? navWidth : asideWidth
+        const min = column === 'nav' ? WORKBENCH_NAV_WIDTH_MIN : WORKBENCH_ASIDE_WIDTH_MIN
+        const max = column === 'nav' ? WORKBENCH_NAV_WIDTH_MAX : WORKBENCH_ASIDE_WIDTH_MAX
+        const step = event.shiftKey ? 24 : 8
+        let next = current
+        if (event.key === 'ArrowLeft') next = current + (column === 'nav' ? -step : step)
+        else if (event.key === 'ArrowRight') next = current + (column === 'nav' ? step : -step)
+        else if (event.key === 'Home') next = min
+        else if (event.key === 'End') next = max
+        else return
+        event.preventDefault()
+        updateWorkbenchColumn(column, next)
+      }
+      const resetWorkbenchColumn = (column) => {
+        updateWorkbenchColumn(column, column === 'nav' ? WORKBENCH_NAV_WIDTH_DEFAULT : WORKBENCH_ASIDE_WIDTH_DEFAULT)
+      }
+      const toggleContextCollapsed = (projectId) => {
+        setCollapsedContextProjects((previous) => {
+          const next = new Set(previous)
+          if (next.has(projectId)) next.delete(projectId)
+          else next.add(projectId)
+          persistIdSet(WORKBENCH_CONTEXT_COLLAPSED_KEY, next)
+          return next
+        })
+      }
+
+      // Column resize uses window pointer listeners so the gutter keeps
+      // following outside its 11px hit area; body cursor/select cleanup runs
+      // both on pointer end and when the view unmounts.
+      useEffect(() => {
+        if (resizingColumn === null) return undefined
+        const onMove = (event) => {
+          const start = columnResizeRef.current
+          if (start === null) return
+          const delta = event.clientX - start.startX
+          updateWorkbenchColumn(start.column, start.column === 'nav' ? start.startWidth + delta : start.startWidth - delta)
+        }
+        const stop = () => {
+          columnResizeRef.current = null
+          setResizingColumn(null)
+        }
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', stop)
+        window.addEventListener('pointercancel', stop)
+        document.body.style.cursor = 'col-resize'
+        document.body.style.userSelect = 'none'
+        return () => {
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', stop)
+          window.removeEventListener('pointercancel', stop)
+          document.body.style.cursor = ''
+          document.body.style.userSelect = ''
+        }
+      }, [resizingColumn])
 
       useEffect(() => {
         let alive = true
@@ -3275,6 +3405,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           { value: 'done', label: '已完成', count: activeProjectCounts.done },
         ]
         const filtered = navQuery !== '' || statusFilter !== 'all'
+        const contextCollapsed = collapsedContextProjects.has(project.id)
         return h(
           React.Fragment,
           null,
@@ -3342,33 +3473,49 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             h(
               'div',
               { className: 'dadw-sectHead' },
-              h('span', { className: 'dadw-sectNo' }, '01'),
-              h('h2', { className: 'dadw-sectTitle' }, '项目背景与约定'),
-              h('span', { className: 'dadw-sectHint' }, projectDraft.length === 0 ? '未填写' : projectDraft.length + ' 字符'),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dadw-sectToggle',
+                  'aria-expanded': !contextCollapsed,
+                  'aria-controls': 'dadw-project-context-' + project.id,
+                  title: contextCollapsed ? '展开项目背景与约定' : '折叠项目背景与约定',
+                  onClick: () => toggleContextCollapsed(project.id),
+                },
+                h('span', { className: 'dadw-sectNo' }, '01'),
+                h('span', { className: 'dadw-sectTitle', role: 'heading', 'aria-level': 2 }, '项目背景与约定'),
+                h('span', { className: 'dadw-sectCaret', 'aria-hidden': true }, h(IconTriangleRightFillRegular, { size: 12 })),
+                h('span', { className: 'dadw-sectHint' }, (contextCollapsed ? '已折叠 · ' : '') + (projectDraft.length === 0 ? '未填写' : projectDraft.length + ' 字符')),
+              ),
             ),
             h(
               'div',
-              { className: 'dadw-contextBlock' },
-              h('textarea', {
-                className: 'dadw-contextInput',
-                rows: 6,
-                value: projectDraft,
-                placeholder: '为什么做这个项目、范围边界、长期约定、参考链接…',
-                'aria-label': '项目背景与约定',
-                disabled: busy,
-                onChange: (event) => setProjectDraft(event.target.value),
-              }),
-            ),
-            h(
-              'div',
-              { className: 'dadw-contextFoot' },
-              h('span', { className: 'dadw-contextMeta' }, '这些内容会带给这个项目的任务草稿。'),
-              h('button', {
-                type: 'button',
-                className: 'dadw-button dadw-primary',
-                disabled: busy || projectDraft === (project.context ?? ''),
-                onClick: () => { void saveProjectContext() },
-              }, '保存项目背景'),
+              { id: 'dadw-project-context-' + project.id, hidden: contextCollapsed },
+              h(
+                'div',
+                { className: 'dadw-contextBlock' },
+                h('textarea', {
+                  className: 'dadw-contextInput',
+                  rows: 6,
+                  value: projectDraft,
+                  placeholder: '为什么做这个项目、范围边界、长期约定、参考链接…',
+                  'aria-label': '项目背景与约定',
+                  disabled: busy,
+                  onChange: (event) => setProjectDraft(event.target.value),
+                }),
+              ),
+              h(
+                'div',
+                { className: 'dadw-contextFoot' },
+                h('span', { className: 'dadw-contextMeta' }, '这些内容会带给这个项目的任务草稿。'),
+                h('button', {
+                  type: 'button',
+                  className: 'dadw-button dadw-primary',
+                  disabled: busy || projectDraft === (project.context ?? ''),
+                  onClick: () => { void saveProjectContext() },
+                }, '保存项目背景'),
+              ),
             ),
           ),
           h(
@@ -3596,6 +3743,29 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
+      const renderColumnResizer = (column, width) => {
+        const isNav = column === 'nav'
+        const min = isNav ? WORKBENCH_NAV_WIDTH_MIN : WORKBENCH_ASIDE_WIDTH_MIN
+        const max = isNav ? WORKBENCH_NAV_WIDTH_MAX : WORKBENCH_ASIDE_WIDTH_MAX
+        const label = isNav ? '调整左侧项目列表宽度' : '调整右侧概览宽度'
+        return h('div', {
+          key: 'column-resizer-' + column,
+          role: 'separator',
+          tabIndex: 0,
+          'aria-orientation': 'vertical',
+          'aria-label': label,
+          'aria-valuemin': min,
+          'aria-valuemax': max,
+          'aria-valuenow': width,
+          'aria-valuetext': width + ' 像素',
+          title: (isNav ? '拖动调整左侧项目列表宽度' : '拖动调整右侧概览宽度') + '，双击恢复默认',
+          className: 'dadw-colResizer ' + (isNav ? 'dadw-colNav' : 'dadw-colAside'),
+          onPointerDown: beginWorkbenchColumnResize(column),
+          onKeyDown: onWorkbenchColumnKeyDown(column),
+          onDoubleClick: () => resetWorkbenchColumn(column),
+        })
+      }
+
       if (loading) {
         return h(
           'div',
@@ -3631,7 +3801,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         h('style', null, WORKBENCH_CSS),
         h(
           'div',
-          { className: 'dadw-app' + (currentProject === null ? ' dadw-appEmpty' : '') },
+          {
+            className: 'dadw-app' + (currentProject === null ? ' dadw-appEmpty' : '')
+              + (resizingColumn === null ? '' : ' dadw-colResizing'),
+            style: { '--dw-nav-width': navWidth + 'px', '--dw-aside-width': asideWidth + 'px' },
+          },
           renderSidebar(),
           h(
             'main',
@@ -3664,6 +3838,8 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             ),
           ),
           renderRightRail(),
+          renderColumnResizer('nav', navWidth),
+          currentProject === null ? null : renderColumnResizer('aside', asideWidth),
         ),
         renderDeleteDialog(),
       )
