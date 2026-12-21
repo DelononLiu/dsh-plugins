@@ -90,12 +90,21 @@ UI                         dsh-focus-session（侧栏关注区：置顶/活跃/�
 - **大功能在独立 worktree 分支开发**（互不影响）；worktree 物理目录建在**仓库内 `.worktree/`**（勿建主目录外，保持随仓库移动、集中管理）：
   ```sh
   git worktree add .worktree/feat-xxx feat/xxx   # 独立工作目录 + 功能分支（.worktree/ 已 gitignore）
-  # 功能开发/自检/提交后：
-  git merge feat/xxx --no-ff                          # 合入 main
-  git worktree remove .worktree/feat-xxx         # 删除 worktree
+  # 功能开发/自检/提交后（必须在 worktree 内）：
+  git rebase main                                # 先合到最新 main，有冲突在此解决
+  # rebase 后在 worktree 重跑该包全量测试
+  git merge feat/xxx --no-ff                     # 在干净的 main 上合入
+  # main 上再跑测试 → 同步运行时副本 → 清理 worktree/分支
+  worktree_dir=.worktree/feat-xxx
+  git worktree remove "$worktree_dir"            # 删除 worktree
   ```
 - **main 保持稳定基线**：小改动/文档可直接在 main 提交（原子、单功能）；**大功能（跨多文件/多提交）一律走 worktree 分支**，分支命名 `feat/<功能名>`。
 - **worktree 功能分支通常整理为 1 个提交再合入 main**：开发过程中的 WIP / 自检修补提交在合并前用 `git rebase -i main` / `git commit --amend` 收成一个原子提交，再 `git merge --no-ff feat/xxx`；只有在确属多个独立逻辑单元时才保留多个提交。
+- **合并前必须先 rebase 到最新 main 并复测（硬规则，2026-12-21）**：
+  - worktree 内把分支整理成原子提交后，执行 `git rebase main`（需要压提交时用 `git rebase -i main`）；有冲突在 worktree 内解决。即使分支看起来已在当前 main 顶端，也要显式 rebase。
+  - rebase 完成后在 worktree 重跑该包全量测试；测试全绿才允许合入。
+  - 回到 main 先确认 `git status --short` 为空；main 工作区有别的会话未提交改动时**不要合并、不要 stash / 覆盖**，等它提交或先协调。
+  - `git merge --no-ff feat/xxx` 后在 main 再跑测试，再同步运行时副本、`git worktree remove .worktree/feat-xxx`、删除功能分支。
 - 功能完成自检（typecheck/测试/文档/Agent Note）后合入，合入 = 一个功能单元（见"提交规则"）。
 - 注意：worktree 是独立目录，各自 `pnpm install`（node_modules 不共享）。
 - **依赖链串行开发**（2026-08 定）：**有依赖关系的插件不能同时开 worktree**——worktree 隔离使上层看不到下层的未合入改动。依赖链必须串行：先底层（合入 main）再上层（开新 worktree）。依赖链：dsh-user → dsh-console（内置通信面，含 console-ui client 半区）；**dsh-focus-session / dsh-show-me / dsh-ai-desk 独立无依赖**。无依赖关系的插件可并行。
