@@ -287,6 +287,11 @@ test('COMMITS toolbar: the active action spins its own icon and leaves the list 
       assert.equal(glyph.props.className.includes('dsc-toolGlyphSpin'), name === action)
       assert.equal(button.props.disabled, name !== action)
       assert.equal(button.props['aria-busy'], name === action ? 'true' : undefined)
+      if (name === action) {
+        // Busy 时显示的是旋转的 loading 弧线，不是把语义图标本身转起来。
+        const d = allNodes(glyph).find((node) => node.type === 'path')?.props?.d ?? ''
+        assert.match(d, /^M13\.5 8\.5C13\.224/u)
+      }
     }
     assert.equal(findByClass(tree, 'dsc-commitRow').length, history.commits.length, 'rows stay rendered')
   }
