@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 上下分区和可拖分隔条后由 [A 深色项目导航 + B 项目文档 + 右侧卡片（A 配色）](2026-12-21-ai-desk-workbench-a-rail-b-studio.md) 重新实现；`workbenchSplit` 等已移除。
+
 > 后续：项目编辑区 UI 单独重排（进度卡、主编辑区、名称/概况侧卡、危险区），见 [项目编辑区 UI 重排](2026-12-21-ai-desk-project-editor-ui.md)。
 
 ## Problem

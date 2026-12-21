@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 项目编辑器的上下分区版式后由 [A 深色项目导航 + B 项目文档 + 右侧卡片（A 配色）](2026-12-21-ai-desk-workbench-a-rail-b-studio.md) 取代；项目背景/名称/时长仍保留为文档中的手动保存字段。
+
 > 随后用户也要求删除任务编辑区顶部的面包屑/大标题/三态按钮行，见 [任务编辑区去掉顶部装饰与三态按钮行](2026-12-21-ai-desk-task-editor-declutter.md)。
 
 ## Problem

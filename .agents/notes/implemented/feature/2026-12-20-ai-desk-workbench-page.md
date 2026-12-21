@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 工作台的整体阅读/编辑方式后由 [A 深色项目导航 + B 项目文档 + 右侧卡片（A 配色）](2026-12-21-ai-desk-workbench-a-rail-b-studio.md) 取代；本 note 的管理数据/上下文背景仍适用。
+
 > 交互重做：工作台改为常驻双栏 master–detail（左导航 + 右直接编辑），不再有总览/项目详情/任务详情页面，见 [工作台改为常驻双栏 master–detail](2026-12-21-ai-desk-workbench-master-detail.md)。
 
 ## Problem

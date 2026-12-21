@@ -181,162 +181,251 @@ window.__ModuleLoader__.load({
 `
 
     const WORKBENCH_CSS = `
-.dadw-root{box-sizing:border-box;height:100%;overflow:hidden;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);font-size:14px;line-height:1.5}
-.dadw-shell{box-sizing:border-box;display:flex;flex-direction:column;max-width:1240px;height:100%;margin:0 auto;padding:24px 28px 0}
-.dadw-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:6px}
-.dadw-heading{margin:0;font-size:26px;font-weight:600;line-height:1.3}
-.dadw-lead{margin:8px 0 0;color:var(--dsw-alias-label-secondary,#57606a)}
-.dadw-stats{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
-.dadw-stat{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:999px;font-size:12px;color:var(--dsw-alias-label-secondary,#57606a);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.02))}
-.dadw-filterRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 16px}
-.dadw-filter{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary,#57606a);font:inherit;font-size:13px;cursor:pointer}
-.dadw-filter:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-filter[aria-pressed='true']{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));border-color:var(--dsw-alias-border-l1,rgba(0,0,0,.1));color:var(--dsw-alias-label-primary,#1f2328);font-weight:600}
-.dadw-filterCount{font-size:11px;font-weight:400;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-.dadw-card{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-base,#fff)}
-.dadw-cardHead{display:flex;align-items:center;gap:10px}
-.dadw-cardTitle{flex:1;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-size:17px;font-weight:600;text-align:left;cursor:pointer;overflow-wrap:anywhere}
-.dadw-cardTitle:hover{color:var(--dsw-alias-state-business-primary,#0969da)}
-.dadw-progressText{flex:none;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f);font-variant-numeric:tabular-nums}
-.dadw-progressBar{height:4px;margin:10px 0;border-radius:2px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.06));overflow:hidden}
-.dadw-progressBar>span{display:block;height:100%;border-radius:2px;background:var(--dsw-alias-state-success-primary,#1a7f37)}
-.dadw-cardContext{margin:0 0 10px;min-height:40px;font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary,#57606a);white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.dadw-cardContext.dadw-muted{color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-miniTasks{display:flex;flex-direction:column;gap:1px;margin:2px 0 10px}
-.dadw-miniTask{display:flex;align-items:center;gap:6px;width:100%;padding:4px 5px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}
-.dadw-miniTask:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-miniSubtask{margin-left:14px}
-.dadw-miniTaskTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dadw-miniTaskIcon{flex:none;display:inline-flex}
-.dadw-cardEmpty{padding:6px 0 10px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-cardFoot{display:flex;justify-content:flex-end;margin-top:auto}
-.dadw-link{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:var(--dsw-alias-state-business-primary,#0969da);font:inherit;font-size:13px;cursor:pointer}
-.dadw-link:hover{text-decoration:underline}
-.dadw-breadcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-breadcrumb .dadw-link{font-size:12px}
-.dadw-detailHead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
-.dadw-kind{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.05));color:var(--dsw-alias-label-secondary,#57606a);font-size:11px;font-weight:500;vertical-align:middle}
-.dadw-panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
-@media (max-width:860px){.dadw-panels{grid-template-columns:1fr}}
-.dadw-panel{min-width:0;padding:16px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-base,#fff)}
-.dadw-panelTitle{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px;font-size:15px;font-weight:600}
-.dadw-hint{margin:0 0 8px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#57606a)}
-.dadw-textarea{box-sizing:border-box;width:100%;min-height:82px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px;line-height:1.55;outline:none;resize:vertical}
-.dadw-textarea:focus,.dadw-input:focus,.dadw-select:focus{border-color:var(--dsw-alias-state-business-primary,#0969da);outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
+.dadw-root{--dw-bg:#edf1f6;--dw-panel:#fff;--dw-ink:#0e1c2f;--dw-ink-2:#26384e;--dw-muted:#4d5e73;--dw-quiet:#5d6d82;--dw-line:#d9e2ed;--dw-line-strong:#c2cfdf;--dw-blue:#2358d8;--dw-blue-hover:#1b4ac2;--dw-blue-soft:#e8f0ff;--dw-blue-ink:#1943a8;--dw-green:#127048;--dw-green-soft:#e1f3e9;--dw-amber:#824706;--dw-amber-soft:#ffefd2;--dw-red:#b32626;--dw-red-soft:#fdeceb;--dw-shadow:0 1px 2px rgba(15,32,56,.04),0 22px 54px -30px rgba(20,44,82,.26);--dw-serif:Georgia,"Times New Roman","Songti SC","STSong","SimSun",serif;box-sizing:border-box;height:100%;overflow:hidden;background:var(--dw-bg);color:var(--dw-ink);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Hiragino Sans GB",sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.dadw-root *,.dadw-root *::before,.dadw-root *::after{box-sizing:border-box}
+.dadw-root :where(button,input,textarea,select){font:inherit;color:inherit}
+.dadw-root button{cursor:pointer}
+.dadw-root button:disabled{cursor:default}
+.dadw-root h1,.dadw-root h2,.dadw-root h3,.dadw-root p{margin:0}
+.dadw-root svg{display:block;flex:none}
+.dadw-root ::selection{background:#cfe0ff}
+.dadw-root :focus-visible{outline:2px solid #2f66e8;outline-offset:2px;border-radius:3px}
+.dadw-app{display:grid;grid-template-columns:250px minmax(0,1fr) 332px;height:100%;min-height:0;background:var(--dw-bg)}
+.dadw-appEmpty{grid-template-columns:250px minmax(0,1fr)}
+/* A · dark project rail */
+.dadw-nav{display:flex;flex-direction:column;gap:20px;min-width:0;min-height:0;padding:24px 14px 16px;overflow:hidden;color:#d9e6f5;background:radial-gradient(130% 42% at 0% 0%,#1d3a5d 0%,rgba(29,58,93,0) 62%),linear-gradient(165deg,#11283f 0%,#0c1c2e 58%,#0a1828 100%);scrollbar-color:#324b66 transparent;scrollbar-width:thin}
+.dadw-brand{display:flex;align-items:center;gap:11px;min-width:0;padding:0 8px}
+.dadw-brandMark{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid rgba(255,255,255,.22);border-radius:11px;background:linear-gradient(145deg,#5d93ff,#2656d6);box-shadow:0 10px 24px -10px rgba(70,130,255,.8);color:#fff;font-size:18px;line-height:1}
+.dadw-brandCopy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dadw-brandName{color:#fff;font-size:17px;font-weight:650;line-height:1.2;letter-spacing:.03em}
+.dadw-brandSub{color:#8faac7;font-size:9.5px;font-weight:600;line-height:1.2;letter-spacing:.16em;white-space:nowrap}
+.dadw-search{display:flex;align-items:center;gap:8px;flex:none;height:38px;padding:0 8px 0 11px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.055);color:#94aec9;transition:border-color .15s,background .15s}
+.dadw-search:focus-within{border-color:rgba(143,186,255,.65);background:rgba(255,255,255,.085)}
+.dadw-searchInput{flex:1;min-width:0;width:100%;height:100%;padding:0;border:0;outline:0;background:transparent;color:#f0f6ff;font-size:12.5px}
+.dadw-searchInput::placeholder{color:#97b0ca}
+.dadw-searchClear{display:grid;place-items:center;flex:none;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:#a9c0da;font-size:16px;line-height:1}
+.dadw-searchClear:hover{background:rgba(255,255,255,.12);color:#fff}
+.dadw-navSection{display:flex;flex-direction:column;flex:1;min-height:0}
+.dadw-navLabel{display:flex;align-items:center;justify-content:space-between;flex:none;padding:0 8px;margin-bottom:8px;color:#8faac7;font-size:10.5px;font-weight:650;letter-spacing:.16em}
+.dadw-navCount{font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
+.dadw-navList{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow-y:auto;padding:0 0 8px;scrollbar-color:#324b66 transparent;scrollbar-width:thin}
+.dadw-navEmpty{padding:14px 8px;color:#8faac7;font-size:11.5px;line-height:1.6}
+.dadw-project{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:10px 9px 10px 10px;border:1px solid transparent;border-radius:11px;background:transparent;color:#d5e2f0;text-align:left;transition:background .15s,border-color .15s}
+.dadw-project:hover{background:rgba(255,255,255,.055)}
+.dadw-projectActive{border-color:rgba(152,195,255,.22);background:linear-gradient(115deg,rgba(118,166,255,.22),rgba(255,255,255,.05));color:#fff;box-shadow:inset 3px 0 0 #6ea7ff}
+.dadw-projectGlyph{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:8px;background:rgba(255,255,255,.075);color:#cfe0f4;font-size:10px;font-weight:700;letter-spacing:.02em}
+.dadw-projectActive .dadw-projectGlyph{background:rgba(255,255,255,.16);color:#fff}
+.dadw-projectBody{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.dadw-projectTop{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.dadw-projectName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+.dadw-projectCount{flex:none;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,.08);color:#b9cde3;font-size:10px;font-variant-numeric:tabular-nums}
+.dadw-projectActive .dadw-projectCount{background:rgba(255,255,255,.16);color:#fff}
+.dadw-projectMeta{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#93aec9;font-size:10.5px}
+.dadw-projectActive .dadw-projectMeta{color:#c9dbee}
+.dadw-liveDot{display:inline-block;flex:none;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.24)}
+.dadw-liveDotOn{background:#61da9a;box-shadow:0 0 0 3px rgba(97,218,154,.12)}
+.dadw-navFoot{display:flex;flex-direction:column;gap:8px;flex:none;padding-top:8px}
+.dadw-newProject{display:flex;gap:6px;min-width:0}
+.dadw-navInput{flex:1;min-width:0;height:32px;padding:0 9px;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:rgba(255,255,255,.055);outline:0;color:#eef6ff;font-size:12px}
+.dadw-navInput::placeholder{color:#93adc8}
+.dadw-navInput:focus{border-color:rgba(143,186,255,.7);background:rgba(255,255,255,.09)}
+.dadw-navAdd{flex:none;height:32px;padding:0 10px;border:1px solid rgba(143,186,255,.38);border-radius:8px;background:rgba(106,154,255,.18);color:#e7f0fd;font-size:11.5px;font-weight:600}
+.dadw-navAdd:hover:not(:disabled){background:rgba(106,154,255,.3)}
+.dadw-navAdd:disabled{opacity:.45}
+.dadw-navTotals{padding:0 4px;color:#8faac7;font-size:10.5px;letter-spacing:.01em}
+/* main · A palette over B's project document */
+.dadw-doc{display:flex;flex-direction:column;min-width:0;min-height:0;background:radial-gradient(900px 380px at 78% -8%,#e9f1ff 0%,rgba(233,241,255,0) 62%),linear-gradient(180deg,#f7f9fc 0%,#f1f5f9 100%)}
+.dadw-mobileProject{display:none}
+.dadw-editor{flex:1;min-height:0;overflow-y:auto;padding:29px 34px 64px;scrollbar-color:#c3d1e2 transparent;scrollbar-width:thin}
+.dadw-docInner{width:100%;max-width:860px;margin:0 auto}
+.dadw-docTop{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+.dadw-eyebrow{display:flex;align-items:center;gap:8px;color:var(--dw-quiet);font-size:10px;font-weight:650;letter-spacing:.16em}
+.dadw-eyebrowNo{color:#6e88a9;font-weight:500;letter-spacing:.06em}
+.dadw-docTopActions{display:flex;align-items:center;gap:8px}
+.dadw-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:30px;padding:0 11px;border:1px solid var(--dw-line-strong);border-radius:8px;background:#fff;color:var(--dw-ink-2);font-size:12px;line-height:1.3;white-space:nowrap;transition:background .15s,border-color .15s}
+.dadw-button:hover:not(:disabled){border-color:#a9bfe0;background:#f8fbff;color:var(--dw-ink)}
+.dadw-button:disabled{opacity:.43}
+.dadw-primary{border-color:transparent;background:var(--dw-blue);color:#fff;font-weight:600;box-shadow:0 6px 15px -7px rgba(35,88,216,.55)}
+.dadw-primary:hover:not(:disabled){border-color:transparent;background:var(--dw-blue-hover);color:#fff}
+.dadw-linkButton{padding:0;border:0;background:transparent;color:var(--dw-blue);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.dadw-linkButton:hover{color:var(--dw-blue-hover)}
+.dadw-linkDanger{padding:0;border:0;background:transparent;color:var(--dw-red);font:inherit;font-size:11.5px}
+.dadw-linkDanger:hover:not(:disabled){text-decoration:underline}
+.dadw-linkDanger:disabled{opacity:.45}
+.dadw-notice{display:inline-block;margin:0 0 12px;padding:5px 10px;border:1px solid #c5dff4;border-radius:8px;background:#eef7ff;color:#2a5b86;font-size:11.5px}
+.dadw-error{margin:0 0 12px;padding:8px 10px;border:1px solid #eccfcb;border-radius:8px;background:var(--dw-red-soft);color:var(--dw-red);font-size:12px;line-height:1.55}
+.dadw-projectHead{padding-bottom:25px;border-bottom:1px solid #cbd7e6}
+.dadw-titleRow{display:flex;align-items:center;gap:12px;min-width:0}
+.dadw-projectTitle{flex:1;min-width:0;width:100%;height:58px;padding:0;border:0;border-bottom:1px solid transparent;border-radius:0;background:transparent;color:var(--dw-ink);font-family:var(--dw-serif);font-size:48px;font-weight:600;line-height:1.16;letter-spacing:-.025em;text-overflow:ellipsis;outline:none}
+.dadw-projectTitle:hover{border-bottom-color:#bfd0e4}
+.dadw-projectTitle:focus{border-bottom-color:var(--dw-blue);background:transparent}
+.dadw-projectTitle:disabled{opacity:.6}
+.dadw-titleSave{flex:none;min-height:29px;padding:0 10px;font-size:11.5px}
+.dadw-validation{margin-top:5px;color:var(--dw-red);font-size:11.5px}
+.dadw-projectMetaRow{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-top:13px;color:#5f7288;font-size:11.5px}
+.dadw-metaItem{display:inline-flex;align-items:center;gap:7px;font-weight:550}
+.dadw-metaDot{display:inline-block;flex:none;width:6px;height:6px;border-radius:50%;background:var(--dw-quiet)}
+.dadw-metaDotDone{background:var(--dw-green)}
+.dadw-metaDotDoing{background:var(--dw-blue)}
+.dadw-metaText{color:#71849b;font-size:11px}
+.dadw-docSection{margin-top:32px}
+.dadw-sectHead{display:flex;align-items:baseline;flex-wrap:wrap;gap:11px;margin-bottom:13px}
+.dadw-sectNo{color:#7e99bc;font-family:Georgia,"Times New Roman",serif;font-size:12px;font-weight:600;letter-spacing:.04em}
+.dadw-sectTitle{margin:0;color:#15283e;font-family:var(--dw-serif);font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-.012em}
+.dadw-sectHint,.dadw-sectCount{margin-left:auto;color:#6d8098;font-size:11px;font-variant-numeric:tabular-nums}
+.dadw-contextBlock{padding-left:23px;border-left:2px solid #b8cdef}
+.dadw-contextInput{display:block;width:100%;min-height:166px;margin:0;padding:6px 10px;border:1px solid transparent;border-radius:8px;outline:none;resize:vertical;background:transparent;color:#35465a;font-family:var(--dw-serif);font-size:17.5px;line-height:1.82;letter-spacing:.005em}
+.dadw-contextInput::placeholder{color:#96a5b7;font-style:italic}
+.dadw-contextInput:hover{border-color:#d4e0ef;background:rgba(255,255,255,.5)}
+.dadw-contextInput:focus{border-color:#96b5e9;background:#fff;box-shadow:0 0 0 3px #e8f0ff}
+.dadw-contextFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:8px;padding-left:23px}
+.dadw-contextMeta{color:#6f8297;font-size:11px}
+.dadw-tasksSect{margin-top:34px}
+.dadw-taskFilters{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 6px}
+.dadw-filter{display:inline-flex;align-items:center;gap:6px;min-height:27px;padding:0 9px;border:1px solid transparent;border-radius:99px;background:transparent;color:var(--dw-quiet);font-size:11.5px}
+.dadw-filter:hover{background:#e8eff9;color:#31465f}
+.dadw-filter[aria-pressed='true']{border-color:#cbdcf3;background:#eaf1ff;color:var(--dw-blue-ink);font-weight:600}
+.dadw-filterCount{font-size:10.5px;font-weight:450;color:#73869c;font-variant-numeric:tabular-nums}
+.dadw-filter[aria-pressed='true'] .dadw-filterCount{color:#4267b5}
+.dadw-newTask{display:flex;gap:8px;margin:7px 0 12px;padding:10px 11px;border:1px solid #cbdcf2;border-radius:10px;background:#f8fbff}
+.dadw-input{min-width:0;height:32px;padding:0 9px;border:1px solid #cbd9ea;border-radius:7px;outline:0;background:#fff;color:var(--dw-ink);font-size:12.5px}
+.dadw-input:focus{border-color:#7ea5ed;box-shadow:0 0 0 3px #e8f0ff}
+.dadw-newTaskInput{flex:1}
+.dadw-taskList{margin-top:6px;border-top:1px solid var(--dw-line-strong)}
+.dadw-taskItem{border-bottom:1px solid var(--dw-line-strong);transition:background .16s}
+.dadw-taskItem:hover{background:linear-gradient(90deg,rgba(232,240,255,.55),rgba(232,240,255,0))}
+.dadw-taskItemOpen{background:linear-gradient(90deg,rgba(232,240,255,.52),rgba(232,240,255,.08) 72%,rgba(232,240,255,0))}
+.dadw-taskToggle{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:14px 4px;border:0;border-radius:0;background:transparent;text-align:left;color:var(--dw-ink)}
+.dadw-taskItemSub .dadw-taskToggle{padding-left:30px}
+.dadw-statusIcon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:16px;height:20px}
+.dadw-taskTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600;letter-spacing:-.005em}
+.dadw-taskItemSub .dadw-taskTitle{font-size:13.5px;font-weight:550}
+.dadw-taskSubCount{flex:none;padding:1px 7px;border:1px solid #d4e0ee;border-radius:99px;color:#6f8298;font-size:10px;font-weight:400}
+.dadw-taskStatus{flex:none;font-size:10.5px;font-weight:600;letter-spacing:.02em}
+.dadw-taskChevron{display:inline-grid;place-items:center;flex:none;width:18px;height:20px;color:#788da6;font-family:Georgia,serif;font-size:19px;line-height:1;transition:transform .18s}
+.dadw-taskItemOpen .dadw-taskChevron{transform:rotate(90deg)}
+.dadw-taskOpen{padding:0 4px 25px 26px}
+.dadw-taskNameRow{display:flex;align-items:center;gap:8px;min-width:0}
+.dadw-taskNameInput{flex:1;min-width:0;height:36px;padding:0 10px;border:1px solid #cbd9eb;border-radius:8px;outline:0;background:rgba(255,255,255,.74);color:var(--dw-ink);font-size:13.5px;font-weight:600}
+.dadw-taskNameInput:focus{border-color:#7ea5ed;background:#fff;box-shadow:0 0 0 3px #e8f0ff}
+.dadw-taskNameSave{min-height:28px;padding:0 9px;font-size:11px}
+.dadw-taskHint{margin:8px 0 10px;color:#63768d;font-size:11.5px;line-height:1.6}
+.dadw-taskField{display:flex;flex-direction:column;gap:5px;margin:12px 0}
+.dadw-taskFieldLabel{color:#4e637b;font-size:11.5px;font-weight:650;letter-spacing:.04em}
+.dadw-textarea{display:block;width:100%;min-height:80px;padding:9px 10px;border:1px solid #cbdaec;border-radius:8px;outline:0;resize:vertical;background:rgba(255,255,255,.76);color:#2d4056;font-size:12.5px;line-height:1.7}
 .dadw-textareaSmall{min-height:52px}
-.dadw-field{display:flex;flex-direction:column;gap:5px;margin:12px 0}
-.dadw-fieldLabel{font-size:13px;font-weight:600}
-.dadw-formRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dadw-input{box-sizing:border-box;flex:1;min-width:160px;height:30px;padding:0 9px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px;outline:none}
-.dadw-select{height:30px;max-width:260px;padding:0 8px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-size:13px;outline:none}
-.dadw-button{flex:none;display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 11px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.15));border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
-.dadw-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-button:disabled{opacity:.45;cursor:default}
-.dadw-primary{background:var(--dsw-alias-state-business-primary,#0969da);border-color:transparent;color:#fff}
-.dadw-primary:hover:not(:disabled){background:var(--dsw-alias-state-business-primary,#0969da);opacity:.9}
-.dadw-danger{color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dadw-dangerSolid{background:var(--dsw-alias-state-error-primary,#cf222e);border-color:transparent;color:#fff}
-.dadw-dangerZone{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:18px 0 0}
-.dadw-taskList{display:flex;flex-direction:column;gap:2px}
-.dadw-taskRow{display:flex;align-items:center;gap:8px;width:100%;padding:6px 7px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:20px;text-align:left;cursor:pointer}
-.dadw-taskRow:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-taskRowSub{padding-left:20px;font-size:13px}
-.dadw-taskTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dadw-statusIcon{flex:none;display:inline-flex}
-.dadw-taskStatusText{flex:none;font-size:11px}
-.dadw-taskArrow{flex:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-newTask{display:flex;gap:8px;margin:8px 0 12px}
-.dadw-notice{display:inline-block;margin-left:4px;font-size:12px;color:var(--dsw-alias-state-success-primary,#1a7f37)}
-.dadw-error{padding:8px 12px;margin-bottom:10px;border-radius:6px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));font-size:13px;color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dadw-empty{padding:24px 0;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-muted{color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-sessionRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.dadw-textarea:focus{border-color:#7ea5ed;background:#fff;box-shadow:0 0 0 3px #e8f0ff}
+.dadw-taskUnder{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:16px;padding-top:15px;border-top:1px dashed #cbd9e9}
+.dadw-taskSectionTitle{margin:0 0 6px;color:#425871;font-size:11.5px;font-weight:650;letter-spacing:.03em}
+.dadw-sessionRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#31465f;font-size:12px}
 .dadw-sessionTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dadw-modalBackdrop{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.32)}
-.dadw-modal{box-sizing:border-box;width:min(440px,100%);padding:18px;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2328);box-shadow:0 16px 50px rgba(0,0,0,.25);font-size:14px;line-height:1.5}
-.dadw-modalTitle{margin:0 0 8px;font-size:15px;font-weight:600}
-.dadw-modalText{margin:0;color:var(--dsw-alias-label-secondary,#57606a)}
+.dadw-moveRow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dadw-select{flex:1;min-width:0;height:30px;padding:0 7px;border:1px solid #cbdaec;border-radius:7px;outline:0;background:#fff;color:#2e4258;font-size:11.5px}
+.dadw-select:focus{border-color:#7ea5ed;box-shadow:0 0 0 3px #e8f0ff}
+.dadw-taskFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid #d6e2ee}
+.dadw-taskEmpty{margin-top:14px;padding:24px 18px 20px;border:1px dashed #c4d4e6;border-radius:12px;background:rgba(255,255,255,.46);color:#62778e;font-size:12.5px;line-height:1.7}
+.dadw-taskEmpty .dadw-linkButton{margin-top:8px}
+/* B · right-side cards, recolored with A */
+.dadw-aside{min-width:0;min-height:0;border-left:1px solid var(--dw-line);background:#fbfdff}
+.dadw-asideInner{display:flex;flex-direction:column;gap:14px;height:100%;padding:26px 22px 20px;overflow-y:auto;scrollbar-color:#c6d4e4 transparent;scrollbar-width:thin}
+.dadw-sideCard{display:block;width:100%;padding:16px 16px 15px;border:1px solid var(--dw-line);border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(15,32,56,.035)}
+.dadw-sideLabel{margin:0 0 8px;color:#71859e;font-size:9.5px;font-weight:700;letter-spacing:.14em}
+.dadw-sideEmpty{margin:0;color:#71859e;font-size:11.5px}
+.dadw-focusRow{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.dadw-focusDot{display:inline-block;flex:none;width:7px;height:7px;margin-top:5px;border-radius:50%;background:#aab9ca}
+.dadw-focusDotLive{background:var(--dw-blue);box-shadow:0 0 0 3px #e7efff}
+.dadw-focusText{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.dadw-focusText strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#20354d;font-size:13px;font-weight:650}
+.dadw-focusText small{color:#6d8198;font-size:10.5px}
+.dadw-focusOpen{flex:none;padding:0;border:0;background:transparent;color:var(--dw-blue);font-size:11px;white-space:nowrap}
+.dadw-focusOpen:hover{text-decoration:underline}
+.dadw-sessionCard{display:flex;align-items:center;gap:11px;text-align:left;color:var(--dw-ink);transition:border-color .15s,box-shadow .15s}
+.dadw-sessionCard:hover:not(:disabled){border-color:#b9cdec;box-shadow:0 8px 24px -18px rgba(29,63,117,.35)}
+.dadw-sessionCard:disabled{opacity:.55}
+.dadw-sideGlyph{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid #d4e2f3;border-radius:9px;background:#f1f7ff;color:var(--dw-blue)}
+.dadw-sideLinkText{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.dadw-sideLinkText strong{color:#20354d;font-size:12.5px;font-weight:650}
+.dadw-sideLinkText small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6d8198;font-size:10.5px}
+.dadw-sideArrow{flex:none;color:#8fa1b6;font-size:17px;line-height:1}
+.dadw-ringRow{display:flex;align-items:center;gap:13px}
+.dadw-ring{position:relative;display:grid;place-items:center;flex:none;width:72px;height:72px;border-radius:50%}
+.dadw-ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff}
+.dadw-ring b{position:relative;z-index:1;color:#2c425b;font-family:Georgia,"Times New Roman",serif;font-size:15px;line-height:1}
+.dadw-progressCopy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dadw-progressCopy strong{color:#29405a;font-size:12px;font-weight:650;line-height:1.45}
+.dadw-progressCopy span{color:#6c8098;font-size:10.5px;line-height:1.55}
+.dadw-outline{display:flex;flex-direction:column;gap:1px;margin:0;padding:0;list-style:none}
+.dadw-outlineItem{display:flex;align-items:center;gap:7px;width:100%;min-width:0;padding:5px 3px;border:0;border-radius:6px;background:transparent;text-align:left;color:#60758d;font-size:11px}
+.dadw-outlineItem:hover{background:#f0f6ff;color:#243b55}
+.dadw-outlineItemActive{color:var(--dw-blue-ink);font-weight:600}
+.dadw-outlineNo{flex:none;color:#8ea0b5;font-family:Georgia,serif;font-size:10px;font-variant-numeric:tabular-nums}
+.dadw-outlineTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dadw-outlineChild{padding-left:11px}
+.dadw-outlineDot{display:inline-block;flex:none;width:5px;height:5px;border-radius:50%}
+.dadw-asideFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 3px 2px;color:#8194a9;font-size:10.5px}
+/* empty/loading/modal */
+.dadw-emptyDoc{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:62vh;padding:28px;text-align:center}
+.dadw-emptyMark{display:grid;place-items:center;width:52px;height:52px;margin-bottom:15px;border:1px solid #cfdff1;border-radius:15px;background:linear-gradient(145deg,#eef6ff,#dce9fc);color:var(--dw-blue);font-size:23px}
+.dadw-emptyDoc h1{margin:0 0 6px;color:#20364e;font-family:var(--dw-serif);font-size:27px;font-weight:600}
+.dadw-emptyDoc p{margin:0;color:#687e96;font-size:12.5px}
+.dadw-loadingPage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;background:var(--dw-bg);color:var(--dw-muted)}
+.dadw-loadingTitle{margin:2px 0 0;color:#1a2d43;font-size:20px;font-weight:600}
+.dadw-loading{color:#687d95;font-size:12px}
+.dadw-modalBackdrop{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(8,20,38,.36)}
+.dadw-modal{width:min(440px,100%);padding:19px;border-radius:14px;background:#fff;color:var(--dw-ink);box-shadow:0 20px 60px rgba(6,25,53,.28);font-size:13.5px;line-height:1.55}
+.dadw-modalTitle{margin:0 0 8px;font-size:15px;font-weight:650}
+.dadw-modalText{margin:0;color:#576b81}
 .dadw-modalActions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
-.dadw-topbar{display:flex;flex:none;justify-content:space-between;align-items:flex-start;gap:18px;padding-bottom:14px}
-.dadw-topTitle{min-width:0}
-.dadw-topbar .dadw-lead{margin:5px 0 0}
-.dadw-topbar .dadw-stats{flex:none;justify-content:flex-end;margin:4px 0 0;max-width:55%}
-.dadw-work{display:flex;flex:1;flex-direction:column;gap:0;min-height:0;padding-bottom:10px}
-.dadw-topPane{display:flex;flex:0 0 36%;min-width:0;min-height:120px;overflow:hidden}
-.dadw-topPane>.dadw-nav{flex:1;min-width:0;min-height:0}
-.dadw-splitter{display:flex;flex:none;align-items:center;justify-content:center;height:14px;margin:0 -4px;border-radius:4px;outline:none;cursor:row-resize;touch-action:none;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-splitter::before{content:'';width:46px;height:3px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(0,0,0,.12));transition:width 120ms var(--ds-ease-in-out),background-color 120ms var(--ds-ease-in-out)}
-.dadw-splitter:hover::before,.dadw-splitter:focus-visible::before,.dadw-resizing .dadw-splitter::before{width:72px;background:var(--dsw-alias-state-business-primary,#0969da)}
-@media (hover:hover){.dadw-splitter:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}}
-.dadw-resizing{cursor:row-resize}
-.dadw-nav{display:flex;flex-direction:column;min-height:0;overflow:hidden;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.015))}
-.dadw-navSearch{display:flex;align-items:center;gap:6px;height:30px;margin:10px 8px 4px;padding:0 7px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-tertiary,#8c959f);flex:none}
-.dadw-navSearch:focus-within{border-color:var(--dsw-alias-state-business-primary,#0969da);outline:1px solid var(--dsw-alias-state-business-primary,#0969da);outline-offset:-1px}
-.dadw-navSearchInput{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:12px;line-height:20px}
-.dadw-navSearchInput::placeholder{color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-navClear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:15px;line-height:1;cursor:pointer}
-.dadw-navClear:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
-.dadw-navFilters{display:flex;flex-wrap:wrap;gap:1px;padding:2px 6px 7px;flex:none}
-.dadw-navFilters .dadw-filter{height:25px;padding:0 7px;font-size:12px}
-.dadw-navList{flex:1;min-height:0;overflow:auto;padding:4px 6px 10px}
-.dadw-navProject{margin-top:2px}
-.dadw-navProjectHead{display:flex;align-items:center;gap:2px}
-.dadw-navProjectMain{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:30px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:13px;font-weight:600;line-height:20px;text-align:left;cursor:pointer}
-.dadw-navProjectMain:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-navProjectSelected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-navProjectName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dadw-navProjectProgress{flex:none;font-size:11px;font-weight:400;color:var(--dsw-alias-label-tertiary,#8c959f);font-variant-numeric:tabular-nums}
-.dadw-navAddBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary,#57606a);cursor:pointer}
-.dadw-navAddBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#1f2328)}
-.dadw-navAddBtn:disabled{opacity:.45;cursor:default}
-.dadw-navTasks{display:flex;flex-direction:column;gap:1px;margin:0 0 6px}
-.dadw-navTask{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px 5px 22px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary,#1f2328);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer}
-.dadw-navTask:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-.dadw-navTaskSub{padding-left:38px;font-size:12px}
-.dadw-navTaskSelected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05));font-weight:600}
-.dadw-navTaskTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dadw-navEmpty{padding:6px 22px 8px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-navTaskAdder{display:flex;gap:6px;padding:4px 4px 6px 18px}
-.dadw-navFoot{display:flex;gap:6px;flex:none;padding:8px;border-top:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1))}
-.dadw-navInput{height:28px;min-width:0;font-size:12px}
-.dadw-editor{flex:1;min-width:0;min-height:180px;overflow:auto;padding:2px 3px 8px 0}
-.dadw-eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-bottom:3px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-eyebrow .dadw-link{font-size:12px}
-.dadw-editorEmpty{display:flex;align-items:center;justify-content:center;min-height:240px;padding:24px;color:var(--dsw-alias-label-tertiary,#8c959f);text-align:center}
-.dadw-shellLoading{justify-content:center;align-items:center;gap:8px;min-height:100%;padding-bottom:24px}
-.dadw-loading{font-size:13px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-@media (max-width:1180px){.dadw-panels{grid-template-columns:1fr}}
-@media (max-width:860px){.dadw-shell{padding:16px 16px 0}.dadw-topbar{flex-wrap:wrap}.dadw-topbar .dadw-stats{max-width:none;justify-content:flex-start}}
-
-.dadw-projectHead{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:16px}
-.dadw-projectTitleBlock{min-width:0}
-.dadw-projectKind{display:inline-flex;align-items:center;height:18px;padding:0 7px;border:1px solid var(--dsw-alias-state-business-primary,#0969da);border-radius:999px;color:var(--dsw-alias-state-business-primary,#0969da);font-size:11px;line-height:16px;font-weight:500}
-.dadw-projectProgressBlock{flex:0 1 320px;min-width:220px;padding:10px 14px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:10px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.02))}
-.dadw-projectProgressTop{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.dadw-projectProgressLabel{font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#57606a)}
-.dadw-projectProgressPercent{font-size:18px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
-.dadw-projectProgressBar{height:6px;margin:7px 0 5px}
-.dadw-projectProgressDetail{font-size:12px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-projectLayout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
-.dadw-projectSide{display:flex;flex-direction:column;gap:16px;min-width:0}
-.dadw-projectPanelHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.dadw-projectPanelMeta{flex:none;padding-top:2px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-projectContextInput{min-height:190px}
-.dadw-projectContextFoot{justify-content:space-between;align-items:center;margin-top:10px}
-.dadw-projectCharCount{font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);font-variant-numeric:tabular-nums}
-.dadw-projectValidation{font-size:12px;color:var(--dsw-alias-state-error-primary,#cf222e)}
-.dadw-projectCounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.dadw-projectCount{display:flex;min-width:0;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));border-radius:8px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.02))}
-.dadw-projectCountNumber{font-size:22px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
-.dadw-projectCountLabel{font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f)}
-.dadw-projectSummaryHint{margin:10px 0 0}
-.dadw-projectDanger{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:20px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1))}
-.dadw-projectDangerTitle{margin:0;font-size:13px;font-weight:600}
-.dadw-projectDangerHint{margin:4px 0 0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#57606a)}
-@media (max-width:1180px){.dadw-projectLayout{grid-template-columns:1fr}.dadw-projectProgressBlock{flex-basis:100%;max-width:none}}
+.dadw-dangerSolid{border-color:transparent;background:var(--dw-red);color:#fff}
+.dadw-dangerSolid:hover:not(:disabled){border-color:transparent;background:#991d1d;color:#fff}
+@media (max-width:1220px){
+  .dadw-app{grid-template-columns:222px minmax(0,1fr) 296px}
+  .dadw-appEmpty{grid-template-columns:222px minmax(0,1fr)}
+  .dadw-editor{padding:26px 26px 54px}
+  .dadw-asideInner{padding:22px 17px 18px}
+  .dadw-projectTitle{font-size:42px}
+}
+@media (max-width:1080px){
+  .dadw-app{grid-template-columns:214px minmax(0,1fr)}
+  .dadw-appEmpty{grid-template-columns:214px minmax(0,1fr)}
+  .dadw-aside{display:none}
+  .dadw-editor{padding:24px 28px 50px}
+  .dadw-docInner{max-width:none}
+}
+@media (max-width:860px){
+  .dadw-app,.dadw-appEmpty{grid-template-columns:minmax(0,1fr)}
+  .dadw-nav{display:none}
+  .dadw-mobileProject{display:flex;align-items:center;gap:8px;flex:none;padding:10px 20px;border-bottom:1px solid var(--dw-line);background:rgba(248,251,255,.86);color:#5c718a;font-size:11px}
+  .dadw-mobileProjectSelect{flex:1;min-width:0;height:30px;padding:0 7px;border:1px solid #c9d9ec;border-radius:7px;outline:0;background:#fff;color:#20354d;font-size:12px}
+  .dadw-editor{padding:20px 22px 46px}
+  .dadw-projectTitle{font-size:36px;height:46px}
+  .dadw-docTop{gap:10px}
+  .dadw-projectMetaRow{gap:10px}
+}
+@media (max-width:620px){
+  .dadw-editor{padding:17px 16px 36px}
+  .dadw-projectTitle{font-size:31px;height:41px}
+  .dadw-docTop{align-items:center}
+  .dadw-docTopActions .dadw-button{padding:0 9px;font-size:11.5px}
+  .dadw-projectMetaRow{gap:8px 12px}
+  .dadw-metaText{display:none}
+  .dadw-taskToggle{min-height:50px;padding:12px 3px;gap:8px}
+  .dadw-taskItemSub .dadw-taskToggle{padding-left:16px}
+  .dadw-taskStatus{display:none}
+  .dadw-taskOpen{padding:0 3px 21px 4px}
+  .dadw-taskUnder{grid-template-columns:1fr;gap:13px}
+  .dadw-sectTitle{font-size:21px}
+  .dadw-contextInput{font-size:16px;min-height:140px}
+  .dadw-contextFoot{padding-left:0}
+  .dadw-contextBlock{padding-left:15px}
+  .dadw-taskSubCount{display:none}
+  .dadw-aside{display:none}
+  .dadw-taskFilters{gap:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .dadw-root *{scroll-behavior:auto !important;transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
 `
-
     const PROJECTS_CSS = `
 [data-dsh-ai-desk-projects]{display:block;margin:2px 0 4px;font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary,#1f2328)}
 [data-sidebar-collapsed] [data-dsh-ai-desk-projects]{display:none}
@@ -2384,10 +2473,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
     let pendingWorkbenchTarget = null
 
     const WORKBENCH_SELECTION_KEY = 'dsh.aiDesk.workbenchSelection'
-    const WORKBENCH_SPLIT_KEY = 'dsh.aiDesk.workbenchSplit'
-    const WORKBENCH_SPLIT_MIN = 0.18
-    const WORKBENCH_SPLIT_MAX = 0.72
-    const WORKBENCH_SPLIT_DEFAULT = 0.36
 
     /** Read the last selected project/task for the workbench (best effort only). */
     function readWorkbenchSelection() {
@@ -2404,26 +2489,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         // A bad/stale preference must never break the workbench.
       }
       return null
-    }
-
-    /** Drag-resize preference for the top list / bottom editor stack. */
-    function readWorkbenchSplit() {
-      try {
-        const raw = window.localStorage.getItem(WORKBENCH_SPLIT_KEY)
-        const value = raw === null ? NaN : Number(raw)
-        if (Number.isFinite(value)) return Math.min(WORKBENCH_SPLIT_MAX, Math.max(WORKBENCH_SPLIT_MIN, value))
-      } catch {
-        // Fall back to the default split when preference storage is unavailable.
-      }
-      return WORKBENCH_SPLIT_DEFAULT
-    }
-
-    function writeWorkbenchSplit(value) {
-      try {
-        window.localStorage.setItem(WORKBENCH_SPLIT_KEY, String(value))
-      } catch {
-        // localStorage is a convenience, not a contract.
-      }
     }
 
     function writeWorkbenchSelection(selection) {
@@ -2471,15 +2536,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const [projectDraft, setProjectDraft] = useState('')
       const [taskDraft, setTaskDraft] = useState({ goal: '', context: '', acceptance: '' })
       const [nameDraft, setNameDraft] = useState('')
+      const [projectNameDraft, setProjectNameDraft] = useState('')
+      const [creatingProjectSession, setCreatingProjectSession] = useState(false)
       const [newTaskTitle, setNewTaskTitle] = useState('')
       const [newTaskProjectId, setNewTaskProjectId] = useState(null)
       const [newProjectTitle, setNewProjectTitle] = useState('')
       const [moveTarget, setMoveTarget] = useState('')
       const [notice, setNotice] = useState('')
       const [deleteTarget, setDeleteTarget] = useState(null)
-      const [splitRatio, setSplitRatio] = useState(() => readWorkbenchSplit())
-      const [resizingSplit, setResizingSplit] = useState(false)
-      const workAreaRef = useRef(null)
       const editorRef = useRef(null)
       const navListRef = useRef(null)
       const [, rerender] = useReducer((count) => count + 1, 0)
@@ -2498,56 +2562,6 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }, [view?.kind, view?.id])
 
-      const updateWorkbenchSplit = (next) => {
-        const clamped = Math.min(WORKBENCH_SPLIT_MAX, Math.max(WORKBENCH_SPLIT_MIN, next))
-        setSplitRatio(clamped)
-        writeWorkbenchSplit(clamped)
-      }
-      const beginWorkbenchSplitDrag = (event) => {
-        if (event.button !== undefined && event.button !== 0) return
-        event.preventDefault()
-        setResizingSplit(true)
-      }
-      const onWorkbenchSplitKeyDown = (event) => {
-        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-          event.preventDefault()
-          updateWorkbenchSplit(splitRatio + (event.key === 'ArrowUp' ? -0.04 : 0.04))
-        } else if (event.key === 'Home') {
-          event.preventDefault()
-          updateWorkbenchSplit(WORKBENCH_SPLIT_MIN)
-        } else if (event.key === 'End') {
-          event.preventDefault()
-          updateWorkbenchSplit(WORKBENCH_SPLIT_MAX)
-        }
-      }
-
-      // Pointer drag on the splitter uses window listeners so the handle keeps
-      // tracking while the cursor is outside the 14px gutter. Cleanup restores
-      // text selection/cursor even if the workbench unmounts mid-drag.
-      useEffect(() => {
-        if (!resizingSplit) return undefined
-        const onMove = (event) => {
-          const area = workAreaRef.current
-          if (area === null) return
-          const rect = area.getBoundingClientRect()
-          if (rect.height <= 0) return
-          updateWorkbenchSplit((event.clientY - rect.top) / rect.height)
-        }
-        const stop = () => setResizingSplit(false)
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', stop)
-        window.addEventListener('pointercancel', stop)
-        document.body.style.cursor = 'row-resize'
-        document.body.style.userSelect = 'none'
-        return () => {
-          window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', stop)
-          window.removeEventListener('pointercancel', stop)
-          document.body.style.cursor = ''
-          document.body.style.userSelect = ''
-        }
-      }, [resizingSplit])
-
       useEffect(() => {
         let alive = true
         requestJson('/state').then((payload) => {
@@ -2564,7 +2578,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
 
       useEffect(() => {
         const offSessions = ctx.sessions.list.subscribe(rerender)
-        return () => { offSessions() }
+        const offWorkspaces = typeof ctx.workspaces?.list?.subscribe === 'function'
+          ? ctx.workspaces.list.subscribe(rerender)
+          : () => {}
+        return () => { offSessions(); offWorkspaces() }
       }, [ctx])
 
       useEffect(() => {
@@ -2599,6 +2616,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const tasks = allTasks.filter((task) => !workbenchArchivedTaskIds.has(task.id) && !workbenchArchivedProjectIds.has(task.projectId))
       const sessions = ctx.sessions.list.getSnapshot().byId
       const sessionTitleOf = (sessionId) => sessions[sessionId]?.displayTitle ?? sessionId
+      const workspaceItems = (ctx.workspaces?.list?.getSnapshot?.().items ?? []).map((item) => ({
+        workspaceId: typeof item.workspaceId === 'string' ? item.workspaceId : (typeof item.id === 'string' ? item.id : ''),
+        title: item.title,
+        path: item.path,
+      })).filter((item) => item.workspaceId !== '')
       const subtasksByParent = new Map()
       for (const task of tasks) {
         if (task.parentTaskId === null) continue
@@ -2631,12 +2653,18 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
       const currentSessionId = mainSession?.id
 
-      const currentProject = view !== null && view.kind === 'project'
-        ? (projects.find((project) => project.id === view.id) ?? null)
-        : null
       const currentTask = view !== null && view.kind === 'task'
         ? (tasks.find((task) => task.id === view.id) ?? null)
         : null
+      // The project document is the page. A task selection just opens that
+      // task's accordion inside its project's document.
+      const currentProject = view === null
+        ? null
+        : view.kind === 'project'
+          ? (projects.find((project) => project.id === view.id) ?? null)
+          : currentTask === null
+            ? null
+            : (projects.find((project) => project.id === currentTask.projectId) ?? null)
 
       const goHome = () => {
         setView(null)
@@ -2648,15 +2676,19 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         setView(next)
         writeWorkbenchSelection(next)
         setProjectDraft(project.context ?? '')
-        setNameDraft(project.name)
+        setProjectNameDraft(project.name)
+        setNameDraft('')
         setNewTaskTitle('')
         setNewTaskProjectId(null)
         setNotice('')
       }
       const openTask = (task) => {
         const next = { kind: 'task', id: task.id }
+        const owner = projects.find((project) => project.id === task.projectId)
         setView(next)
         writeWorkbenchSelection(next)
+        setProjectDraft(owner?.context ?? '')
+        setProjectNameDraft(owner?.name ?? '')
         setTaskDraft({
           goal: task.goal ?? '',
           context: task.context ?? '',
@@ -2669,10 +2701,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         setNotice('')
       }
 
-      // No separate overview page: the workbench always lands on an editable
-      // task. Priority: valid last selection → task bound to the main view
-      // session → first task → first project. Invalid/deleted selections fall
-      // back the same way after state updates.
+      // Landing is unchanged: valid last selection → task bound to the main
+      // view session → first task → first project. A project selection opens
+      // that project's document with its tasks; a task selection uses the same
+      // document with its accordion open.
       useEffect(() => {
         if (loading || state === null) return
         if (view !== null) {
@@ -2738,6 +2770,47 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         }
       }
 
+      // B's right rail exposes 项目会话 as a first-class card. Creating one
+      // mirrors the sidebar action: new official session, project-only draft,
+      // linkMainSession — never a task goal or automatic send.
+      const createProjectSession = async (project) => {
+        if (creatingProjectSession) return
+        const currentCwd = currentSessionId === undefined ? '' : sessions[currentSessionId]?.cwd
+        const workspace = workspaceItems.find((item) => normalizePath(item.path) === normalizePath(currentCwd))
+          ?? workspaceItems[0]
+        if (workspace === undefined) {
+          setError('没有可用工作区')
+          return
+        }
+        setCreatingProjectSession(true)
+        setError('')
+        try {
+          const sessionId = await ctx.sessions.create({ workspaceId: workspace.workspaceId })
+          ctx.uiWorkspace.openSession(sessionId)
+          let draftError = ''
+          try {
+            const binding = ctx.sessions.binding(sessionId)
+            const input = ctx.get('conversation')?.input
+            const result = binding === undefined || input === undefined
+              ? 'blocked'
+              : input.requestDraftInitialization(binding, {
+                prompt: buildProjectDraftPrompt(project),
+                whenDraftExists: 'replace',
+              })
+            if (result === 'blocked') draftError = '新会话已打开，但项目背景未能填入输入框'
+          } catch (reason) {
+            draftError = '新会话已打开，但项目背景未能填入输入框：' + messageOf(reason)
+          }
+          const linked = await act({ action: 'linkMainSession', projectId: project.id, sessionId })
+          if (linked === null) setError('新会话已打开，但项目会话绑定失败')
+          else if (draftError !== '') setError(draftError)
+        } catch (reason) {
+          setError(messageOf(reason))
+        } finally {
+          setCreatingProjectSession(false)
+        }
+      }
+
       const saveProjectContext = async () => {
         if (currentProject === null) return
         const saved = await act({ action: 'setProjectContext', projectId: currentProject.id, context: projectDraft })
@@ -2748,10 +2821,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       }
       const saveProjectName = async () => {
         if (currentProject === null) return
-        const name = nameDraft.trim()
+        const name = projectNameDraft.trim()
         if (name === '' || name === currentProject.name) return
         const saved = await act({ action: 'renameProject', projectId: currentProject.id, name })
-        if (saved !== null) setNotice('项目名称已保存')
+        if (saved !== null) {
+          setProjectNameDraft(name)
+          setNotice('项目名称已保存')
+        }
       }
       const saveTaskContext = async () => {
         if (currentTask === null) return
@@ -2776,7 +2852,10 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const title = nameDraft.trim()
         if (title === '' || title === currentTask.title) return
         const saved = await act({ action: 'renameTask', taskId: currentTask.id, title })
-        if (saved !== null) setNotice('任务名称已保存')
+        if (saved !== null) {
+          setNameDraft(title)
+          setNotice('任务名称已保存')
+        }
       }
       const addTask = async (projectId) => {
         const title = newTaskTitle.trim()
@@ -2808,7 +2887,14 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
       const moveCurrentTask = async () => {
         if (currentTask === null || moveTarget === currentTask.projectId) return
         const saved = await act({ action: 'moveTask', taskId: currentTask.id, projectId: moveTarget })
-        if (saved !== null) setNotice('任务已移动到项目')
+        if (saved === null) return
+        const moved = saved.tasks.find((task) => task.id === currentTask.id)
+        const owner = moved === undefined ? undefined : saved.projects.find((project) => project.id === moved.projectId)
+        if (owner !== undefined) {
+          setProjectDraft(owner.context ?? '')
+          setProjectNameDraft(owner.name)
+        }
+        setNotice('任务已移动到项目')
       }
       const performDelete = async () => {
         if (deleteTarget === null || busy) return
@@ -2838,28 +2924,649 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         } else goHome()
       }
 
-      const taskCounts = { todo: 0, doing: 0, done: 0 }
-      for (const task of tasks) taskCounts[taskStatusOf(task)] += 1
+      const activeProjectTasks = currentProject === null ? [] : orderedProjectTasks(currentProject.id)
+      const activeProjectCounts = { todo: 0, doing: 0, done: 0 }
+      for (const task of activeProjectTasks) activeProjectCounts[taskStatusOf(task)] += 1
+      const activeProjectTotal = activeProjectTasks.length
+      const activeProjectDone = activeProjectCounts.done
+      const activeProjectPercent = activeProjectTotal === 0 ? 0 : Math.round((activeProjectDone / activeProjectTotal) * 100)
+      const activeProjectNumber = currentProject === null ? 0 : projects.findIndex((project) => project.id === currentProject.id) + 1
+      const navQuery = searchQuery.trim().toLowerCase()
+      const navProjects = projects.filter((project) => navQuery === ''
+        || project.name.toLowerCase().includes(navQuery)
+        || orderedProjectTasks(project.id).some((task) => task.title.toLowerCase().includes(navQuery)))
+      const projectNameHit = navQuery !== '' && currentProject !== null && currentProject.name.toLowerCase().includes(navQuery)
+      let shownTasks = activeProjectTasks
+      if (navQuery !== '' && !projectNameHit) shownTasks = shownTasks.filter((task) => task.title.toLowerCase().includes(navQuery))
+      if (statusFilter !== 'all') shownTasks = shownTasks.filter((task) => taskStatusOf(task) === statusFilter)
+      const focusTask = currentTask ?? activeProjectTasks.find((task) => taskStatusOf(task) === 'doing')
+        ?? activeProjectTasks.find((task) => taskStatusOf(task) === 'todo') ?? activeProjectTasks[0] ?? null
+      const statusColorOf = (status) => status === 'doing' ? 'var(--dw-blue)' : status === 'done' ? 'var(--dw-green)' : 'var(--dw-quiet)'
+      const projectInitials = (name) => Array.from((name ?? '').trim()).slice(0, 2).join('').toUpperCase() || '?'
 
-      const renderNavTask = (task) => {
-        const status = taskStatusOf(task)
-        const meta = TASK_STATUS_META[status]
-        const selected = view !== null && view.kind === 'task' && view.id === task.id
+      const renderSidebar = () => h(
+        'aside',
+        { className: 'dadw-nav', 'aria-label': '项目导航' },
+        h(
+          'div',
+          { className: 'dadw-brand' },
+          h('span', { className: 'dadw-brandMark', 'aria-hidden': true }, '✦'),
+          h(
+            'div',
+            { className: 'dadw-brandCopy' },
+            h('span', { className: 'dadw-brandName' }, t('page.heading')),
+            h('span', { className: 'dadw-brandSub' }, 'PERSONAL AI DESK'),
+          ),
+        ),
+        h(
+          'label',
+          { className: 'dadw-search' },
+          h(IconSearchOutlineRegular, { size: 15, 'aria-hidden': true }),
+          h('input', {
+            type: 'text',
+            className: 'dadw-searchInput',
+            value: searchQuery,
+            placeholder: '搜索项目或任务',
+            'aria-label': '搜索项目或任务',
+            autoComplete: 'off',
+            spellCheck: false,
+            onChange: (event) => setSearchQuery(event.target.value),
+            onKeyDown: (event) => { if (event.key === 'Escape') setSearchQuery('') },
+          }),
+          searchQuery === ''
+            ? null
+            : h('button', {
+              type: 'button',
+              className: 'dadw-searchClear',
+              title: '清除搜索',
+              'aria-label': '清除搜索',
+              onClick: () => setSearchQuery(''),
+            }, '×'),
+        ),
+        h(
+          'div',
+          { className: 'dadw-navSection' },
+          h('div', { className: 'dadw-navLabel' }, h('span', null, '项目'), h('span', { className: 'dadw-navCount' }, String(navProjects.length))),
+          h(
+            'div',
+            { className: 'dadw-navList', ref: navListRef, role: 'navigation', 'aria-label': '项目列表' },
+            navProjects.length === 0
+              ? h('div', { className: 'dadw-navEmpty' }, navQuery === '' ? '还没有项目' : '没有匹配的项目')
+              : navProjects.map((project) => {
+                const ordered = orderedProjectTasks(project.id)
+                const done = ordered.filter((task) => taskStatusOf(task) === 'done').length
+                const doing = ordered.filter((task) => taskStatusOf(task) === 'doing').length
+                const active = currentProject !== null && currentProject.id === project.id
+                return h(
+                  'button',
+                  {
+                    key: project.id,
+                    type: 'button',
+                    className: 'dadw-project' + (active ? ' dadw-projectActive' : ''),
+                    title: project.name,
+                    'aria-current': active ? 'true' : undefined,
+                    onClick: () => openProject(project),
+                  },
+                  h('span', { className: 'dadw-projectGlyph', 'aria-hidden': true }, projectInitials(project.name)),
+                  h(
+                    'span',
+                    { className: 'dadw-projectBody' },
+                    h(
+                      'span',
+                      { className: 'dadw-projectTop' },
+                      h('span', { className: 'dadw-projectName' }, project.name),
+                      h('span', { className: 'dadw-projectCount' }, done + '/' + ordered.length),
+                    ),
+                    h(
+                      'span',
+                      { className: 'dadw-projectMeta' },
+                      h('i', { className: 'dadw-liveDot' + (doing > 0 ? ' dadw-liveDotOn' : ''), 'aria-hidden': true }),
+                      doing > 0 ? doing + ' 个进行中' : '暂无进行中',
+                    ),
+                  ),
+                )
+              }),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'dadw-navFoot' },
+          h(
+            'div',
+            { className: 'dadw-newProject' },
+            h('input', {
+              type: 'text',
+              className: 'dadw-navInput',
+              value: newProjectTitle,
+              placeholder: '新项目名称',
+              'aria-label': '新项目名称',
+              disabled: busy,
+              onChange: (event) => setNewProjectTitle(event.target.value),
+              onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); void addProject() } },
+            }),
+            h('button', {
+              type: 'button',
+              className: 'dadw-navAdd',
+              disabled: busy || newProjectTitle.trim() === '',
+              onClick: () => { void addProject() },
+            }, '新建'),
+          ),
+          h('div', { className: 'dadw-navTotals' }, projects.length + ' 个项目 · ' + tasks.length + ' 个任务'),
+        ),
+      )
+
+      const renderTaskBody = (task) => {
+        const others = projects.filter((candidate) => candidate.id !== task.projectId)
+        const nameEmpty = nameDraft.trim() === ''
+        const canSaveName = !busy && !nameEmpty && nameDraft.trim() !== task.title
+        const noSession = task.sessionId === null || sessions[task.sessionId]?.blank === true
+        const hasSession = !noSession
         return h(
-          'button',
-          {
-            key: task.id,
-            type: 'button',
-            className: 'dadw-navTask' + (task.parentTaskId !== null ? ' dadw-navTaskSub' : '')
-              + (selected ? ' dadw-navTaskSelected' : ''),
-            title: task.title,
-            'aria-current': selected ? 'true' : undefined,
-            onClick: () => openTask(task),
-          },
-          h('span', { className: 'dadw-statusIcon', style: { color: meta.color }, 'aria-hidden': true }, h(meta.icon, { status, size: 15 })),
-          h('span', { className: 'dadw-navTaskTitle' }, task.title),
+          'div',
+          { className: 'dadw-taskBody' },
+          h(
+            'div',
+            { className: 'dadw-taskNameRow' },
+            h('input', {
+              type: 'text',
+              className: 'dadw-taskNameInput',
+              value: nameDraft,
+              'aria-label': '任务名称',
+              disabled: busy,
+              onChange: (event) => setNameDraft(event.target.value),
+              onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); void saveTaskName() } },
+            }),
+            h('button', {
+              type: 'button',
+              className: 'dadw-button dadw-taskNameSave',
+              disabled: !canSaveName,
+              onClick: () => { void saveTaskName() },
+            }, '保存名称'),
+          ),
+          nameEmpty ? h('div', { className: 'dadw-validation', role: 'alert' }, '名称不能为空') : null,
+          h('p', { className: 'dadw-taskHint' }, '这些内容会进入新会话的预填草稿；仍然由你按回车才会发送。'),
+          h(
+            'label',
+            { className: 'dadw-taskField' },
+            h('span', { className: 'dadw-taskFieldLabel' }, '任务目标'),
+            h('textarea', {
+              className: 'dadw-textarea dadw-textareaSmall',
+              rows: 2,
+              value: taskDraft.goal,
+              placeholder: '这个任务要达成什么结果？',
+              disabled: busy,
+              onChange: (event) => setTaskDraft((previous) => ({ ...previous, goal: event.target.value })),
+            }),
+          ),
+          h(
+            'label',
+            { className: 'dadw-taskField' },
+            h('span', { className: 'dadw-taskFieldLabel' }, '任务上下文'),
+            h('textarea', {
+              className: 'dadw-textarea',
+              rows: 4,
+              value: taskDraft.context,
+              placeholder: '背景、约束、相关资料…',
+              disabled: busy,
+              onChange: (event) => setTaskDraft((previous) => ({ ...previous, context: event.target.value })),
+            }),
+          ),
+          h(
+            'label',
+            { className: 'dadw-taskField' },
+            h('span', { className: 'dadw-taskFieldLabel' }, '验收标准'),
+            h('textarea', {
+              className: 'dadw-textarea dadw-textareaSmall',
+              rows: 2,
+              value: taskDraft.acceptance,
+              placeholder: '做到什么程度算完成？',
+              disabled: busy,
+              onChange: (event) => setTaskDraft((previous) => ({ ...previous, acceptance: event.target.value })),
+            }),
+          ),
+          h(
+            'div',
+            { className: 'dadw-taskUnder' },
+            h(
+              'div',
+              { className: 'dadw-sessionBox' },
+              h('h3', { className: 'dadw-taskSectionTitle' }, '绑定会话'),
+              hasSession
+                ? h(
+                  'div',
+                  { className: 'dadw-sessionRow' },
+                  h('span', { className: 'dadw-sessionTitle', title: task.sessionId }, sessionTitleOf(task.sessionId)),
+                  h('button', {
+                    type: 'button',
+                    className: 'dadw-button',
+                    disabled: busy,
+                    onClick: () => { ctx.uiWorkspace.openSession(task.sessionId) },
+                  }, '打开会话'),
+                )
+                : h('p', { className: 'dadw-taskHint' }, '还没有绑定会话。可在侧栏任务菜单中新建或选择会话。'),
+            ),
+            task.parentTaskId === null && others.length > 0
+              ? h(
+                'div',
+                { className: 'dadw-moveBox' },
+                h('h3', { className: 'dadw-taskSectionTitle' }, '所属项目'),
+                h(
+                  'div',
+                  { className: 'dadw-moveRow' },
+                  h('select', {
+                    className: 'dadw-select',
+                    value: moveTarget,
+                    'aria-label': '移动到项目',
+                    disabled: busy,
+                    onChange: (event) => setMoveTarget(event.target.value),
+                  }, projects.map((candidate) => h('option', { key: candidate.id, value: candidate.id }, candidate.name))),
+                  h('button', {
+                    type: 'button',
+                    className: 'dadw-button',
+                    disabled: busy || moveTarget === task.projectId,
+                    onClick: () => { void moveCurrentTask() },
+                  }, '移动'),
+                ),
+              )
+              : null,
+          ),
+          h(
+            'div',
+            { className: 'dadw-taskFoot' },
+            h('button', {
+              type: 'button',
+              className: 'dadw-button dadw-primary',
+              disabled: busy,
+              onClick: () => { void saveTaskContext() },
+            }, '保存任务上下文'),
+            h('button', {
+              type: 'button',
+              className: 'dadw-linkDanger',
+              disabled: busy,
+              onClick: () => setDeleteTarget({
+                kind: 'task', id: task.id, title: task.title,
+                projectId: task.projectId, parentTaskId: task.parentTaskId,
+              }),
+            }, task.parentTaskId === null ? '删除任务…' : '删除子任务…'),
+          ),
         )
       }
+
+      const renderTaskItem = (task) => {
+        const status = taskStatusOf(task)
+        const meta = TASK_STATUS_META[status]
+        const isOpen = currentTask !== null && currentTask.id === task.id
+        const isSub = task.parentTaskId !== null
+        const childCount = (subtasksByParent.get(task.id) ?? []).length
+        return h(
+          'article',
+          {
+            key: task.id,
+            id: 'dadw-task-' + task.id,
+            className: 'dadw-taskItem' + (isOpen ? ' dadw-taskItemOpen' : '') + (isSub ? ' dadw-taskItemSub' : ''),
+            'data-status': status,
+          },
+          h(
+            'div',
+            { className: 'dadw-taskHead' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dadw-taskToggle',
+                'aria-expanded': isOpen,
+                'aria-controls': isOpen ? 'dadw-task-body-' + task.id : undefined,
+                'aria-label': (isOpen ? '收起任务：' : '展开任务：') + task.title,
+                onClick: () => {
+                  if (isOpen) { if (currentProject !== null) openProject(currentProject) }
+                  else openTask(task)
+                },
+              },
+              h(
+                'span',
+                { className: 'dadw-statusIcon', style: { color: statusColorOf(status) }, 'aria-hidden': true },
+                h(meta.icon, { status, size: 16 }),
+              ),
+              h('span', { className: 'dadw-taskTitle', title: task.title }, task.title),
+              childCount > 0 ? h('span', { className: 'dadw-taskSubCount' }, childCount + ' 个子任务') : null,
+              h('span', { className: 'dadw-taskStatus', style: { color: statusColorOf(status) } }, meta.label),
+              h('span', { className: 'dadw-taskChevron', 'aria-hidden': true }, '›'),
+            ),
+          ),
+          isOpen
+            ? h('div', { id: 'dadw-task-body-' + task.id, className: 'dadw-taskOpen' }, renderTaskBody(task))
+            : null,
+        )
+      }
+
+      const renderNewTaskComposer = (project) => h(
+        'div',
+        { className: 'dadw-newTask' },
+        h('input', {
+          type: 'text',
+          className: 'dadw-input dadw-newTaskInput',
+          value: newTaskTitle,
+          placeholder: '新任务名称，回车创建',
+          'aria-label': '新任务名称',
+          disabled: busy,
+          autoFocus: true,
+          onChange: (event) => setNewTaskTitle(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter') { event.preventDefault(); void addTask(project.id) }
+            else if (event.key === 'Escape') { setNewTaskProjectId(null); setNewTaskTitle('') }
+          },
+        }),
+        h('button', {
+          type: 'button',
+          className: 'dadw-button dadw-primary',
+          disabled: busy || newTaskTitle.trim() === '',
+          onClick: () => { void addTask(project.id) },
+        }, '添加'),
+      )
+
+      const renderProjectDocument = (project) => {
+        const projectNameDirty = projectNameDraft.trim() !== project.name
+        const projectNameEmpty = projectNameDraft.trim() === ''
+        const filters = [
+          { value: 'all', label: '全部', count: activeProjectTotal },
+          { value: 'todo', label: '待办', count: activeProjectCounts.todo },
+          { value: 'doing', label: '进行中', count: activeProjectCounts.doing },
+          { value: 'done', label: '已完成', count: activeProjectCounts.done },
+        ]
+        const filtered = navQuery !== '' || statusFilter !== 'all'
+        return h(
+          React.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'dadw-docTop' },
+            h(
+              'div',
+              { className: 'dadw-eyebrow' },
+              h('span', null, 'PROJECT NOTE'),
+              h('span', { className: 'dadw-eyebrowNo' }, '— ' + String(activeProjectNumber).padStart(3, '0')),
+            ),
+            h(
+              'div',
+              { className: 'dadw-docTopActions' },
+              h('button', {
+                type: 'button',
+                className: 'dadw-button dadw-primary',
+                'aria-expanded': newTaskProjectId === project.id,
+                onClick: () => {
+                  setNewTaskTitle('')
+                  setNewTaskProjectId((current) => current === project.id ? null : project.id)
+                },
+              }, '＋ 新建任务'),
+            ),
+          ),
+          h(
+            'header',
+            { className: 'dadw-projectHead' },
+            h(
+              'div',
+              { className: 'dadw-titleRow' },
+              h('input', {
+                type: 'text',
+                className: 'dadw-projectTitle',
+                value: projectNameDraft,
+                'aria-label': '项目名称',
+                spellCheck: false,
+                disabled: busy,
+                onChange: (event) => setProjectNameDraft(event.target.value),
+                onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); void saveProjectName() } },
+              }),
+              projectNameDirty || projectNameEmpty
+                ? h('button', {
+                  type: 'button',
+                  className: 'dadw-button dadw-titleSave',
+                  disabled: busy || projectNameEmpty || !projectNameDirty,
+                  title: '保存项目名称',
+                  onClick: () => { void saveProjectName() },
+                }, '保存名称')
+                : null,
+            ),
+            projectNameEmpty ? h('div', { className: 'dadw-validation', role: 'alert' }, '名称不能为空') : null,
+            h(
+              'div',
+              { className: 'dadw-projectMetaRow' },
+              h('span', { className: 'dadw-metaItem' }, h('i', { className: 'dadw-metaDot dadw-metaDotDone', 'aria-hidden': true }), activeProjectDone + ' / ' + activeProjectTotal + ' 已完成'),
+              h('span', { className: 'dadw-metaItem' }, h('i', { className: 'dadw-metaDot dadw-metaDotDoing', 'aria-hidden': true }), activeProjectCounts.doing + ' 项进行中'),
+              h('span', { className: 'dadw-metaText' }, '修改后手动保存 · 纯文本'),
+            ),
+          ),
+          h(
+            'section',
+            { className: 'dadw-docSection' },
+            h(
+              'div',
+              { className: 'dadw-sectHead' },
+              h('span', { className: 'dadw-sectNo' }, '01'),
+              h('h2', { className: 'dadw-sectTitle' }, '项目背景与约定'),
+              h('span', { className: 'dadw-sectHint' }, projectDraft.length === 0 ? '未填写' : projectDraft.length + ' 字符'),
+            ),
+            h(
+              'div',
+              { className: 'dadw-contextBlock' },
+              h('textarea', {
+                className: 'dadw-contextInput',
+                rows: 6,
+                value: projectDraft,
+                placeholder: '为什么做这个项目、范围边界、长期约定、参考链接…',
+                'aria-label': '项目背景与约定',
+                disabled: busy,
+                onChange: (event) => setProjectDraft(event.target.value),
+              }),
+            ),
+            h(
+              'div',
+              { className: 'dadw-contextFoot' },
+              h('span', { className: 'dadw-contextMeta' }, '这些内容会带给这个项目的任务草稿。'),
+              h('button', {
+                type: 'button',
+                className: 'dadw-button dadw-primary',
+                disabled: busy || projectDraft === (project.context ?? ''),
+                onClick: () => { void saveProjectContext() },
+              }, '保存项目背景'),
+            ),
+          ),
+          h(
+            'section',
+            { className: 'dadw-docSection dadw-tasksSect' },
+            h(
+              'div',
+              { className: 'dadw-sectHead' },
+              h('span', { className: 'dadw-sectNo' }, '02'),
+              h('h2', { className: 'dadw-sectTitle' }, '任务'),
+              h('span', { className: 'dadw-sectCount' }, activeProjectDone + ' / ' + activeProjectTotal + ' 已完成'),
+            ),
+            h(
+              'div',
+              { className: 'dadw-taskFilters', role: 'group', 'aria-label': '按状态筛选任务' },
+              filters.map((filter) => h(
+                'button',
+                {
+                  key: filter.value,
+                  type: 'button',
+                  className: 'dadw-filter',
+                  'aria-pressed': statusFilter === filter.value,
+                  onClick: () => setStatusFilter(filter.value),
+                },
+                filter.label,
+                h('span', { className: 'dadw-filterCount' }, String(filter.count)),
+              )),
+            ),
+            newTaskProjectId === project.id ? renderNewTaskComposer(project) : null,
+            activeProjectTotal === 0
+              ? h(
+                'div',
+                { className: 'dadw-taskEmpty' },
+                h('p', null, '这个项目还没有任务。'),
+                h('button', {
+                  type: 'button',
+                  className: 'dadw-linkButton',
+                  onClick: () => { setNewTaskTitle(''); setNewTaskProjectId(project.id) },
+                }, '新建第一个任务'),
+              )
+              : shownTasks.length === 0
+                ? h(
+                  'div',
+                  { className: 'dadw-taskEmpty' },
+                  h('p', null, '没有匹配的任务'),
+                  filtered
+                    ? h('button', {
+                      type: 'button',
+                      className: 'dadw-linkButton',
+                      onClick: () => { setStatusFilter('all'); setSearchQuery('') },
+                    }, '清除搜索和筛选')
+                    : null,
+                )
+                : h('div', { className: 'dadw-taskList' }, shownTasks.map(renderTaskItem)),
+          ),
+        )
+      }
+
+      const renderRightRail = () => {
+        if (currentProject === null) return null
+        const project = currentProject
+        const parentSessionId = typeof project.mainSessionId === 'string' && project.mainSessionId !== ''
+          ? project.mainSessionId
+          : null
+        const focusStatus = focusTask === null ? null : taskStatusOf(focusTask)
+        const focusHasSession = focusTask !== null && typeof focusTask.sessionId === 'string' && focusTask.sessionId !== ''
+          && sessions[focusTask.sessionId]?.blank !== true
+        return h(
+          'aside',
+          { className: 'dadw-aside', 'aria-label': '项目概览' },
+          h(
+            'div',
+            { className: 'dadw-asideInner' },
+            h(
+              'section',
+              { className: 'dadw-sideCard' },
+              h('div', { className: 'dadw-sideLabel' }, 'ON THE DESK'),
+              focusTask === null
+                ? h('p', { className: 'dadw-sideEmpty' }, '这个项目还没有任务。')
+                : h(
+                  'div',
+                  { className: 'dadw-focusRow' },
+                  h('i', { className: 'dadw-focusDot' + (focusStatus === 'doing' ? ' dadw-focusDotLive' : ''), 'aria-hidden': true }),
+                  h(
+                    'div',
+                    { className: 'dadw-focusText' },
+                    h('strong', { title: focusTask.title }, focusTask.title),
+                    h('small', null, TASK_STATUS_META[focusStatus].label + (focusHasSession ? ' · 已绑定会话' : ' · 未绑定')),
+                  ),
+                  h('button', {
+                    type: 'button',
+                    className: 'dadw-focusOpen',
+                    onClick: () => openTask(focusTask),
+                    title: '在任务列表中展开',
+                  }, '查看 →'),
+                ),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dadw-sideCard dadw-sessionCard',
+                disabled: busy || creatingProjectSession,
+                title: parentSessionId === null ? '开始项目会话（不会自动发送）' : '打开项目会话',
+                onClick: () => {
+                  if (parentSessionId !== null) ctx.uiWorkspace.openSession(parentSessionId)
+                  else void createProjectSession(project)
+                },
+              },
+              h('span', { className: 'dadw-sideGlyph', 'aria-hidden': true }, h(IconNewChatOutlineRegular, { size: 17 })),
+              h(
+                'span',
+                { className: 'dadw-sideLinkText' },
+                h('strong', null, '项目会话'),
+                h('small', null, parentSessionId === null
+                  ? '开始项目级对话，不占用任务'
+                  : (sessionTitleOf(parentSessionId) || '打开项目会话')),
+              ),
+              h('span', { className: 'dadw-sideArrow', 'aria-hidden': true }, '↗'),
+            ),
+            h(
+              'section',
+              { className: 'dadw-sideCard' },
+              h('div', { className: 'dadw-sideLabel' }, '任务进度'),
+              h(
+                'div',
+                { className: 'dadw-ringRow' },
+                h(
+                  'div',
+                  {
+                    className: 'dadw-ring',
+                    role: 'img',
+                    'aria-label': '已完成 ' + activeProjectDone + ' 个，共 ' + activeProjectTotal + ' 个任务',
+                    style: { background: 'conic-gradient(var(--dw-blue) 0 ' + activeProjectPercent + '%, #e3eaf4 ' + activeProjectPercent + '% 100%)' },
+                  },
+                  h('b', null, activeProjectPercent + '%'),
+                ),
+                h(
+                  'div',
+                  { className: 'dadw-progressCopy' },
+                  h('strong', null, activeProjectTotal === 0 ? '还没有任务' : activeProjectDone === activeProjectTotal ? '这个项目告一段落' : '这个项目正在发生'),
+                  h('span', null, activeProjectCounts.doing + ' 项进行中 · ' + activeProjectCounts.todo + ' 项待办'),
+                ),
+              ),
+            ),
+            h(
+              'section',
+              { className: 'dadw-sideCard' },
+              h('div', { className: 'dadw-sideLabel' }, 'CONTENTS'),
+              activeProjectTasks.length === 0
+                ? h('p', { className: 'dadw-sideEmpty' }, '任务目录为空')
+                : h(
+                  'ol',
+                  { className: 'dadw-outline' },
+                  activeProjectTasks.map((task, index) => {
+                    const status = taskStatusOf(task)
+                    return h(
+                      'li',
+                      { key: task.id },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'dadw-outlineItem' + (currentTask !== null && currentTask.id === task.id ? ' dadw-outlineItemActive' : ''),
+                          onClick: () => openTask(task),
+                          title: task.title,
+                        },
+                        h('span', { className: 'dadw-outlineNo' }, String(index + 1).padStart(2, '0')),
+                        h('span', { className: 'dadw-outlineTitle' + (task.parentTaskId !== null ? ' dadw-outlineChild' : '') }, task.title),
+                        h('span', { className: 'dadw-outlineDot', style: { background: statusColorOf(status) }, 'aria-hidden': true }),
+                      ),
+                    )
+                  }),
+                ),
+            ),
+            h(
+              'div',
+              { className: 'dadw-asideFoot' },
+              h('button', {
+                type: 'button',
+                className: 'dadw-linkDanger',
+                disabled: busy,
+                onClick: () => setDeleteTarget({ kind: 'project', id: project.id, title: project.name }),
+              }, '删除项目…'),
+              h('span', null, '不会删除会话'),
+            ),
+          ),
+        )
+      }
+
+      const renderEmptyDocument = () => h(
+        'div',
+        { className: 'dadw-emptyDoc' },
+        h('div', { className: 'dadw-emptyMark', 'aria-hidden': true }, '✦'),
+        h('h1', null, projects.length === 0 ? '还没有项目' : '选一个项目开始'),
+        h('p', null, projects.length === 0
+          ? '在左侧输入名称，创建第一个项目。'
+          : '从左侧项目栏选择一个项目，开始编辑它的背景和任务。'),
+      )
 
       const renderDeleteDialog = () => {
         if (deleteTarget === null) return null
@@ -2888,468 +3595,18 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         )
       }
 
-      const renderNav = () => {
-        const query = searchQuery.trim().toLowerCase()
-        const filters = [
-          { value: 'all', label: '全部', count: tasks.length },
-          { value: 'todo', label: '待办', count: taskCounts.todo },
-          { value: 'doing', label: '进行中', count: taskCounts.doing },
-          { value: 'done', label: '已完成', count: taskCounts.done },
-        ]
-        const groups = []
-        for (const project of projects) {
-          const ordered = orderedProjectTasks(project.id)
-          const done = ordered.filter((task) => taskStatusOf(task) === 'done').length
-          const projectMatches = query !== '' && project.name.toLowerCase().includes(query)
-          let shown = ordered
-          if (query !== '' && !projectMatches) {
-            shown = shown.filter((task) => task.title.toLowerCase().includes(query))
-          }
-          if (statusFilter !== 'all') shown = shown.filter((task) => taskStatusOf(task) === statusFilter)
-          const filtered = query !== '' || statusFilter !== 'all'
-          if (filtered && shown.length === 0 && !projectMatches) continue
-          groups.push({ project, shown, done, total: ordered.length })
-        }
-
-        const taskAdder = (projectId) => h(
-          'div',
-          { className: 'dadw-navTaskAdder' },
-          h('input', {
-            type: 'text',
-            className: 'dadw-input dadw-navInput',
-            value: newTaskTitle,
-            placeholder: '新任务名称，回车创建',
-            'aria-label': '新任务名称',
-            disabled: busy,
-            autoFocus: true,
-            onChange: (event) => setNewTaskTitle(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') { event.preventDefault(); void addTask(projectId) }
-              else if (event.key === 'Escape') { setNewTaskProjectId(null); setNewTaskTitle('') }
-            },
-          }),
-          h('button', {
-            type: 'button',
-            className: 'dadw-button dadw-primary',
-            disabled: busy || newTaskTitle.trim() === '',
-            onClick: () => { void addTask(projectId) },
-          }, '添加'),
-        )
-
-        const groupNodes = groups.map(({ project, shown, done, total }) => {
-          const selectedProject = view !== null && view.kind === 'project' && view.id === project.id
-          return h(
-            'section',
-            { key: project.id, className: 'dadw-navProject' },
-            h(
-              'div',
-              { className: 'dadw-navProjectHead' },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'dadw-navProjectMain' + (selectedProject ? ' dadw-navProjectSelected' : ''),
-                  'aria-current': selectedProject ? 'true' : undefined,
-                  title: project.name,
-                  onClick: () => openProject(project),
-                },
-                h(IconLayersOutlineRegular, { size: 15, 'aria-hidden': true }),
-                h('span', { className: 'dadw-navProjectName' }, project.name),
-                h('span', { className: 'dadw-navProjectProgress' }, done + '/' + total),
-              ),
-              h('button', {
-                type: 'button',
-                className: 'dadw-navAddBtn',
-                title: '在项目「' + project.name + '」中新建任务',
-                'aria-label': '在项目「' + project.name + '」中新建任务',
-                'aria-expanded': newTaskProjectId === project.id,
-                disabled: busy,
-                onClick: () => {
-                  setNewTaskTitle('')
-                  setNewTaskProjectId((current) => current === project.id ? null : project.id)
-                },
-              }, h(IconListPenOutlineRegular, { size: 14, 'aria-hidden': true })),
-            ),
-            newTaskProjectId === project.id ? taskAdder(project.id) : null,
-            shown.length === 0
-              ? h('div', { className: 'dadw-navEmpty' }, '没有任务')
-              : h('div', { className: 'dadw-navTasks' }, shown.map(renderNavTask)),
-          )
-        })
-
-        return h(
-          'aside',
-          { className: 'dadw-nav', 'aria-label': '项目和任务' },
-          h(
-            'div',
-            { className: 'dadw-navSearch' },
-            h(IconSearchOutlineRegular, { size: 14, 'aria-hidden': true }),
-            h('input', {
-              type: 'text',
-              className: 'dadw-navSearchInput',
-              value: searchQuery,
-              placeholder: '搜索项目或任务',
-              'aria-label': '搜索项目或任务',
-              onChange: (event) => setSearchQuery(event.target.value),
-              onKeyDown: (event) => { if (event.key === 'Escape') setSearchQuery('') },
-            }),
-            searchQuery === ''
-              ? null
-              : h('button', {
-                type: 'button',
-                className: 'dadw-navClear',
-                title: '清除搜索',
-                'aria-label': '清除搜索',
-                onClick: () => setSearchQuery(''),
-              }, '×'),
-          ),
-          h(
-            'div',
-            { className: 'dadw-navFilters', role: 'group', 'aria-label': '按状态筛选任务' },
-            filters.map((filter) => h('button', {
-              key: filter.value,
-              type: 'button',
-              className: 'dadw-filter',
-              'aria-pressed': statusFilter === filter.value,
-              onClick: () => setStatusFilter(filter.value),
-            }, filter.label, h('span', { className: 'dadw-filterCount' }, String(filter.count)))),
-          ),
-          h(
-            'div',
-            { className: 'dadw-navList', ref: navListRef },
-            groups.length === 0
-              ? h('div', { className: 'dadw-navEmpty' }, query !== '' || statusFilter !== 'all' ? '没有匹配的项目或任务' : '还没有项目')
-              : groupNodes,
-          ),
-          h(
-            'div',
-            { className: 'dadw-navFoot' },
-            h('input', {
-              type: 'text',
-              className: 'dadw-input dadw-navInput',
-              value: newProjectTitle,
-              placeholder: '新项目名称',
-              'aria-label': '新项目名称',
-              disabled: busy,
-              onChange: (event) => setNewProjectTitle(event.target.value),
-              onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); void addProject() } },
-            }),
-            h('button', {
-              type: 'button',
-              className: 'dadw-button dadw-primary',
-              disabled: busy || newProjectTitle.trim() === '',
-              onClick: () => { void addProject() },
-            }, '新建项目'),
-          ),
-        )
-      }
-
-      const renderProject = (project) => {
-        const all = tasks.filter((task) => task.projectId === project.id)
-        const counts = { todo: 0, doing: 0, done: 0 }
-        for (const task of all) counts[taskStatusOf(task)] += 1
-        const done = counts.done
-        const total = all.length
-        const percent = total === 0 ? 0 : Math.round((done / total) * 100)
-        const dirtyContext = projectDraft !== (project.context ?? '')
-        const countItems = [
-          { key: 'todo', label: '待办', count: counts.todo, meta: TASK_STATUS_META.todo },
-          { key: 'doing', label: '进行中', count: counts.doing, meta: TASK_STATUS_META.doing },
-          { key: 'done', label: '已完成', count: counts.done, meta: TASK_STATUS_META.done },
-        ]
-        return h(
-          React.Fragment,
-          null,
-          h(
-            'div',
-            { className: 'dadw-projectHead' },
-            h(
-              'div',
-              { className: 'dadw-projectTitleBlock' },
-              h(
-                'div',
-                { className: 'dadw-eyebrow' },
-                h('span', { className: 'dadw-projectKind' }, '项目'),
-                h('span', null, '背景与设置'),
-              ),
-              h('h1', { className: 'dadw-heading' }, project.name),
-            ),
-            h(
-              'div',
-              { className: 'dadw-projectProgressBlock' },
-              h(
-                'div',
-                { className: 'dadw-projectProgressTop' },
-                h('span', { className: 'dadw-projectProgressLabel' }, '任务进度'),
-                h('span', { className: 'dadw-projectProgressPercent' }, percent + '%'),
-              ),
-              h('div', { className: 'dadw-progressBar dadw-projectProgressBar', 'aria-hidden': true }, h('span', { style: { width: percent + '%' } })),
-              h('span', { className: 'dadw-projectProgressDetail' }, total === 0 ? '还没有任务' : done + ' / ' + total + ' 个任务已完成'),
-            ),
-          ),
-          h(
-            'div',
-            { className: 'dadw-projectLayout' },
-            h(
-              'section',
-              { className: 'dadw-panel dadw-projectContextPanel' },
-              h(
-                'div',
-                { className: 'dadw-projectPanelHead' },
-                h(
-                  'div',
-                  null,
-                  h('h2', { className: 'dadw-panelTitle' }, '项目背景与约定'),
-                  h('p', { className: 'dadw-hint' }, '项目目标、边界和长期约定。新会话的预填草稿会带上这段内容。'),
-                ),
-                h('span', { className: 'dadw-projectPanelMeta' }, '纯文本'),
-              ),
-              h('textarea', {
-                className: 'dadw-textarea dadw-projectContextInput',
-                rows: 10,
-                value: projectDraft,
-                placeholder: '为什么做这个项目、范围边界、长期约定、参考链接…',
-                'aria-label': '项目背景与约定',
-                disabled: busy,
-                onChange: (event) => setProjectDraft(event.target.value),
-              }),
-              h(
-                'div',
-                { className: 'dadw-formRow dadw-projectContextFoot' },
-                h('span', { className: 'dadw-projectCharCount' }, projectDraft.length === 0 ? '未填写' : projectDraft.length + ' 字符'),
-                h('button', {
-                  type: 'button',
-                  className: 'dadw-button dadw-primary',
-                  disabled: busy || !dirtyContext,
-                  onClick: () => { void saveProjectContext() },
-                }, '保存项目背景'),
-              ),
-            ),
-            h(
-              'div',
-              { className: 'dadw-projectSide' },
-              h(
-                'section',
-                { className: 'dadw-panel' },
-                h('h2', { className: 'dadw-panelTitle' }, '项目名称'),
-                h('p', { className: 'dadw-hint' }, '显示在上方项目导航和任务归属里。'),
-                h('input', {
-                  type: 'text',
-                  className: 'dadw-input',
-                  value: nameDraft,
-                  'aria-label': '项目名称',
-                  disabled: busy,
-                  onChange: (event) => setNameDraft(event.target.value),
-                  onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); void saveProjectName() } },
-                }),
-                h(
-                  'div',
-                  { className: 'dadw-formRow', style: { marginTop: '8px' } },
-                  h('button', {
-                    type: 'button',
-                    className: 'dadw-button',
-                    disabled: busy || nameDraft.trim() === '' || nameDraft.trim() === project.name,
-                    onClick: () => { void saveProjectName() },
-                  }, '保存名称'),
-                  nameDraft.trim() === '' ? h('span', { className: 'dadw-projectValidation' }, '名称不能为空') : null,
-                ),
-              ),
-              h(
-                'section',
-                { className: 'dadw-panel dadw-projectSummary' },
-                h('h2', { className: 'dadw-panelTitle' }, '任务概况'),
-                h(
-                  'div',
-                  { className: 'dadw-projectCounts' },
-                  countItems.map((item) => h(
-                    'div',
-                    { key: item.key, className: 'dadw-projectCount' },
-                    h('span', { className: 'dadw-projectCountNumber', style: { color: item.meta.color } }, String(item.count)),
-                    h('span', { className: 'dadw-projectCountLabel' }, item.label),
-                  )),
-                ),
-                h('p', { className: 'dadw-hint dadw-projectSummaryHint' }, '在上方列表里选择任务，即可直接编辑。'),
-              ),
-            ),
-          ),
-          h(
-            'section',
-            { className: 'dadw-projectDanger' },
-            h(
-              'div',
-              null,
-              h('h2', { className: 'dadw-projectDangerTitle' }, '删除项目'),
-              h('p', { className: 'dadw-projectDangerHint' }, '删除项目会移除它下面的所有任务和子任务，不会删除会话。'),
-            ),
-            h('button', {
-              type: 'button',
-              className: 'dadw-button dadw-danger',
-              disabled: busy,
-              onClick: () => setDeleteTarget({ kind: 'project', id: project.id, title: project.name }),
-            }, '删除项目…'),
-          ),
-        )
-      }
-
-      const renderTask = (task) => {
-        const children = subtasksByParent.get(task.id) ?? []
-        const others = projects.filter((candidate) => candidate.id !== task.projectId)
-        return h(
-          React.Fragment,
-          null,
-          h(
-            'div',
-            { className: 'dadw-panels' },
-            h(
-              'div',
-              { className: 'dadw-panel' },
-              h('h2', { className: 'dadw-panelTitle' }, '任务名称'),
-              h(
-                'div',
-                { className: 'dadw-formRow', style: { marginBottom: '16px' } },
-                h('input', {
-                  type: 'text',
-                  className: 'dadw-input',
-                  value: nameDraft,
-                  'aria-label': '任务名称',
-                  disabled: busy,
-                  onChange: (event) => setNameDraft(event.target.value),
-                  onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); void saveTaskName() } },
-                }),
-                h('button', {
-                  type: 'button',
-                  className: 'dadw-button',
-                  disabled: busy || nameDraft.trim() === '' || nameDraft.trim() === task.title,
-                  onClick: () => { void saveTaskName() },
-                }, '保存名称'),
-              ),
-              h('h2', { className: 'dadw-panelTitle' }, '任务上下文'),
-              h('p', { className: 'dadw-hint' }, '这些内容会进入新会话的预填草稿；你可以随时修改，仍然由你按回车才发送。'),
-              h(
-                'label',
-                { className: 'dadw-field' },
-                h('span', { className: 'dadw-fieldLabel' }, '任务目标'),
-                h('textarea', {
-                  className: 'dadw-textarea dadw-textareaSmall',
-                  rows: 2,
-                  value: taskDraft.goal,
-                  placeholder: '这个任务要达成什么结果？',
-                  disabled: busy,
-                  onChange: (event) => setTaskDraft((previous) => ({ ...previous, goal: event.target.value })),
-                }),
-              ),
-              h(
-                'label',
-                { className: 'dadw-field' },
-                h('span', { className: 'dadw-fieldLabel' }, '任务上下文'),
-                h('textarea', {
-                  className: 'dadw-textarea',
-                  rows: 4,
-                  value: taskDraft.context,
-                  placeholder: '背景、约束、相关资料…',
-                  disabled: busy,
-                  onChange: (event) => setTaskDraft((previous) => ({ ...previous, context: event.target.value })),
-                }),
-              ),
-              h(
-                'label',
-                { className: 'dadw-field' },
-                h('span', { className: 'dadw-fieldLabel' }, '验收标准'),
-                h('textarea', {
-                  className: 'dadw-textarea dadw-textareaSmall',
-                  rows: 2,
-                  value: taskDraft.acceptance,
-                  placeholder: '做到什么程度算完成？',
-                  disabled: busy,
-                  onChange: (event) => setTaskDraft((previous) => ({ ...previous, acceptance: event.target.value })),
-                }),
-              ),
-              h(
-                'div',
-                { className: 'dadw-formRow' },
-                h('button', {
-                  type: 'button',
-                  className: 'dadw-button dadw-primary',
-                  disabled: busy,
-                  onClick: () => { void saveTaskContext() },
-                }, '保存任务上下文'),
-              ),
-            ),
-            h(
-              'div',
-              { className: 'dadw-panel' },
-              h('h2', { className: 'dadw-panelTitle' }, '绑定会话'),
-              task.sessionId === null || sessions[task.sessionId]?.blank === true
-                ? h('p', { className: 'dadw-hint' }, '还没有绑定会话。可在侧栏任务菜单中新建或选择会话。')
-                : h(
-                  'div',
-                  { className: 'dadw-sessionRow' },
-                  h('span', { className: 'dadw-sessionTitle', title: task.sessionId }, sessionTitleOf(task.sessionId)),
-                  h('button', {
-                    type: 'button',
-                    className: 'dadw-button',
-                    disabled: busy,
-                    onClick: () => { ctx.uiWorkspace.openSession(task.sessionId) },
-                  }, '打开会话'),
-                ),
-              task.parentTaskId === null && others.length > 0
-                ? h(
-                  'div',
-                  { style: { marginTop: '18px' } },
-                  h('h2', { className: 'dadw-panelTitle' }, '所属项目'),
-                  h(
-                    'div',
-                    { className: 'dadw-formRow' },
-                    h('select', {
-                      className: 'dadw-select',
-                      value: moveTarget,
-                      'aria-label': '移动到项目',
-                      disabled: busy,
-                      onChange: (event) => setMoveTarget(event.target.value),
-                    }, projects.map((candidate) => h('option', { key: candidate.id, value: candidate.id }, candidate.name))),
-                    h('button', {
-                      type: 'button',
-                      className: 'dadw-button',
-                      disabled: busy || moveTarget === task.projectId,
-                      onClick: () => { void moveCurrentTask() },
-                    }, '移动'),
-                  ),
-                )
-                : null,
-              children.length > 0
-                ? h(
-                  'div',
-                  { style: { marginTop: '18px' } },
-                  h('h2', { className: 'dadw-panelTitle' }, '子任务'),
-                  h('div', { className: 'dadw-navTasks' }, children.map(renderNavTask)),
-                )
-                : null,
-            ),
-          ),
-          h(
-            'div',
-            { className: 'dadw-dangerZone' },
-            h('button', {
-              type: 'button',
-              className: 'dadw-button dadw-danger',
-              disabled: busy,
-              onClick: () => setDeleteTarget({
-                kind: 'task', id: task.id, title: task.title,
-                projectId: task.projectId, parentTaskId: task.parentTaskId,
-              }),
-            }, task.parentTaskId === null ? '删除任务…' : '删除子任务…'),
-          ),
-        )
-      }
-
       if (loading) {
         return h(
           'div',
           { className: 'dadw-root', 'data-ai-desk': 'page' },
           h('style', null, WORKBENCH_CSS),
-          h('div', { className: 'dadw-shell dadw-shellLoading' },
-            h('h1', { className: 'dadw-heading' }, t('page.heading')),
-            h('div', { className: 'dadw-loading' }, '加载中…')),
+          h(
+            'div',
+            { className: 'dadw-loadingPage' },
+            h('span', { className: 'dadw-brandMark', 'aria-hidden': true }, '✦'),
+            h('h1', { className: 'dadw-loadingTitle' }, t('page.heading')),
+            h('div', { className: 'dadw-loading' }, '加载中…'),
+          ),
         )
       }
       if (state === null) {
@@ -3357,18 +3614,15 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           'div',
           { className: 'dadw-root', 'data-ai-desk': 'page' },
           h('style', null, WORKBENCH_CSS),
-          h('div', { className: 'dadw-shell dadw-shellLoading' },
-            h('h1', { className: 'dadw-heading' }, t('page.heading')),
+          h(
+            'div',
+            { className: 'dadw-loadingPage' },
+            h('span', { className: 'dadw-brandMark', 'aria-hidden': true }, '✦'),
+            h('h1', { className: 'dadw-loadingTitle' }, t('page.heading')),
             h('div', { className: 'dadw-error', role: 'alert' }, error === '' ? '加载失败' : error),
           ),
         )
       }
-
-      const editor = currentTask !== null
-        ? renderTask(currentTask)
-        : currentProject !== null
-          ? renderProject(currentProject)
-          : null
 
       return h(
         'div',
@@ -3376,64 +3630,43 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         h('style', null, WORKBENCH_CSS),
         h(
           'div',
-          { className: 'dadw-shell' },
+          { className: 'dadw-app' + (currentProject === null ? ' dadw-appEmpty' : '') },
+          renderSidebar(),
           h(
-            'header',
-            { className: 'dadw-topbar' },
+            'main',
+            { className: 'dadw-doc' },
             h(
-              'div',
-              { className: 'dadw-topTitle' },
-              h('h1', { className: 'dadw-heading' }, t('page.heading')),
-              h('p', { className: 'dadw-lead' }, '上方选择项目或任务，下方直接编辑。'),
+              'label',
+              { className: 'dadw-mobileProject' },
+              h('span', null, '项目'),
+              h('select', {
+                className: 'dadw-mobileProjectSelect',
+                value: currentProject === null ? '' : currentProject.id,
+                'aria-label': '切换工作台项目',
+                disabled: projects.length === 0,
+                onChange: (event) => {
+                  const project = projects.find((candidate) => candidate.id === event.target.value)
+                  if (project !== undefined) openProject(project)
+                },
+              }, projects.map((project) => h('option', { key: project.id, value: project.id }, project.name))),
             ),
             h(
               'div',
-              { className: 'dadw-stats' },
-              h('span', { className: 'dadw-stat' }, projects.length + ' 个项目'),
-              h('span', { className: 'dadw-stat' }, tasks.length + ' 个任务'),
-              h('span', { className: 'dadw-stat' }, taskCounts.doing + ' 个进行中'),
-              h('span', { className: 'dadw-stat' }, taskCounts.done + ' 个已完成'),
+              { className: 'dadw-editor', 'aria-label': '工作台内容', ref: editorRef },
+              h(
+                'div',
+                { className: 'dadw-docInner' },
+                error === '' ? null : h('div', { className: 'dadw-error', role: 'alert' }, error),
+                notice === '' ? null : h('div', { className: 'dadw-notice', role: 'status' }, notice),
+                currentProject !== null ? renderProjectDocument(currentProject) : renderEmptyDocument(),
+              ),
             ),
           ),
-          error === '' ? null : h('div', { className: 'dadw-error', role: 'alert' }, error),
-          notice === '' ? null : h('div', { style: { marginBottom: '10px' } }, h('span', { className: 'dadw-notice', role: 'status' }, notice)),
-          h(
-            'div',
-            { className: 'dadw-work' + (resizingSplit ? ' dadw-resizing' : ''), ref: workAreaRef },
-            h(
-              'div',
-              {
-                className: 'dadw-topPane',
-                style: { flexBasis: (splitRatio * 100).toFixed(2) + '%' },
-              },
-              renderNav(),
-            ),
-            h('div', {
-              className: 'dadw-splitter',
-              role: 'separator',
-              tabIndex: 0,
-              'aria-orientation': 'horizontal',
-              'aria-label': '调整项目列表与编辑区高度',
-              'aria-valuemin': Math.round(WORKBENCH_SPLIT_MIN * 100),
-              'aria-valuemax': Math.round(WORKBENCH_SPLIT_MAX * 100),
-              'aria-valuenow': Math.round(splitRatio * 100),
-              title: '拖动调整高度，双击恢复默认',
-              onPointerDown: beginWorkbenchSplitDrag,
-              onKeyDown: onWorkbenchSplitKeyDown,
-              onDoubleClick: () => updateWorkbenchSplit(WORKBENCH_SPLIT_DEFAULT),
-            }),
-            h(
-              'main',
-              { className: 'dadw-editor', 'aria-label': '编辑区', ref: editorRef },
-              editor !== null
-                ? editor
-                : h('div', { className: 'dadw-editorEmpty' },
-                  projects.length === 0 ? '还没有项目。先在上方新建一个项目。' : '在上方选择一个项目或任务。'),
-            ),
-          ),
-          renderDeleteDialog(),
+          renderRightRail(),
         ),
+        renderDeleteDialog(),
       )
+
     }
 
     return {

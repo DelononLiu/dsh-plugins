@@ -166,39 +166,41 @@ test('new task creation enters its new-session composer; blank draft sessions st
 })
 
 
-test('workbench is a persistent master-detail view with default task selection', () => {
+test('workbench is a persistent project-document view with default task selection', () => {
   assert.match(source, /const WORKBENCH_SELECTION_KEY = 'dsh\.aiDesk\.workbenchSelection'/u)
   assert.match(source, /function readWorkbenchSelection\(/u)
   assert.match(source, /function writeWorkbenchSelection\(/u)
   assert.match(source, /const \[view, setView\] = useState\(null\)/u)
   assert.match(source, /const \[searchQuery, setSearchQuery\] = useState\(''\)/u)
-  assert.match(source, /className: 'dadw-work'/u)
+  assert.match(source, /className: 'dadw-app'/u)
   assert.match(source, /className: 'dadw-nav'/u)
   assert.match(source, /className: 'dadw-editor'/u)
-  assert.match(source, /dadw-navTaskSelected/u)
+  assert.match(source, /dadw-taskItemOpen/u)
+  assert.match(source, /dadw-projectActive/u)
   assert.match(source, /placeholder: '搜索项目或任务'/u)
   assert.match(source, /const sessionTask = tasks\.find\(\(task\) => task\.sessionId === currentSessionId\)/u)
   assert.match(source, /const stored = readWorkbenchSelection\(\)/u)
   assert.match(source, /writeWorkbenchSelection\(next\)/u)
+  assert.match(source, /const currentProject = view === null/u)
+  assert.match(source, /currentTask\.projectId\) \?\? null\)/u)
   assert.doesNotMatch(source, /renderOverview/u)
   assert.doesNotMatch(source, /view\.kind === 'home'/u)
 })
 
-
-test('workbench uses a resizable top list / bottom editor stack', () => {
-  assert.match(source, /const WORKBENCH_SPLIT_KEY = 'dsh\.aiDesk\.workbenchSplit'/u)
-  assert.match(source, /function readWorkbenchSplit\(/u)
-  assert.match(source, /function writeWorkbenchSplit\(/u)
-  assert.match(source, /const \[splitRatio, setSplitRatio\] = useState\(\(\) => readWorkbenchSplit\(\)\)/u)
-  assert.match(source, /className: 'dadw-topPane'/u)
-  assert.match(source, /className: 'dadw-splitter'/u)
-  assert.match(source, /'aria-orientation': 'horizontal'/u)
-  assert.match(source, /onPointerDown: beginWorkbenchSplitDrag/u)
-  assert.match(source, /onKeyDown: onWorkbenchSplitKeyDown/u)
-  assert.match(source, /window\.addEventListener\('pointermove', onMove\)/u)
-  assert.match(source, /flexBasis: \(splitRatio \* 100\)\.toFixed\(2\) \+ '%'/u)
-  assert.match(source, /\.dadw-work\{display:flex;flex:1;flex-direction:column/u)
-  assert.doesNotMatch(source, /\.dadw-work\{display:grid;flex:1;grid-template-columns:286px/u)
+test('workbench uses a dark project rail, a project document, and right-side cards (no top/bottom split)', () => {
+  for (const marker of [
+    'const renderSidebar = () =>',
+    'const renderTaskBody = (task) =>',
+    'const renderTaskItem = (task) =>',
+    'const renderProjectDocument = (project) =>',
+    'const renderRightRail = () =>',
+    'dadw-nav', 'dadw-project', 'dadw-docSection', 'dadw-taskList', 'dadw-taskToggle',
+    'dadw-aside', 'dadw-sideCard', 'dadw-focusRow', 'dadw-ring', 'dadw-outline',
+  ]) assert.ok(source.includes(marker), 'new workbench marker missing: ' + marker)
+  for (const removed of ['WORKBENCH_SPLIT_KEY', 'readWorkbenchSplit', 'writeWorkbenchSplit', 'dadw-topPane', 'dadw-splitter', 'workAreaRef', 'splitRatio'])
+    assert.ok(!source.includes(removed), 'old split workbench marker still exists: ' + removed)
+  assert.match(source, /className: 'dadw-app' \+ \(currentProject === null \? ' dadw-appEmpty' : ''\)/u)
+  assert.match(source, /className: 'dadw-mobileProject'/u)
 })
 
 test('ProjectsSection does not reference WorkbenchView-only selection state', () => {
@@ -232,35 +234,48 @@ test('linkedSessionIds also excludes the project main conversation from 未归�
   assert.match(block, /linkedSessionIds\.add\(project\.mainSessionId\)/u)
 })
 
-test('project editor has a focused header, context area, task stats and structured danger section', () => {
+test('project document has editable title, context, task filters and B-style right rail cards', () => {
   for (const marker of [
-    'dadw-projectHead',
-    'dadw-projectKind',
-    'dadw-projectProgressBlock',
-    'dadw-projectLayout',
-    'dadw-projectContextInput',
-    'dadw-projectCharCount',
-    'dadw-projectCounts',
-    'dadw-projectSummary',
-    'dadw-projectDanger',
-  ]) assert.ok(source.includes(marker), 'project editor marker missing: ' + marker)
-  assert.match(source, /const dirtyContext = projectDraft !== \(project\.context \?\? ''\)/u)
-  assert.match(source, /disabled: busy \|\| !dirtyContext/u)
-  assert.match(source, /projectDraft\.length === 0 \? '未填写'/u)
+    'dadw-projectHead', 'dadw-projectTitle', 'dadw-docSection', 'dadw-contextInput',
+    'dadw-contextMeta', 'dadw-taskFilters', 'dadw-taskItem', 'dadw-aside', 'dadw-sideCard',
+    'dadw-ring', 'dadw-linkDanger',
+  ]) assert.ok(source.includes(marker), 'project document marker missing: ' + marker)
+  assert.match(source, /const \[projectNameDraft, setProjectNameDraft\] = useState\(''\)/u)
+  assert.match(source, /const projectNameDirty = projectNameDraft\.trim\(\) !== project\.name/u)
+  assert.match(source, /value: projectNameDraft/u)
+  assert.match(source, /disabled: busy \|\| projectDraft === \(project\.context \?\? ''\)/u)
+  assert.match(source, /projectDraft\.length === 0 \? '未填写' : projectDraft\.length \+ ' 字符'/u)
   assert.match(source, /名称不能为空/u)
 })
 
-test('task editor skips the redundant breadcrumb, display title and three-status control row', () => {
-  const start = source.indexOf('      const renderTask = (task) => {')
-  const end = source.indexOf('      if (loading) {', start)
-  assert.ok(start >= 0 && end > start, 'renderTask block not found')
+test('workbench task selection prepares its owner project background and name for the same document', () => {
+  assert.match(source, /const owner = projects\.find\(\(project\) => project\.id === task\.projectId\)/u)
+  assert.match(source, /setProjectDraft\(owner\?\.context \?\? ''\)/u)
+  assert.match(source, /setProjectNameDraft\(owner\?\.name \?\? ''\)/u)
+  assert.match(source, /setProjectNameDraft\(project\.name\)/u)
+  assert.match(source, /if \(isOpen\) \{ if \(currentProject !== null\) openProject\(currentProject\) \}/u)
+})
+
+test('task accordion body edits goal/context/acceptance and keeps session, move and delete actions', () => {
+  const start = source.indexOf('      const renderTaskBody = (task) => {')
+  const end = source.indexOf('      const renderTaskItem = (task) => {', start)
+  assert.ok(start >= 0 && end > start, 'renderTaskBody block not found')
   const taskRender = source.slice(start, end)
   assert.doesNotMatch(taskRender, /dadw-editorHead|dadw-statusPicker|dadw-statusOption/u)
   assert.doesNotMatch(taskRender, /TASK_STATUS_ORDER\.map/u)
   assert.doesNotMatch(source, /const changeTaskStatus = async/u)
-  assert.match(taskRender, /'任务名称'/u)
-  assert.match(taskRender, /'任务目标'/u)
-  assert.match(taskRender, /'验收标准'/u)
-  assert.match(taskRender, /'保存任务上下文'/u)
-  assert.match(taskRender, /'绑定会话'/u)
+  for (const label of ['任务目标', '任务上下文', '验收标准', '保存任务上下文', '绑定会话', '打开会话', '所属项目'])
+    assert.ok(taskRender.includes(label), 'task accordion label missing: ' + label)
+  assert.match(source, /aria-expanded': isOpen/u)
+  assert.match(source, /onClick: \(\) => \{\n\s+if \(isOpen\) \{ if \(currentProject !== null\) openProject\(currentProject\) \}\n\s+else openTask\(task\)\n\s+\}/u)
+})
+
+test('workbench right rail can open or create the project-level session', () => {
+  assert.match(source, /const createProjectSession = async \(project\) => \{/u)
+  assert.match(source, /const sessionId = await ctx\.sessions\.create\(\{ workspaceId: workspace\.workspaceId \}\)/u)
+  assert.match(source, /prompt: buildProjectDraftPrompt\(project\)/u)
+  assert.match(source, /action: 'linkMainSession', projectId: project\.id, sessionId/u)
+  assert.match(source, /className: 'dadw-sideCard dadw-sessionCard'/u)
+  assert.match(source, /if \(parentSessionId !== null\) ctx\.uiWorkspace\.openSession\(parentSessionId\)\n\s+else void createProjectSession\(project\)/u)
+  assert.match(source, /h\(IconNewChatOutlineRegular, \{ size: 17 \}\)/u)
 })

@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 任务编辑区已并入 [A 深色项目导航 + B 项目文档 + 右侧卡片（A 配色）](2026-12-21-ai-desk-workbench-a-rail-b-studio.md) 的任务手风琴正文；不显示旧面包屑/大标题/三态按钮行的约束仍适用。
+
 ## Problem
 
 项目编辑区改完后，任务编辑区顶部仍然保留：
