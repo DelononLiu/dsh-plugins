@@ -4,6 +4,7 @@
 
 - 左侧栏 `sidebar.panellist` 顶层入口：工作台（`id: ai-desk`、`order: -100`）。
 - `main` 插槽的工作台页面（`key: ai-desk`）：常驻 **master–detail** 上下分区（上方面板项目/任务列表 + 下方选中项编辑器，中间可拖动分隔条调节高度），不再有独立的「总览 / 项目详情 / 任务详情」页面。
+- **`handoff` 模型工具（进入上下文）**：Host `index.js` 通过 `ctx.tools.register` 注册 `handoff`（`inject` 为 `webServer` + `tools` + `sessionController`）；不再注册 `/handoff` 斜杠命令。`src/handoff.js` 的 `resolveHandoffTarget` 按任务标题（可带 `#`）/ 任务 id / `项目 / 任务` 解析目标，`createHandoffTool` 校验参数并经 `ctx.sessionController.prompt({...,mode:'queue'})` 发给目标任务的 `sessionId`，发送并回显 `【任务交接】` 交接单（`from` 取当前会话绑定的任务，`to` 是目标任务标题，`内容` 是 content）；未绑定/同名/自指/投递失败抛出错误。tool call + result 进当前模型上下文；不写 state、暂不记 handoff 收件箱；需完整重启 host 加载。
 - **工作台**（`WorkbenchPage` -> `WorkbenchView`，`main` slot）
   - 读 `/api/dsh-ai-desk/state`；写 `/action`；同时监听/派发 `window` event `dsh-ai-desk:state-changed`（与侧栏项目区共享最新 state，写后不刷新）。
   - 选择模型：`view` 为 `null | {kind: 'task'|'project', id}`。state 至少加载一次后，如无有效选择则按「当前主视图会话对应的任务 → 上次选择（`localStorage` `dsh.aiDesk.workbenchSelection`）→ 第一个任务 → 第一个项目」选一个；失效/被删的选择同样回退。`openTask` / `openProject` 写选择并初始化草稿；不切官方主视图、不打开会话。
