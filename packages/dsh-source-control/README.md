@@ -17,8 +17,11 @@ input row. This version has no commit-message box: commits are made from the ter
   id is shown, and the time column groups local days: `MM-DD HH:mm` on a day's
   first row, `HH:mm` on later rows, a rule between days; the left edge is a
   connected swim-lane graph built from the log's parent hashes, with lanes
-  coloured from VS Code's `scmGraph.foreground1..5`; click a commit for its
-  metadata and unified diff) — and registers two seats:
+  coloured from VS Code's `scmGraph.foreground1..5`; click a commit to expand
+  its changed-file list inline, hover a file (1s; commit hover is 1.5s) for a diff preview docked
+  in the main area just left of the right Sidebar, and hover the commit for a
+  detail card — same width as the right Sidebar — listing its metadata and
+  files) — and registers two seats:
   - a right-Sidebar tab type (`kind: 'source-control'`, registered through
     `ctx.sidebarRightTabs` and the `sidebar.right.pane.tab` seat) plus its guide
     entry. The tab strip already carries the title, so this rendering omits an

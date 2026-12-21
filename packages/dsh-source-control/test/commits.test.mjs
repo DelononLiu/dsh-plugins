@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  clampCommitLimit, configureGit, parseCommitLog, parseCommitMeta, parseRefDecoration, readCommitDetail, readCommits,
+  clampCommitLimit, configureGit, parseCommitFileStatus, parseCommitLog, parseCommitMeta, parseRefDecoration, readCommitDetail, readCommits,
 } from '../src/git.js'
 
 configureGit({})
@@ -84,6 +84,7 @@ test('readCommitDetail returns metadata, stat, body, and patch', async (t) => {
   assert.match(detail.commit.stat, /1 file changed/u)
   assert.match(detail.patch, /diff --git a\/file\.txt b\/file\.txt/u)
   assert.match(detail.patch, /^\+one$/mu)
+  assert.deepEqual(detail.files, [{ status: 'A', path: 'file.txt' }])
 })
 
 test('readCommitDetail rejects a hash that is not a commit id', async (t) => {
@@ -134,4 +135,11 @@ test('parseRefDecoration classifies full refs for the badge icon', () => {
   assert.deepEqual(parseRefDecoration('tag: refs/tags/v1.0.0'), { name: 'v1.0.0', kind: 'tag' })
   assert.deepEqual(parseRefDecoration('HEAD'), { name: 'HEAD', kind: 'detached' })
   assert.equal(parseRefDecoration(''), null)
+})
+
+test('parseCommitFileStatus reads NUL tokens for modified and renamed files', () => {
+  assert.deepEqual(parseCommitFileStatus('M\0src/a.js\0R100\0old.txt\0new.txt\0'), [
+    { status: 'M', path: 'src/a.js' },
+    { status: 'R', path: 'new.txt', oldPath: 'old.txt' },
+  ])
 })

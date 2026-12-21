@@ -21,7 +21,7 @@ Status: implemented
    - `GET /commits?cwd=&limit=` → `git log -n <limit+1> --format=<NUL 分隔字段>`，返回 `{ commits: [{ hash, shortHash, author, email, time, refs, subject }], hasMore }`；`limit` 夹在 1..200（默认 50）。多取一条即能判断 `hasMore`，不必二次调用；`fatal: … does not have any commits yet` 视为空历史而非错误。
    - `GET /commit?cwd=&hash=` → `git show -s --shortstat --format=<字段>` 取元信息（作者/提交者/父提交/正文/shortstat）+ `git show --patch` 取统一 diff（按 `maxDiffBytes` 截断）；hash 先过 `/^[0-9a-f]{4,40}$/` 校验，避免参数注入。
 4. **历史懒加载**：客户端用 `repo + branch + head` 作为缓存签名，只在状态轮询发现分支或 HEAD 变化（提交、切分支、外部提交）时才重新 `git log`；手动刷新按钮清签名后随下一次状态刷新重载。`commitsLimit` 变化只追加，不重复整表请求。
-5. **提交详情视图**：点击 COMMITS 行进入 `view.kind === 'commit'`：返回箭头、短哈希、标题、作者与提交时间（绝对 + 相对）、shortstat、提交正文，下面复用统一 diff 渲染器（`DiffPane`）；返回回到改动列表。行内标记的展示后来在 [2026-12-20 的 ref 徽章修复](../fix/2026-12-20-source-control-commit-refs-origin.md) 中调整：展示全部装饰（本地分支、`origin/<branch>`、标签），只过滤 `origin/HEAD` 别名。
+5. **提交详情视图**：点击 COMMITS 行进入 `view.kind === 'commit'`：返回箭头、短哈希、标题、作者与提交时间（绝对 + 相对）、shortstat、提交正文，下面复用统一 diff 渲染器（`DiffPane`）；返回回到改动列表。**2026-12-21 起行点击改为原地展开修改文件列表，悬浮提交看详情卡、悬浮文件看 diff 卡，见 [COMMITS 展开/悬浮 note](2026-12-21-source-control-commits-expand-hover.md)**。行内标记的展示后来在 [2026-12-20 的 ref 徽章修复](../fix/2026-12-20-source-control-commit-refs-origin.md) 中调整：展示全部装饰（本地分支、`origin/<branch>`、标签），只过滤 `origin/HEAD` 别名。
 6. **相对时间用 `Intl.RelativeTimeFormat`**（页面语言），并缓存 formatter；不引第三方日期库。行内时间列后来在 [2026-12-21 的 REPOSITORIES/COMMITS 排版 note](2026-12-21-source-control-repositories-commits-layout.md) 中改为按天分组的绝对时间（去掉行内短哈希），相对时间仅保留在提交详情页。
 
 ## Alternatives

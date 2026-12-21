@@ -127,13 +127,13 @@ function findByClass(node, className, out = []) {
     for (const child of node) findByClass(child, className, out)
     return out
   }
-  if (node.props?.className === className) out.push(node)
+  if (typeof node.props?.className === 'string' && node.props.className.split(/\s+/u).includes(className)) out.push(node)
   for (const child of node.children ?? []) findByClass(child, className, out)
   return out
 }
 
 /** Render the panel in its post-`/status` + post-`/commits` state. */
-function renderPanelTree(commits, action = '') {
+function renderPanelTree(commits, action = '', extra = []) {
   const status = {
     git: true,
     isRepo: true,
@@ -169,6 +169,7 @@ function renderPanelTree(commits, action = '') {
     false,
     null,
     action,
+    ...extra,
   ]
   hookContext = { seeds, index: 0 }
   const tree = expand(panel.component({
@@ -391,4 +392,109 @@ test('readCommits supplies the parent hashes the graph is drawn from', async (t)
   const [head, parent] = history.commits
   assert.deepEqual(head.parents, [parent.hash])
   assert.deepEqual(parent.parents, [])
+})
+
+test('commit expansion: clicking a row seeds an inline changed-file list; hover callbacks are wired', () => {
+  const hash = 'a'.repeat(40)
+  const commit = { hash, shortHash: 'aaaaaaa', author: 'A', email: 'a@b.c', refs: [], time: 1700000000000, subject: 'subject', parents: [] }
+  const entry = { loading: false, error: '', detail: null, patch: '', files: [
+    { status: 'M', path: 'src/a.js' },
+    { status: 'A', path: 'new.txt' },
+  ] }
+  const collapsed = renderPanelTree([commit])
+  assert.equal(findByClass(collapsed, 'dsc-commitFiles').length, 0)
+  assert.equal(findByClass(collapsed, 'dsc-commitRow')[0].props['aria-expanded'], false)
+
+  const expanded = renderPanelTree([commit], '', [true, hash, { [hash]: entry }])
+  const row = findByClass(expanded, 'dsc-commitRow')[0]
+  assert.equal(row.props['aria-expanded'], true)
+  assert.equal(typeof row.props.onMouseEnter, 'function')
+  assert.equal(typeof row.props.onMouseLeave, 'function')
+  assert.equal(typeof row.props.onClick, 'function')
+  const files = findByClass(expanded, 'dsc-commitFile')
+  assert.equal(files.length, 2)
+  assert.match(textOf(findByClass(expanded, 'dsc-commitFiles')[0]), /src\/a\.js/u)
+  assert.match(textOf(findByClass(expanded, 'dsc-commitFiles')[0]), /new\.txt/u)
+  assert.equal(typeof files[0].props.onMouseEnter, 'function')
+})
+
+test('commit hover: a full-sidebar-width detail card lists the commit files', () => {
+  const hash = 'b'.repeat(40)
+  const commit = { hash, shortHash: 'bbbbbbb', author: 'A', email: 'a@b.c', refs: [], time: 1700000000000, subject: 'subject', parents: [] }
+  const entry = {
+    loading: false,
+    error: '',
+    detail: { subject: 'Hover subject', author: 'A', email: 'a@b.c', shortHash: 'bbbbbbb', time: 1700000000000, stat: '1 file changed', body: '' },
+    patch: '',
+    files: [{ status: 'M', path: 'src/a.js' }],
+  }
+  const tree = renderPanelTree([commit], '', [true, '', { [hash]: entry }, { hash, style: { top: 10 } }])
+  const cards = findByClass(tree, 'dsc-hoverCard')
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].props['data-dsc-hover'], 'commit')
+  assert.deepEqual(cards[0].props.style, { top: 10 })
+  const text = textOf(cards[0])
+  assert.match(text, /Hover subject/u)
+  assert.match(text, /src\/a\.js/u)
+  assert.match(text, /commitDetail\.files/u)
+})
+
+test('file hover: shows only the hovered file section of the commit patch', () => {
+  const hash = 'c'.repeat(40)
+  const commit = { hash, shortHash: 'ccccccc', author: 'A', email: 'a@b.c', refs: [], time: 1700000000000, subject: 'subject', parents: [] }
+  const patch = [
+    'diff --git a/src/a.js b/src/a.js',
+    '--- a/src/a.js',
+    '+++ b/src/a.js',
+    '@@ -1 +1 @@',
+    '-old',
+    '+new',
+    'diff --git a/new.txt b/new.txt',
+    'new file mode 100644',
+    '--- /dev/null',
+    '+++ b/new.txt',
+    '@@ -0,0 +1 @@',
+    '+hello',
+  ].join('\n')
+  const entry = { loading: false, error: '', detail: null, patch, files: [
+    { status: 'M', path: 'src/a.js' },
+    { status: 'A', path: 'new.txt' },
+  ] }
+  const tree = renderPanelTree([commit], '', [true, '', { [hash]: entry }, null, { hash, path: 'src/a.js', style: { top: 20 } }])
+  const cards = findByClass(tree, 'dsc-hoverCard')
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].props['data-dsc-hover'], 'file')
+  const text = textOf(cards[0])
+  assert.match(text, /\+new/u)
+  assert.doesNotMatch(text, /\+hello/u)
+})
+
+test('hover intent waits before a card appears; stale-host responses fall back to parsing the patch', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /const HOVER_DELAY_MS = 1500/u)
+  assert.match(source, /const FILE_HOVER_DELAY_MS = 1000/u)
+  assert.ok(source.includes('}, FILE_HOVER_DELAY_MS)'))
+  assert.match(source, /hoverTimerRef\.current = setTimeout\(\(\) => \{/u)
+  assert.match(source, /function filesFromPatch\(patch\)/u)
+  assert.match(source, /const files = hostFiles === null \|\| \(hostFiles\.length === 0 && patch\.trim\(\) !== ''\)/u)
+})
+
+test('file diff preview is portalled to body and fixed to the left of the right Sidebar', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /ReactDOM\.createPortal\(hoverFileCard, document\.body\)/u)
+  assert.ok(source.includes('.dsc-fileHoverCard{position:fixed;left:auto;right:auto;z-index:60;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;max-height:min(60vh,480px)}'))
+  assert.match(source, /right: Math\.max\(0, window\.innerWidth - rect\.left\) \+ 'px'/u)
+  assert.match(source, /width = Math\.min\(760, Math\.max\(320, rect\.left - 24\)\)/u)
+  // top follows the pointer's y at hover time (clamped), not the sidebar top.
+  assert.match(source, /const pointerY = typeof event\?\.clientY === 'number' \? event\.clientY : undefined/u)
+  assert.match(source, /const pointer = typeof pointerY === 'number' && Number\.isFinite\(pointerY\) \? pointerY : rect\.top \+ 24/u)
+  // fixed max height + scrollable card that survives the pointer travelling into it.
+  assert.match(source, /max-height:min\(60vh,480px\)/u)
+  assert.ok(source.includes('onMouseEnter: () => clearHoverHideTimer()'))
+  assert.ok(source.includes('HOVER_HIDE_DELAY_MS = 300'))
+})
+
+test('expanded changed-file rows use the hand (pointer) cursor on hover', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /\.dsc-commitFile\{[^}]*cursor:pointer/u)
 })

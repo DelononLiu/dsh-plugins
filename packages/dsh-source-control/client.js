@@ -23,6 +23,10 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const { useCallback, useEffect, useMemo, useRef, useState } = React
+    // File-diff preview is portalled to body so it can sit in the main area
+    // (left of the right Sidebar) instead of being clipped by the sidebar.
+    let ReactDOM = null
+    try { ReactDOM = require('react-dom') } catch { ReactDOM = null }
 
     const NS = 'sourceControl'
     const PANEL_ID = 'source-control'
@@ -34,6 +38,12 @@ window.__ModuleLoader__.load({
     const POLL_MS = 4000
     const BRANCH_POLL_MS = 15000
     const MAX_DIFF_LINES = 6000
+    /** Hover-intent delay: commit details show after resting on the row this long. */
+    const HOVER_DELAY_MS = 1500
+    /** File diff preview is a bit quicker than the commit hover card (1s vs 1.5s). */
+    const FILE_HOVER_DELAY_MS = 1000
+    /** Grace after leaving a changed-file row so the pointer can travel into the diff card to scroll it. */
+    const HOVER_HIDE_DELAY_MS = 300
 
     // ── dictionaries ────────────────────────────────────────────────────────
     const zh = {
@@ -83,6 +93,8 @@ window.__ModuleLoader__.load({
       'commitDetail.author': '作者',
       'commitDetail.committed': '提交时间',
       'commitDetail.missing': '找不到该提交',
+      'commitDetail.files': '修改的文件',
+      'commitDetail.noFiles': '没有文件改动',
       'empty.noWorkspace.title': '没有活动工作区',
       'empty.noWorkspace.body': '选择一个会话后即可查看其工作区的 Git 状态。',
       'empty.notRepo.title': '不是 Git 仓库',
@@ -148,6 +160,8 @@ window.__ModuleLoader__.load({
       'commitDetail.author': 'Author',
       'commitDetail.committed': 'Committed',
       'commitDetail.missing': 'Commit not found',
+      'commitDetail.files': 'Files Changed',
+      'commitDetail.noFiles': 'No file changes',
       'empty.noWorkspace.title': 'No active workspace',
       'empty.noWorkspace.body': 'Select a session to inspect the Git state of its workspace.',
       'empty.notRepo.title': 'Not a Git repository',
@@ -417,6 +431,62 @@ window.__ModuleLoader__.load({
         if (out.length >= MAX_DIFF_LINES) break
       }
       return out
+    }
+
+    /**
+     * Split `git show --patch` into per-file sections. `readCommitDetail` takes
+     * `files` from `git show --name-status` in the same diff order, so section i
+     * belongs to file i — used by the hover-on-file diff preview.
+     */
+    function splitCommitPatch(patch) {
+      const text = String(patch ?? '')
+      if (text === '') return []
+      const starts = []
+      const pattern = /^diff --git /gmu
+      let match
+      while ((match = pattern.exec(text)) !== null) starts.push(match.index)
+      return starts.map((start, index) => text.slice(start, index + 1 < starts.length ? starts[index + 1] : undefined))
+    }
+
+    function unquoteGitPath(text) {
+      const value = String(text).trim()
+      if (value.startsWith('"') && value.endsWith('"')) {
+        try { return JSON.parse(value) } catch { return value.slice(1, -1) }
+      }
+      return value
+    }
+
+    /**
+     * Rebuild the changed-file rows from the patch text itself. `readCommitDetail`
+     * sends `files` from name-status, but a page reload can pick up this client
+     * before the host process is restarted (then `data.files` is absent); the
+     * patch sections are already in the same order, so expansion still works.
+     */
+    function filesFromPatch(patch) {
+      return splitCommitPatch(patch).map((section) => {
+        const lines = section.split('\n')
+        let path = ''
+        let oldPath
+        let status = 'M'
+        for (const line of lines) {
+          if (line.startsWith('new file mode ')) status = 'A'
+          else if (line.startsWith('deleted file mode ')) status = 'D'
+          else if (line.startsWith('rename from ')) { oldPath = unquoteGitPath(line.slice('rename from '.length)); status = 'R' }
+          else if (line.startsWith('rename to ')) { path = unquoteGitPath(line.slice('rename to '.length)); status = 'R' }
+          else if (line.startsWith('copy from ')) { oldPath = unquoteGitPath(line.slice('copy from '.length)); status = 'C' }
+          else if (line.startsWith('copy to ')) { path = unquoteGitPath(line.slice('copy to '.length)); status = 'C' }
+          else if (line.startsWith('--- ')) {
+            const raw = line.slice(4).split('\t')[0]
+            if (raw !== '/dev/null' && raw.startsWith('a/')) oldPath = unquoteGitPath(raw.slice(2))
+          } else if (line.startsWith('+++ ')) {
+            const raw = line.slice(4).split('\t')[0]
+            if (raw !== '/dev/null' && raw.startsWith('b/')) path = unquoteGitPath(raw.slice(2))
+          }
+        }
+        if (path === '') path = oldPath ?? ''
+        if (path !== '' && oldPath === path) oldPath = undefined
+        return oldPath === undefined ? { status, path } : { status, path, oldPath }
+      }).filter((file) => file.path !== '')
     }
 
     /** `Intl.RelativeTimeFormat` in the page language, built once. */
@@ -879,14 +949,18 @@ window.__ModuleLoader__.load({
       const refs = Array.isArray(commit.refs) ? commit.refs.map(decorateRef) : []
       const when = Number(commit.time)
       const stamp = props.firstOfDay === true ? commitDateTime(when) : commitClockTime(when)
+      const expanded = props.expanded === true
       return h(
         'div',
         {
-          className: 'dsc-commitRow',
+          className: 'dsc-commitRow' + (expanded ? ' dsc-commitRowOpen' : ''),
           role: 'button',
           tabIndex: 0,
+          'aria-expanded': expanded,
           title: t('commits.open') + '\n' + commit.subject + '\n' + commit.shortHash + ' · ' + commit.author,
           onClick: () => props.onOpen(commit),
+          onMouseEnter: (event) => props.onHover?.(event),
+          onMouseLeave: () => props.onLeave?.(),
           onKeyDown: (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
@@ -911,6 +985,39 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dsc-refName' }, ref.label))),
           ),
         h('span', { className: 'dsc-commitTime' }, stamp),
+      )
+    }
+
+    /** Expanded COMMITS body: its changed files; hovering a file previews that file's diff. */
+    function CommitFiles(props) {
+      const t = props.t
+      const entry = props.entry
+      if (entry === undefined || entry.loading === true) {
+        return h('div', { className: 'dsc-commitFiles' }, h('div', { className: 'dsc-commitFilesNote' }, t('commitDetail.loading')))
+      }
+      if (entry.error !== '') {
+        return h('div', { className: 'dsc-commitFiles' }, h('div', { className: 'dsc-commitFilesNote', 'data-error': 'true' }, entry.error))
+      }
+      const files = Array.isArray(entry.files) ? entry.files : []
+      if (files.length === 0) {
+        return h('div', { className: 'dsc-commitFiles' }, h('div', { className: 'dsc-commitFilesNote' }, t('commitDetail.noFiles')))
+      }
+      return h(
+        'div',
+        { className: 'dsc-commitFiles' },
+        files.map((file, index) => h('div', {
+          key: 'file:' + index + ':' + file.path,
+          className: 'dsc-commitFile',
+          'data-status': file.status,
+          title: file.oldPath === undefined ? file.path : file.oldPath + ' → ' + file.path,
+          onMouseEnter: (event) => props.onHoverFile?.(file, event),
+          onMouseLeave: () => props.onLeaveFile?.(),
+        },
+        h('span', { className: 'dsc-status', 'data-code': file.status }, file.status),
+        h('span', { className: 'dsc-commitFilePath' }, file.path),
+        typeof file.oldPath === 'string' && file.oldPath !== '' && file.oldPath !== file.path
+          ? h('span', { className: 'dsc-commitFileOld', title: file.oldPath }, '← ' + file.oldPath)
+          : null)),
       )
     }
 
@@ -967,8 +1074,20 @@ window.__ModuleLoader__.load({
             firstOfDay,
             graph: graph.rows[index],
             lanes: graph.lanes,
+            expanded: props.expandedCommit === commit.hash,
             onOpen: props.onOpen,
+            onHover: (event) => props.onHoverCommit?.(commit.hash, event),
+            onLeave: () => props.onLeaveCommit?.(commit.hash),
           }))
+          if (props.expandedCommit === commit.hash) {
+            rows.push(h(CommitFiles, {
+              key: 'files:' + commit.hash,
+              t,
+              entry: props.commitDetails?.[commit.hash],
+              onHoverFile: (file, event) => props.onHoverFile?.(commit.hash, file, event),
+              onLeaveFile: () => props.onLeaveFile?.(),
+            }))
+          }
           previousDay = day
         }
         content = rows
@@ -1074,6 +1193,14 @@ window.__ModuleLoader__.load({
       const [commitsAction, setCommitsAction] = useState('')
       /** 「REPOSITORIES」区是否展开（默认展开，与 COMMITS 折叠同款）。 */
       const [reposOpen, setReposOpen] = useState(true)
+      /** 已展开的 COMMITS 行 hash（'' = 没有）——点击一行展开它的修改文件列表。 */
+      const [expandedCommit, setExpandedCommit] = useState('')
+      /** hash → { loading, error, detail, files, patch }：展开与悬浮详情共用，按 commit 缓存。 */
+      const [commitDetails, setCommitDetails] = useState({})
+      /** 悬浮在 COMMITS 行上的详情卡：{ hash, style }。 */
+      const [hoverCommit, setHoverCommit] = useState(null)
+      /** 悬浮在展开文件上的 diff 卡：{ hash, path, style }。 */
+      const [hoverFile, setHoverFile] = useState(null)
 
       const busyRef = useRef(false)
       const cwdRef = useRef(cwd)
@@ -1097,6 +1224,12 @@ window.__ModuleLoader__.load({
       const splitRatioRef = useRef(splitRatio)
       /** In-flight pointer drag of the splitter. */
       const splitDragRef = useRef(null)
+      const panelRef = useRef(null)
+      const commitDetailsRef = useRef(commitDetails)
+      commitDetailsRef.current = commitDetails
+      const commitRequestsRef = useRef(new Set())
+      const hoverTimerRef = useRef(null)
+      const hoverHideTimerRef = useRef(null)
 
       const refresh = useCallback(async () => {
         const target = viewCwdRef.current
@@ -1182,11 +1315,29 @@ window.__ModuleLoader__.load({
         setView({ kind: 'list' })
         setDiffState({ loading: false, error: '', diff: null })
         setCommitState({ loading: false, error: '', detail: null, diff: null })
+        setExpandedCommit('')
+        setCommitDetails({})
+        commitDetailsRef.current = {}
+        setHoverCommit(null)
+        setHoverFile(null)
+        if (hoverTimerRef.current !== null) {
+          clearTimeout(hoverTimerRef.current)
+          hoverTimerRef.current = null
+        }
+        if (hoverHideTimerRef.current !== null) {
+          clearTimeout(hoverHideTimerRef.current)
+          hoverHideTimerRef.current = null
+        }
       }, [viewCwd])
 
       useEffect(() => {
         setWorktreeView(null)
       }, [cwd])
+
+      useEffect(() => () => {
+        if (hoverTimerRef.current !== null) clearTimeout(hoverTimerRef.current)
+        if (hoverHideTimerRef.current !== null) clearTimeout(hoverHideTimerRef.current)
+      }, [])
 
       useEffect(() => {
         let disposed = false
@@ -1377,28 +1528,148 @@ window.__ModuleLoader__.load({
         storeSplitRatio(applySplit(SPLIT_DEFAULT, container.getBoundingClientRect().height))
       }, [applySplit])
 
-      const openCommit = useCallback(async (commit) => {
-        setView({ kind: 'commit', commit })
-        setCommitState({ loading: true, error: '', detail: null, diff: null })
-        const data = await fetchCommit(repoRef.current, commit.hash)
-        if (data.ok === false) {
-          const raw = typeof data.error === 'string' && data.error !== '' ? data.error : t('commitDetail.missing')
-          setCommitState({
-            loading: false,
-            error: isStaleHostError(raw) ? t('commits.staleHost') : raw,
-            detail: null,
-            diff: null,
-          })
-          return
+      /** Anchor a hover card just below its row (or above it when the row sits low in the panel). */
+      const anchorStyleOf = useCallback((element) => {
+        const root = panelRef.current
+        if (root === null || element === null || element === undefined) return {}
+        const rootRect = root.getBoundingClientRect()
+        const rect = element.getBoundingClientRect()
+        if (rect.top - rootRect.top > rootRect.height / 2) return { bottom: Math.max(0, rootRect.bottom - rect.bottom) }
+        return { top: Math.max(0, rect.bottom - rootRect.top) }
+      }, [])
+
+      /**
+       * One shared per-commit fetch: the inline expansion and the commit hover
+       * card both read `{ detail, files, patch }` from here (commit ids are
+       * immutable, so a hash → entry cache is safe for the panel's lifetime).
+       */
+      const loadCommitDetails = useCallback(async (hash) => {
+        if (typeof hash !== 'string' || hash === '') return
+        if (commitDetailsRef.current[hash] !== undefined) return
+        if (commitRequestsRef.current.has(hash)) return
+        commitRequestsRef.current.add(hash)
+        const requestRoot = repoRef.current
+        setCommitDetails((previous) => ({
+          ...previous,
+          [hash]: { loading: true, error: '', detail: null, files: [], patch: '' },
+        }))
+        try {
+          const data = await fetchCommit(requestRoot, hash)
+          if (repoRef.current !== requestRoot) return
+          if (data.ok === false) {
+            const raw = typeof data.error === 'string' && data.error !== '' ? data.error : t('commitDetail.missing')
+            setCommitDetails((previous) => ({
+              ...previous,
+              [hash]: {
+                loading: false,
+                error: isStaleHostError(raw) ? t('commits.staleHost') : raw,
+                detail: null,
+                files: [],
+                patch: '',
+              },
+            }))
+            return
+          }
+          const patch = typeof data.patch === 'string' ? data.patch : ''
+          const hostFiles = Array.isArray(data.files) ? data.files : null
+          const files = hostFiles === null || (hostFiles.length === 0 && patch.trim() !== '')
+            ? filesFromPatch(patch)
+            : hostFiles
+          setCommitDetails((previous) => ({
+            ...previous,
+            [hash]: {
+              loading: false,
+              error: '',
+              detail: data.commit ?? null,
+              files,
+              patch,
+            },
+          }))
+        } finally {
+          commitRequestsRef.current.delete(hash)
         }
-        const patch = typeof data.patch === 'string' ? data.patch : ''
-        setCommitState({
-          loading: false,
-          error: '',
-          detail: data.commit ?? null,
-          diff: { patch, empty: patch === '' },
-        })
       }, [t])
+
+      const clearHoverTimer = useCallback(() => {
+        if (hoverTimerRef.current !== null) {
+          clearTimeout(hoverTimerRef.current)
+          hoverTimerRef.current = null
+        }
+      }, [])
+      const clearHoverHideTimer = useCallback(() => {
+        if (hoverHideTimerRef.current !== null) {
+          clearTimeout(hoverHideTimerRef.current)
+          hoverHideTimerRef.current = null
+        }
+      }, [])
+
+      /** Click a COMMITS row: toggle its inline changed-file list (the VS Code graph interaction). */
+      const toggleCommit = useCallback((commit) => {
+        clearHoverTimer()
+        clearHoverHideTimer()
+        setExpandedCommit((previous) => (previous === commit.hash ? '' : commit.hash))
+        setHoverCommit(null)
+        setHoverFile(null)
+        void loadCommitDetails(commit.hash)
+      }, [clearHoverHideTimer, clearHoverTimer, loadCommitDetails])
+
+      // Hover cards wait for hover-intent (HOVER_DELAY_MS) before showing: a pointer
+      // merely passing over the list must not flash a card. Leaving cancels the timer.
+      const hoverCommitRow = useCallback((hash, event) => {
+        clearHoverTimer()
+        clearHoverHideTimer()
+        setHoverFile(null)
+        const style = anchorStyleOf(event?.currentTarget ?? null)
+        hoverTimerRef.current = setTimeout(() => {
+          hoverTimerRef.current = null
+          setHoverCommit({ hash, style })
+          void loadCommitDetails(hash)
+        }, HOVER_DELAY_MS)
+      }, [anchorStyleOf, clearHoverHideTimer, clearHoverTimer, loadCommitDetails])
+      const leaveCommitRow = useCallback((hash) => {
+        clearHoverTimer()
+        setHoverCommit((previous) => (previous !== null && previous.hash === hash ? null : previous))
+      }, [clearHoverTimer])
+      // File diff preview lives in the main area: its right edge is docked to
+      // the left edge of the right Sidebar (right = innerWidth - sidebar.left),
+      // its vertical position follows the pointer's y (clamped to the viewport),
+      // and its max height is the fixed CSS cap (min(60vh, 480px)) so it scrolls.
+      const fileDiffStyleOf = useCallback((pointerY) => {
+        const root = panelRef.current
+        if (root === null || typeof window === 'undefined' || typeof window.innerWidth !== 'number') return {}
+        const rect = root.getBoundingClientRect()
+        const width = Math.min(760, Math.max(320, rect.left - 24))
+        const maxHeight = Math.min(480, window.innerHeight * 0.6)
+        const pointer = typeof pointerY === 'number' && Number.isFinite(pointerY) ? pointerY : rect.top + 24
+        const top = Math.min(Math.max(8, pointer - 24), Math.max(8, window.innerHeight - maxHeight - 12))
+        return {
+          right: Math.max(0, window.innerWidth - rect.left) + 'px',
+          width: width + 'px',
+          top: top + 'px',
+        }
+      }, [])
+
+      const hoverCommitFile = useCallback((hash, file, event) => {
+        clearHoverTimer()
+        clearHoverHideTimer()
+        setHoverCommit(null)
+        const pointerY = typeof event?.clientY === 'number' ? event.clientY : undefined
+        hoverTimerRef.current = setTimeout(() => {
+          hoverTimerRef.current = null
+          setHoverFile({ hash, path: file.path, style: fileDiffStyleOf(pointerY) })
+          void loadCommitDetails(hash)
+        }, FILE_HOVER_DELAY_MS)
+      }, [clearHoverHideTimer, clearHoverTimer, fileDiffStyleOf, loadCommitDetails])
+      const leaveCommitFile = useCallback(() => {
+        clearHoverTimer()
+        clearHoverHideTimer()
+        // Leave a grace window so the pointer can travel from the file row into
+        // the main-area diff card (to scroll it); entering the card cancels it.
+        hoverHideTimerRef.current = setTimeout(() => {
+          hoverHideTimerRef.current = null
+          setHoverFile(null)
+        }, HOVER_HIDE_DELAY_MS)
+      }, [clearHoverHideTimer, clearHoverTimer])
 
       const stageFile = useCallback((file) => { runOperation('stage', { paths: [file.path] }) }, [runOperation])
       const unstageFile = useCallback((file) => { runOperation('unstage', { paths: [file.path] }) }, [runOperation])
@@ -1730,7 +2001,13 @@ window.__ModuleLoader__.load({
             onToggle: setCommitsOpen,
             busy,
             action: commitsAction,
-            onOpen: openCommit,
+            onOpen: toggleCommit,
+            expandedCommit,
+            commitDetails,
+            onHoverCommit: hoverCommitRow,
+            onLeaveCommit: leaveCommitRow,
+            onHoverFile: hoverCommitFile,
+            onLeaveFile: leaveCommitFile,
             onMore: loadMoreCommits,
             onRefresh: () => runCommitsAction('refresh'),
             onFetch: () => runCommitsAction('fetch'),
@@ -1740,19 +2017,96 @@ window.__ModuleLoader__.load({
         )
       }
 
+      // ── hover cards (commits detail / per-file diff), width = the sidebar ─────
+      const hoverCommitEntry = hoverCommit === null ? undefined : commitDetails[hoverCommit.hash]
+      let hoverCommitCard = null
+      if (hoverCommit !== null) {
+        let content
+        if (hoverCommitEntry === undefined || hoverCommitEntry.loading === true) {
+          content = h('div', { className: 'dsc-hoverNote' }, t('commitDetail.loading'))
+        } else if (hoverCommitEntry.error !== '') {
+          content = h('div', { className: 'dsc-hoverNote', 'data-error': 'true' }, hoverCommitEntry.error)
+        } else if (hoverCommitEntry.detail === null || hoverCommitEntry.detail === undefined) {
+          content = h('div', { className: 'dsc-hoverNote' }, t('commitDetail.missing'))
+        } else {
+          const detail = hoverCommitEntry.detail
+          const when = detail.commitTime ?? detail.time
+          const files = Array.isArray(hoverCommitEntry.files) ? hoverCommitEntry.files : []
+          content = h(
+            'div',
+            { className: 'dsc-hoverCommit' },
+            h('div', { className: 'dsc-hoverSubject' }, detail.subject),
+            h('div', { className: 'dsc-hoverMetaLine' }, detail.author + (detail.email === undefined || detail.email === '' ? '' : ' <' + detail.email + '>')),
+            h('div', { className: 'dsc-hoverMetaLine' }, absoluteTime(when) + (relativeTime(when) === '' ? '' : ' · ' + relativeTime(when))),
+            h('div', { className: 'dsc-hoverMetaLine dsc-hoverHash' }, detail.shortHash),
+            typeof detail.stat === 'string' && detail.stat !== '' ? h('div', { className: 'dsc-hoverMetaLine' }, detail.stat) : null,
+            typeof detail.body === 'string' && detail.body !== '' ? h('pre', { className: 'dsc-hoverBody' }, detail.body) : null,
+            h('div', { className: 'dsc-hoverFilesTitle' }, t('commitDetail.files') + ' · ' + String(files.length)),
+            files.length === 0
+              ? h('div', { className: 'dsc-hoverNote' }, t('commitDetail.noFiles'))
+              : files.map((file, index) => h('div', { key: 'hover-file:' + index, className: 'dsc-hoverFile' },
+                h('span', { className: 'dsc-status', 'data-code': file.status }, file.status),
+                h('span', { className: 'dsc-hoverFilePath', title: file.path }, file.path))),
+          )
+        }
+        hoverCommitCard = h('div', { className: 'dsc-hoverCard', 'data-dsc-hover': 'commit', style: hoverCommit.style }, content)
+      }
+
+      let hoverFileCard = null
+      if (hoverFile !== null) {
+        const entry = commitDetails[hoverFile.hash]
+        let content
+        if (entry === undefined || entry.loading === true) {
+          content = h('div', { className: 'dsc-hoverNote' }, t('commitDetail.loading'))
+        } else if (entry.error !== '') {
+          content = h('div', { className: 'dsc-hoverNote', 'data-error': 'true' }, entry.error)
+        } else {
+          const index = (Array.isArray(entry.files) ? entry.files : []).findIndex((file) => file.path === hoverFile.path)
+          const sections = splitCommitPatch(entry.patch)
+          const patch = index >= 0 ? (sections[index] ?? '') : ''
+          content = h(
+            'div',
+            { className: 'dsc-hoverDiff' },
+            h('div', { className: 'dsc-hoverDiffPath', title: hoverFile.path }, hoverFile.path),
+            patch === ''
+              ? h('div', { className: 'dsc-hoverNote' }, t('diff.empty'))
+              : h(DiffPane, { t, state: { loading: false, error: '', diff: { patch, empty: false } } }),
+          )
+        }
+        hoverFileCard = h('div', {
+          className: 'dsc-hoverCard dsc-fileHoverCard',
+          'data-dsc-hover': 'file',
+          style: hoverFile.style,
+          onMouseEnter: () => clearHoverHideTimer(),
+          onMouseLeave: () => {
+            clearHoverHideTimer()
+            setHoverFile(null)
+          },
+        }, content)
+      }
+
       const footer = (error !== '' || notice !== '')
         ? h('div', { className: 'dsc-statusBar', 'data-tone': error !== '' ? 'error' : 'info' }, error !== '' ? error : notice)
         : null
 
+      const fileHoverPortal = hoverFileCard !== null
+        && ReactDOM !== null
+        && typeof ReactDOM.createPortal === 'function'
+        && typeof document !== 'undefined'
+        ? ReactDOM.createPortal(hoverFileCard, document.body)
+        : hoverFileCard
+
       return h(
         'div',
-        { className: panelClass, 'data-dsc-panel': PANEL_ID },
+        { className: panelClass, 'data-dsc-panel': PANEL_ID, ref: panelRef },
         styleTag,
         worktreeRows === null
           ? null
           : h('div', { className: 'dsc-header' }, worktreeRows),
         h('div', { className: 'dsc-main' }, body),
         footer,
+        hoverCommitCard,
+        fileHoverPortal,
       )
     }
 
@@ -1823,7 +2177,27 @@ window.__ModuleLoader__.load({
 .dsc-commitGraph{flex:none;display:block;overflow:visible}
 .dsc-commitSubject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsc-commitTime{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#8c959f);white-space:nowrap}
-.dsc-commitDaySep{height:0;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin:4px 2px}
+".dsc-commitDaySep{height:0;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));margin:4px 2px}
+.dsc-commitRowOpen{background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04))}
+.dsc-commitFiles{display:flex;flex-direction:column;padding:0 0 4px 22px}
+.dsc-commitFile{display:flex;align-items:center;gap:6px;min-height:22px;padding:1px 6px;border-radius:var(--dsw-radius-sm,4px);font-size:12px;cursor:pointer}
+.dsc-commitFile:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.dsc-commitFilePath{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-commitFileOld{flex:none;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px}
+.dsc-commitFilesNote{padding:1px 6px;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+.dsc-commitFilesNote[data-error="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-hoverCard{position:absolute;left:0;right:0;z-index:30;box-sizing:border-box;max-height:62%;overflow:hidden;padding:8px 10px;border:.5px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none;font-size:12px;line-height:1.5}
+.dsc-hoverSubject{font-weight:600;margin-bottom:2px}
+.dsc-hoverMetaLine{color:var(--dsw-alias-label-secondary,#57606a);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-hoverHash{font-family:var(--dsh-code-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:11px}
+.dsc-hoverBody{margin:4px 0;padding:4px 6px;border-radius:4px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));font:inherit;white-space:pre-wrap}
+.dsc-hoverFilesTitle{margin-top:6px;padding-top:4px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,#57606a)}
+.dsc-hoverFile{display:flex;align-items:center;gap:6px;font-size:12px}
+.dsc-hoverFilePath{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-hoverNote{padding:2px 0;color:var(--dsw-alias-label-tertiary,#8c959f);font-size:12px}
+.dsc-hoverNote[data-error="true"]{color:var(--dsw-alias-state-error-primary,#cf222e)}
+.dsc-hoverDiffPath{font-weight:600;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsc-fileHoverCard{position:fixed;left:auto;right:auto;z-index:60;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;max-height:min(60vh,480px)}
 .dsc-refs{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:55%;overflow:hidden}
 .dsc-ref{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;padding:0 5px;border:none;border-radius:999px;font-size:10px;line-height:14px;background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.06));color:var(--dsw-alias-label-secondary,#57606a)}
 .dsc-ref svg{flex:none}

@@ -529,14 +529,25 @@ export async function readCommitDetail(root, hash, options = {}) {
   const commit = parseCommitMeta(meta.stdout)
   if (commit === null) return { ok: false, error: '无法解析提交信息' }
 
+  // `-m --first-parent` makes a merge commit describe what it brought onto
+  // the checked-out line (a plain `git show <merge>` prints no diff at all).
+  const statuses = await runGit(
+    root,
+    ['show', '-m', '--first-parent', '--no-color', '--name-status', '-z', '--find-renames', '--format=', ref],
+    { timeoutMs },
+  )
+  if (statuses.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(statuses.stderr) }
+  if (statuses.code !== 0) return { ok: false, error: trimDetail(statuses.stderr) || '读取提交文件失败' }
+  const files = parseCommitFileStatus(statuses.stdout)
+
   const patch = await runGit(
     root,
-    ['show', '--no-color', '--no-ext-diff', '--unified=3', '--format=', '--patch', ref],
+    ['show', '-m', '--first-parent', '--no-color', '--no-ext-diff', '--unified=3', '--format=', '--patch', ref],
     { timeoutMs },
   )
   if (patch.failed) return { ok: false, error: 'Git 不可用：' + trimDetail(patch.stderr) }
   if (patch.code !== 0) return { ok: false, error: trimDetail(patch.stderr) || '读取提交差异失败' }
-  return { ok: true, commit, patch: truncate(patch.stdout, maxBytes) }
+  return { ok: true, commit, files, patch: truncate(patch.stdout, maxBytes) }
 }
 
 /** Badge order of VS Code's history item refs: current branch, other local branches, remotes, tags. */
@@ -608,6 +619,35 @@ export function parseCommitLog(text) {
     })
   }
   return commits
+}
+
+/**
+ * Parse `git show --name-status -z` into the changed-file rows the COMMITS
+ * expansion and its hover detail show, in the same order as the patch sections.
+ *
+ * @param {string} text NUL-separated status/path tokens
+ * @returns {{ status: string, path: string, oldPath?: string }[]}
+ */
+export function parseCommitFileStatus(text) {
+  const tokens = String(text ?? '').split('\0')
+  const files = []
+  let index = 0
+  while (index < tokens.length) {
+    const code = tokens[index++]
+    if (code === '') continue
+    const status = code[0]
+    if (status === 'R' || status === 'C') {
+      const oldPath = tokens[index++]
+      const path = tokens[index++]
+      if (path === undefined) break
+      files.push({ status, path, oldPath })
+    } else {
+      const path = tokens[index++]
+      if (path === undefined) break
+      files.push({ status, path })
+    }
+  }
+  return files
 }
 
 /**
