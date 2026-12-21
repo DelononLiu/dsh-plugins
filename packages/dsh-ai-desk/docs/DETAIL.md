@@ -31,7 +31,7 @@
 
 - 未归属会话：项目列表后显示「未归属会话 N」；头部是项目行同款的 `dadp-row dadp-projectRow dadp-unassignedHeader`（`IconLayersOutlineRegular`，hover 折叠三角、整行点击），`.dadp-unassigned` 不带 border-top，默认折叠（`unassignedCollapsed`，localStorage `dsh.aiDesk.collapsedUnassigned` 缺省视为折叠；搜索激活时临时展开显示匹配）。展开后来源是 `availableSessionIds`（未绑定、非归档、非空白、按 updatedAt 倒序 ≤50），行点击 `uiWorkspace.openSession`，hover 的链接按钮调用 `openTaskPicker(sessionId)`；搜索同步过滤未归属会话标题。
 - 归档/恢复：项目、任务、子任务菜单写 `archiveProject/restoreProject/archiveTask/restoreTask`；`archivedAt` 非 null 默认隐藏（项目归档整棵隐藏；根任务归档连带隐藏其子任务），底部「已归档（N）」toggle 可显示为 `.dadp-archivedRow` 变淡 + 已归档标签；进度只统计非归档节点（含父归档的子树不计）。
-- 运行态：`runtimeOf(sessionId)` 从 `ctx.get('uiSession')?.sessionStatus` 的 `getSnapshot()` + `subscribe` 读取（fallback `sessions[].running`；client `inject` 需同时声明 `uiSession` 与 `uiSession.sessionStatus`，否则渲染直接抛错）。`kind === 'running'` 时任务/子任务左侧 `.dadp-leadBase` 用 `IconLoadingOutlineRegular`（16px）+ `.dadp-leadSpin` 的蓝色 spinner 替换用户状态方框，`renderRuntimeBadge(sessionId, true)` 不再输出右侧「运行中」文字（`status` 不写，只读视觉态）；运行结束恢复原状态图标。其它 `pendingInteraction`（等待审批/回答/确认）、上次执行失败、有新回复仍经 `renderRuntimeBadge(sessionId)` 作右侧文字徽标；未归属会话的运行中徽标保留。
+- 运行态：`runtimeOf(sessionId)` 从 `ctx.get('uiSession')?.sessionStatus` 的 `getSnapshot()` + `subscribe` 读取（fallback `sessions[].running`；client `inject` 需同时声明 `uiSession` 与 `uiSession.sessionStatus`，否则渲染直接抛错）。返回 `{kind, state, label}`：`pending` → `warning`、`running` → `ongoing`、`failed` → `error`、`unread` → `done`。四种运行态都渲染官方 `StateDot` 并占据左侧槽：任务/子任务替换 `.dadp-leadBase` 的用户状态方框，主对话替换 `IconNewChatOutlineRegular`，未归属会话替换气泡；无运行态时恢复原图标。`StateDot` 不传 `size`（`ongoing` 默认 14px，其余 10px），状态不写 `status`；`title` 和 `.dadp-srOnly` 保留文案。右侧 `.dadp-runtime*` 文字徽标已移除。
 - 菜单重排：项目 = 新建任务 / 重命名 / 编辑项目信息… / 分隔 / 归档/恢复 / 删除；根任务 = 下一步状态 / 新建子任务 / 重命名 / 编辑任务信息… / 分隔 / 会话动作 / 移动到项目 / 分隔 / 归档/恢复 / 删除；子任务同而去掉新建子任务与移动到项目。**任务菜单不再有「打开会话」**（点行即可，工作台详情仍有按钮）；会话动作按 `hasSession` 显示：**有会话时只有「解除会话关联」**；解除后变成未绑定，才显示「绑定已有会话」。点击任务行本身就是新建并绑定（`openTaskSession` → `createNewSession`），菜单不再重复提供「新建会话并绑定…」。换绑有意是两步（先解除再点任务行/选择已有会话），菜单不再直接提供更换会话。`编辑…信息` 通过 `ctx.get('layout').selectPanel(PANEL_ID)` 切到工作台，并触发 `dsh-ai-desk:open-workbench-target`（detail `{kind:'project'|'task',id}`；模块级 pending target 兜底首次挂载）定位对应项目/任务详情编辑页。工作台的数据视图与项目区一致过滤已归档节点；归档/恢复开关只在项目区。
 
 - 任务置顶与 focus 置顶区共存：`dsh-focus-session` 的 `PinnedStrip` 仍是置顶区 owner（会话 `pinned` 列表不动）；新增可选 deps `getPinnedTasks/subscribePinnedTasks/openTask/unpinTask`。focus index 从 `GET /api/dsh-ai-desk/state` 读取 `pinnedAt`（并监听 `dsh-ai-desk:state-changed`，初始 load 失败即视为未装 ai-desk）；排序按 `pinnedAt` 倒序，过滤归档（含父归档/所属项目归档）。同一 `data-dsh-pinned-list` 里 session 行先、task 行后（`data-dsh-pinned-task-row` 独立于 `data-dsh-pinned-row`，不参与编号/拖拽）；task 行用 `data-dsh-pinned-task-state` 三态方块（绑定会话运行中时换成项目区同款转圈，`data-state="running"`）+ 标题 + `data-dsh-pinned-task-project`，复用 ⋯ 菜单按钮（打开任务 / 从置顶区移除）。任务行点击（以及 Enter/Space）派发 `dsh-ai-desk:open-task`（detail.taskId），ai-desk ProjectsSection 监听后调用 `openTaskSession`（未绑定任务仍新建会话 + 上下文草稿）。focus 的「从置顶区移除」POST `unpinTask` 后把返回 state 通过 `dsh-ai-desk:state-changed` 发给 ai-desk UI；不写官方 session pin/settings。
@@ -41,7 +41,7 @@
 ## 没做 / 边界
 
 - 不是默认首页：启动/新会话仍走官方原流程。
-- 工作台没有 Markdown 预览、批量操作或排序；导航有搜索与状态筛选。工作台的任务行/详情没有会话运行态显示（运行态 spinner 只在项目区）。
+- 工作台没有 Markdown 预览、批量操作或排序；导航有搜索与状态筛选。工作台的任务行/详情没有会话运行态显示（运行态 `StateDot` 只在项目区）。
 - 不改官方 `sidebar.workspaces`（工作区浏览器）：它照旧渲染；同一会话会同时出现在项目区（任务下）与官方工作区列表里，是同一对象的两个入口。
 - 项目区没有改写工作区 registry，也不改变会话的 cwd / 权限边界。
 - 临时会话仍从官方工作区列表进入，不在项目区。

@@ -30,7 +30,6 @@ window.__ModuleLoader__.load({
       IconFolderOpenRegular,
       IconGlobeOutlineRegular,
       IconLayersOutlineRegular,
-      IconLoadingOutlineRegular,
       IconLinkOutlineRegular,
       IconNewChatOutlineRegular,
       IconAppsAddOutlineRegular,
@@ -39,6 +38,7 @@ window.__ModuleLoader__.load({
       IconTrashOutlineRegular,
       IconTriangleRightFillRegular,
       IconUnarchiveOutlineRegular,
+      StateDot,
       useRowDragPreview,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const { useEffect, useLayoutEffect, useReducer, useRef, useState } = React
@@ -353,17 +353,7 @@ window.__ModuleLoader__.load({
 .dadp-dragPreview{margin:0;border-radius:var(--dsw-radius-md,6px);overflow:hidden;background:var(--dsw-specific-sidebar-fill,#fff)}
 [data-dsh-ai-desk-projects] .dadp-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-selected{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-[data-dsh-ai-desk-projects] .dadp-runtime{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:16px;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8c959f)}
-[data-dsh-ai-desk-projects] .dadp-runtimeDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
-[data-dsh-ai-desk-projects] .dadp-runtimeSpin{display:inline-flex;animation:dadpSpin 1.2s linear infinite}
-[data-dsh-ai-desk-projects] .dadp-leadSpin{display:inline-flex;animation:dadpSpin 1.2s linear infinite}
 [data-dsh-ai-desk-projects] .dadp-srOnly{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-[data-dsh-ai-desk-projects] .dadp-runtime-running{color:var(--dsw-alias-state-business-primary,#0969da)}
-[data-dsh-ai-desk-projects] .dadp-runtime-pending{color:var(--dsw-alias-state-warn-primary,#9a6700)}
-[data-dsh-ai-desk-projects] .dadp-runtime-failed{color:var(--dsw-alias-state-error-primary,#cf222e)}
-[data-dsh-ai-desk-projects] .dadp-runtime-unread{color:var(--dsw-alias-state-business-primary,#0969da)}
-@keyframes dadpSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){[data-dsh-ai-desk-projects] .dadp-runtimeSpin,[data-dsh-ai-desk-projects] .dadp-leadSpin{animation:none}}
 [data-dsh-ai-desk-projects] .dadp-archivedTag{flex:none;padding:1px 5px;border-radius:var(--dsw-radius-sm,4px);background:var(--dsw-alias-bg-module-platform,rgba(0,0,0,.04));color:var(--dsw-alias-label-tertiary,#8c959f);font-size:11px;line-height:16px}
 [data-dsh-ai-desk-projects] .dadp-row.dadp-archivedRow{opacity:.55}
 [data-dsh-ai-desk-projects] .dadp-archivedToggle{display:inline-flex;align-items:center;gap:5px;margin:8px 0 4px;padding:2px 6px 2px var(--dsh-sidebar-row-padding,12px);border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#8c959f);font:inherit;font-size:12px;line-height:20px;cursor:pointer}
@@ -805,7 +795,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         .slice(0, 50)
       // Runtime state stays separate from the user-owned task status: these
       // facts come from the official session-status service (or the list's
-      // running fallback) and are shown as a small secondary badge.
+      // running fallback) and use the official StateDot in each row's leading slot.
       const sessionStatusService = ctx.get('uiSession')?.sessionStatus
       const sessionStatusMap = typeof sessionStatusService?.getSnapshot === 'function'
         ? sessionStatusService.getSnapshot()
@@ -821,11 +811,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         if (sessionId === null) return null
         const status = sessionStatusMap?.get(sessionId)
         if (status?.pendingInteraction !== undefined && status?.pendingInteraction !== null) {
-          return { kind: 'pending', label: pendingLabelOf(status.pendingInteraction.kind) }
+          return { kind: 'pending', state: 'warning', label: pendingLabelOf(status.pendingInteraction.kind) }
         }
-        if (status?.running === true || sessions[sessionId]?.running === true) return { kind: 'running', label: '运行中' }
-        if (status?.completionFailed === true) return { kind: 'failed', label: '上次执行失败' }
-        if (status?.completionUnread === true) return { kind: 'unread', label: '有新回复' }
+        if (status?.running === true || sessions[sessionId]?.running === true) return { kind: 'running', state: 'ongoing', label: '运行中' }
+        if (status?.completionFailed === true) return { kind: 'failed', state: 'error', label: '上次执行失败' }
+        if (status?.completionUnread === true) return { kind: 'unread', state: 'done', label: '有新回复' }
         return null
       }
 
@@ -1721,28 +1711,11 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         ))
       }
 
-      const renderRuntimeBadge = (sessionId, hideRunning = false) => {
-        const runtime = runtimeOf(sessionId)
-        if (runtime === null) return null
-        if (hideRunning && runtime.kind === 'running') return null
-        return h(
-          'span',
-          { className: 'dadp-runtime dadp-runtime-' + runtime.kind, title: runtime.label },
-          runtime.kind === 'running'
-            ? h('span', { className: 'dadp-runtimeSpin', 'aria-hidden': true }, h(IconLoadingOutlineRegular, { size: 12 }))
-            : h('span', { className: 'dadp-runtimeDot', 'aria-hidden': true }),
-          h('span', null, runtime.label),
-        )
-      }
-
-      // A task-row running session is not another right-side badge: it takes
-      // over the single 16px leading status slot (the same place as the user
-      // status square), then gives that slot back when it stops. Pending /
-      // failed / unread remain secondary text badges.
-      const renderTaskLeadGlyph = (status, statusMeta, running) => {
-        if (running) {
-          return h('span', { className: 'dadp-leadSpin', 'aria-hidden': true }, h(IconLoadingOutlineRegular, { size: 16 }))
-        }
+      // The official workspace session list lets a live status take over the
+      // leading slot; project rows reuse the same StateDot states. The task
+      // status square / conversation glyph returns only when no runtime state exists.
+      const renderTaskLeadGlyph = (status, statusMeta, runtime) => {
+        if (runtime !== null) return h(StateDot, { state: runtime.state })
         return h(statusMeta.icon, { status, 'aria-hidden': true })
       }
 
@@ -1753,6 +1726,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const selected = mainSessionId !== null && mainSessionId === selectedSessionId
         const open = () => openMainSession(project)
         const title = mainSessionId === null ? '主对话' : `主对话 · ${titleOf(mainSessionId)}`
+        const runtime = mainSessionId === null ? null : runtimeOf(mainSessionId)
         return h(
           'div',
           {
@@ -1762,13 +1736,17 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             tabIndex: 0,
             'aria-label': mainSessionId === null ? '开始项目主对话' : '打开项目主对话',
             'aria-selected': selected,
-            title,
+            title: runtime === null ? title : `${title} · ${runtime.label}`,
             onClick: open,
             onKeyDown: (event) => activateRowKey(event, open),
           },
-          h('span', { className: 'dadp-lead', 'aria-hidden': true }, h(IconNewChatOutlineRegular, { size: 16 })),
+          h(
+            'span',
+            { className: 'dadp-lead', 'aria-hidden': true, title: runtime === null ? undefined : runtime.label },
+            runtime === null ? h(IconNewChatOutlineRegular, { size: 16 }) : h(StateDot, { state: runtime.state }),
+          ),
           h('span', { className: 'dadp-name' }, '主对话'),
-          renderRuntimeBadge(mainSessionId),
+          runtime === null ? null : h('span', { className: 'dadp-srOnly' }, runtime.label),
         )
       }
 
@@ -1779,8 +1757,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const menuOpen = rowMenu !== null && rowMenu.kind === 'task' && rowMenu.id === task.id
         const status = taskStatusOf(task)
         const statusMeta = TASK_STATUS_META[status]
-        const running = sessionId !== null && runtimeOf(sessionId)?.kind === 'running'
-        const leadColor = running ? TASK_STATUS_META.doing.color : statusMeta.color
+        const runtime = sessionId === null ? null : runtimeOf(sessionId)
         const selected = highlightedTaskId !== null
           ? task.id === highlightedTaskId
           : sessionId !== null && sessionId === selectedSessionId
@@ -1812,14 +1789,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               'span',
               {
                 className: 'dadp-lead',
-                style: { color: leadColor },
-                title: running ? `会话运行中 · 任务状态：${statusMeta.label}` : undefined,
+                style: runtime === null ? { color: statusMeta.color } : undefined,
+                title: runtime === null ? undefined : `会话${runtime.label} · 任务状态：${statusMeta.label}`,
               },
-              h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, running)),
+              h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, runtime)),
             ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
-            running ? h('span', { className: 'dadp-srOnly' }, `会话运行中（任务状态：${statusMeta.label}）`) : null,
-            renderRuntimeBadge(sessionId, true),
+            runtime === null ? null : h('span', { className: 'dadp-srOnly' }, `会话${runtime.label}（任务状态：${statusMeta.label}）`),
             isTaskArchived(task) ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
@@ -1853,8 +1829,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
         const addingSubtask = editing !== null && editing.kind === 'subtask' && editing.parentTaskId === task.id
         const status = taskStatusOf(task)
         const statusMeta = TASK_STATUS_META[status]
-        const running = sessionId !== null && runtimeOf(sessionId)?.kind === 'running'
-        const leadColor = running ? TASK_STATUS_META.doing.color : statusMeta.color
+        const runtime = sessionId === null ? null : runtimeOf(sessionId)
         const selected = highlightedTaskId !== null
           ? task.id === highlightedTaskId
           : sessionId !== null && sessionId === selectedSessionId
@@ -1889,13 +1864,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 {
                   type: 'button',
                   className: 'dadp-lead dadp-leadButton',
-                  style: { color: leadColor },
-                  title: running ? `会话运行中 · 任务状态：${statusMeta.label}` : undefined,
+                  style: runtime === null ? { color: statusMeta.color } : undefined,
+                  title: runtime === null ? undefined : `会话${runtime.label} · 任务状态：${statusMeta.label}`,
                   'aria-label': (isOpen ? '收起' : '展开') + `「${task.title}」的子任务`,
                   'aria-expanded': isOpen,
                   onClick: (event) => { event.stopPropagation(); toggleSubtasks(task.id) },
                 },
-                h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, running)),
+                h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, runtime)),
                 h('span', { className: 'dadp-leadArrow' }, h(IconTriangleRightFillRegular, {
                   className: isOpen ? 'dadp-arrowOpen' : undefined,
                   'aria-hidden': true,
@@ -1905,14 +1880,13 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
                 'span',
                 {
                   className: 'dadp-lead',
-                  style: { color: leadColor },
-                  title: running ? `会话运行中 · 任务状态：${statusMeta.label}` : undefined,
+                  style: runtime === null ? { color: statusMeta.color } : undefined,
+                  title: runtime === null ? undefined : `会话${runtime.label} · 任务状态：${statusMeta.label}`,
                 },
-                h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, running)),
+                h('span', { className: 'dadp-leadBase' }, renderTaskLeadGlyph(status, statusMeta, runtime)),
               ),
             h('span', { className: 'dadp-name', title: sessionId === null ? task.title : `${task.title} · 会话：${sessionTitle}` }, task.title),
-            running ? h('span', { className: 'dadp-srOnly' }, `会话运行中（任务状态：${statusMeta.label}）`) : null,
-            renderRuntimeBadge(sessionId, true),
+            runtime === null ? null : h('span', { className: 'dadp-srOnly' }, `会话${runtime.label}（任务状态：${statusMeta.label}）`),
             isTaskArchived(task) ? h('span', { className: 'dadp-archivedTag' }, '已归档') : null,
             h(
               'span',
@@ -2102,6 +2076,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           collapsed ? null : visibleUnassignedIds.map((sessionId) => {
             const title = titleOf(sessionId)
             const workspace = workspaceOf(sessionId)
+            const runtime = runtimeOf(sessionId)
             const open = () => { ctx.uiWorkspace.openSession(sessionId) }
             return h(
               'div',
@@ -2116,18 +2091,24 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
               },
               h(
                 'span',
-                { className: 'dadp-unassignedGlyph', 'aria-hidden': true },
-                h(
-                  'svg',
-                  {
-                    width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-                    strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false,
-                  },
-                  h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
-                ),
+                {
+                  className: 'dadp-unassignedGlyph',
+                  'aria-hidden': true,
+                  title: runtime === null ? undefined : runtime.label,
+                },
+                runtime === null
+                  ? h(
+                    'svg',
+                    {
+                      width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                      strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false,
+                    },
+                    h('path', { d: 'M2.6 3.4h10.8v6.6H8.3L5.7 12.2v-2.2H2.6z' }),
+                  )
+                  : h(StateDot, { state: runtime.state }),
               ),
               h('span', { className: 'dadp-name', title }, title),
-              renderRuntimeBadge(sessionId),
+              runtime === null ? null : h('span', { className: 'dadp-srOnly' }, runtime.label),
               workspace === '' ? null : h(
                 'span',
                 { className: 'dadp-resting' },

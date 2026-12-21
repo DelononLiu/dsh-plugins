@@ -65,12 +65,16 @@ test('unassigned group has a project-icon collapsible header, collapsed by defau
   assert.match(source, /window\.localStorage\.getItem\(key\) !== '0'/u)
 })
 
-test('task rows show official session runtime state separately from task status', () => {
+test('project rows use the official StateDot for session runtime state', () => {
   assert.match(source, /ctx\.get\('uiSession'\)\?\.sessionStatus/u)
   assert.match(source, /pendingInteraction/u)
   assert.match(source, /completionUnread/u)
-  assert.match(source, /renderRuntimeBadge\(sessionId\)/u)
-  assert.match(source, /dadp-runtime-/u)
+  assert.match(source, /\bStateDot,/u)
+  assert.match(source, /state: 'ongoing'/u)
+  assert.match(source, /state: 'warning'/u)
+  assert.match(source, /state: 'error'/u)
+  assert.match(source, /state: 'done'/u)
+  assert.doesNotMatch(source, /renderRuntimeBadge|dadp-runtime-|IconLoadingOutlineRegular|dadp-leadSpin/u)
   assert.match(source, /inject: \[.*'uiSession', 'uiSession\.sessionStatus'\]/u)
 })
 
@@ -86,20 +90,25 @@ test('project/task menus include workbench edit links but no redundant open-sess
   assert.match(source, /openWorkbench\(\{ kind: 'task', id: task\.id \}\)/u)
 })
 
-test('a running session takes over the task leading status slot instead of adding right-side text', () => {
-  assert.match(source, /runtimeOf\(sessionId\)\?\.kind === 'running'/u)
-  assert.match(source, /const renderTaskLeadGlyph = \(status, statusMeta, running\) =>/u)
-  assert.match(source, /IconLoadingOutlineRegular, \{ size: 16 \}/u)
-  assert.match(source, /className: 'dadp-leadSpin'/u)
-  assert.match(source, /if \(hideRunning && runtime\.kind === 'running'\) return null/u)
-  assert.equal((source.match(/renderRuntimeBadge\(sessionId, true\)/gu) ?? []).length, 2)
-  assert.match(source, /h\('span', \{ className: 'dadp-srOnly' \}, `会话运行中（任务状态：\$\{statusMeta\.label\}）`\)/u)
+test('runtime StateDot takes over the task leading slot; task status returns when idle', () => {
+  assert.match(source, /const renderTaskLeadGlyph = \(status, statusMeta, runtime\) =>/u)
+  assert.match(source, /if \(runtime !== null\) return h\(StateDot, \{ state: runtime\.state \}\)/u)
+  assert.match(source, /return h\(statusMeta\.icon, \{ status, 'aria-hidden': true \}\)/u)
+  assert.match(source, /const runtime = sessionId === null \? null : runtimeOf\(sessionId\)/u)
+  assert.match(source, /renderTaskLeadGlyph\(status, statusMeta, runtime\)/u)
+  assert.match(source, /会话\$\{runtime\.label\}（任务状态：\$\{statusMeta\.label\}）/u)
+  assert.equal((source.match(/renderTaskLeadGlyph\(status, statusMeta, runtime\)/gu) ?? []).length, 3)
 })
 
-test('non-running runtime states stay as right-side badges; unassigned sessions keep running text', () => {
-  assert.match(source, /renderRuntimeBadge\(sessionId\),/u)
+test('main conversation and unassigned sessions show runtime StateDot in the leading slot without right-side badges', () => {
+  assert.match(source, /const runtime = mainSessionId === null \? null : runtimeOf\(mainSessionId\)/u)
+  assert.match(source, /const runtime = runtimeOf\(sessionId\)/u)
+  assert.match(source, /runtime === null \? h\(IconNewChatOutlineRegular, \{ size: 16 \}\) : h\(StateDot, \{ state: runtime\.state \}\)/u)
+  assert.equal((source.match(/h\(StateDot, \{ state: runtime\.state \}\)/gu) ?? []).length, 3)
+  assert.match(source, /runtime === null \? null : h\('span', \{ className: 'dadp-srOnly' \}, runtime\.label\)/u)
   assert.match(source, /等待审批/u)
   assert.match(source, /completionUnread/u)
+  assert.doesNotMatch(source, /renderRuntimeBadge|className: 'dadp-runtime/u)
 })
 
 test('row menu placement measures the rendered menu instead of fixed height guesses', () => {
