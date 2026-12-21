@@ -227,3 +227,36 @@ test('linkedSessionIds also excludes the project main conversation from 未归�
   assert.match(block, /project\.mainSessionId/u)
   assert.match(block, /linkedSessionIds\.add\(project\.mainSessionId\)/u)
 })
+
+test('project editor has a focused header, context area, task stats and structured danger section', () => {
+  for (const marker of [
+    'dadw-projectHead',
+    'dadw-projectKind',
+    'dadw-projectProgressBlock',
+    'dadw-projectLayout',
+    'dadw-projectContextInput',
+    'dadw-projectCharCount',
+    'dadw-projectCounts',
+    'dadw-projectSummary',
+    'dadw-projectDanger',
+  ]) assert.ok(source.includes(marker), 'project editor marker missing: ' + marker)
+  assert.match(source, /const dirtyContext = projectDraft !== \(project\.context \?\? ''\)/u)
+  assert.match(source, /disabled: busy \|\| !dirtyContext/u)
+  assert.match(source, /projectDraft\.length === 0 \? '未填写'/u)
+  assert.match(source, /名称不能为空/u)
+})
+
+test('task editor skips the redundant breadcrumb, display title and three-status control row', () => {
+  const start = source.indexOf('      const renderTask = (task) => {')
+  const end = source.indexOf('      if (loading) {', start)
+  assert.ok(start >= 0 && end > start, 'renderTask block not found')
+  const taskRender = source.slice(start, end)
+  assert.doesNotMatch(taskRender, /dadw-editorHead|dadw-statusPicker|dadw-statusOption/u)
+  assert.doesNotMatch(taskRender, /TASK_STATUS_ORDER\.map/u)
+  assert.doesNotMatch(source, /const changeTaskStatus = async/u)
+  assert.match(taskRender, /'任务名称'/u)
+  assert.match(taskRender, /'任务目标'/u)
+  assert.match(taskRender, /'验收标准'/u)
+  assert.match(taskRender, /'保存任务上下文'/u)
+  assert.match(taskRender, /'绑定会话'/u)
+})
