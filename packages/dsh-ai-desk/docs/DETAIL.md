@@ -3,13 +3,13 @@
 ## 已做
 
 - 左侧栏 `sidebar.panellist` 顶层入口：工作台（`id: ai-desk`、`order: -100`）。
-- `main` 插槽的工作台页面（`key: ai-desk`）：项目/任务总览 + 项目详情 + 任务详情（见下）。
+- `main` 插槽的工作台页面（`key: ai-desk`）：常驻 **master–detail** 双栏（左侧项目/任务导航 + 右侧选中项编辑器），不再有独立的「总览 / 项目详情 / 任务详情」页面。
 - **工作台**（`WorkbenchPage` -> `WorkbenchView`，`main` slot）
   - 读 `/api/dsh-ai-desk/state`；写 `/action`；同时监听/派发 `window` event `dsh-ai-desk:state-changed`（与侧栏项目区共享最新 state，写后不刷新）。
-  - 总览：项目/任务/状态计数，状态筛选（全部/待办/进行中/已完成），项目卡片（进度条、`context` 摘要、任务列表），新建项目输入。
-  - 项目详情：`setProjectContext` 编辑项目背景（textarea）、`renameProject` 改名称、`createTask` 新建任务、展开任务列表（子任务缩进）、`deleteProject` 删除确认。
-  - 任务详情：三个状态按钮直接 `setTaskStatus`；`renameTask`；`setTaskContext` 编辑 `goal` / `context` / `acceptance`；绑定会话标题 + `uiWorkspace.openSession` 打开会话；根任务用 `moveTask` 移动到项目；子任务链接；`deleteTask` 确认。
-  - 标题/名称按当前 state 派生；编辑中的 textarea/input 用本地 draft；错误显示页面顶部；删除是简单确认弹窗。
+  - 选择模型：`view` 为 `null | {kind: 'task'|'project', id}`。state 至少加载一次后，如无有效选择则按「当前主视图会话对应的任务 → 上次选择（`localStorage` `dsh.aiDesk.workbenchSelection`）→ 第一个任务 → 第一个项目」选一个；失效/被删的选择同样回退。`openTask` / `openProject` 写选择并初始化草稿；不切官方主视图、不打开会话。
+  - 左侧 `renderNav`：搜索框（`searchQuery`，按项目名/任务标题过滤）、状态筛选（全部 / 待办 / 进行中 / 已完成 + counts）、按项目分组；项目标题行（`openProject`）显示 `done/total`，`＋` 显示该项目的 `newTaskProjectId` 内联输入（`createTask` 成功后直接 `openTask` 新任务）；任务/子任务行点击即 `openTask`（`dadw-navTaskSelected` 高亮 + `aria-current`）；底部新建项目输入。搜索/筛选只过滤导航，不清空右侧正在编辑的选择。
+  - 右侧 `renderTask` / `renderProject`：不再是页面跳转，直接渲染选中项。任务 = 状态按钮（`setTaskStatus`）+ `renameTask` 名称 + `setTaskContext` goal/context/acceptance + 会话显示/打开 + `moveTask` 迁移 + 子任务列表 + `deleteTask`；项目 = `setProjectContext` 背景 + `renameProject` 名称 + 进度 + `deleteProject`。两栏 `.dadw-work`；窄窗口退化为上下堆叠。
+  - 顶部：`dadw-topbar` 标题 + 紧凑 stats（项目/任务/进行中/已完成）；错误/notice 仍显示在顶部。所有字段仍用本地 draft，保存成功用 response state 回填 trim 值。删除仍是确认弹窗（Esc/遮罩取消）。
 - **项目区**：插在官方 `工作区` 浏览器之前（`data-dsh-ai-desk-projects`）。
   - 树：项目 → 任务 →（可选）子任务；每个任务/子任务最多绑一个 `sessionId`，**不单独渲染会话行**。工作区仍由 `session.cwd` 派生，但任务/子任务名字后不显示工作区（避免噪声；选会话下拉里还用 `workspaceOf` 标注）。
   - 图标/交互对齐官方工作区：项目行叠层 `IconLayersOutlineRegular`；任务/子任务行左侧是**自绘 16px 圆角方框状态图标**：待办灰色空框、进行中蓝色空框（10% 蓝色底）、已完成绿色实心方框 + 白勾；有子任务的根任务 hover 行首换成官方 `IconTriangleRightFillRegular`（16px lead 槽、展开时 rotate 90°），只有这个箭头负责展开/收起子任务。任务状态用 `⋯` 菜单的单个「下一步」动作切换：待办→标记为进行中、进行中→标记为已完成、已完成→重新打开（待办）；默认 todo。
@@ -39,7 +39,7 @@
 ## 没做 / 边界
 
 - 不是默认首页：启动/新会话仍走官方原流程。
-- 工作台没有 Markdown 预览、独立搜索、批量操作或排序；项目/任务的总览内容不含运行态视图（会话运行态以后接入）。
+- 工作台没有 Markdown 预览、批量操作或排序；导航有搜索与状态筛选。工作台的任务行/详情没有会话运行态显示（运行态 spinner 只在项目区）。
 - 不改官方 `sidebar.workspaces`（工作区浏览器）：它照旧渲染；同一会话会同时出现在项目区（任务下）与官方工作区列表里，是同一对象的两个入口。
 - 项目区没有改写工作区 registry，也不改变会话的 cwd / 权限边界。
 - 临时会话仍从官方工作区列表进入，不在项目区。
@@ -49,7 +49,7 @@
 
 | 机制 | 用途 |
 | --- | --- |
-| `sidebar.panellist` / `main` slot | 工作台入口与总览/管理页 |
+| `sidebar.panellist` / `main` slot | 工作台入口与双栏管理页 |
 | DOM 注入（同 dsh-focus-session 的 `regionArea` 座位） | 在官方工作区浏览器前插入项目区；官方没有第二个区块的 seat |
 | `ctx.sessions.list`、`ctx.workspaces.list` 快照 | 会话标题、cwd → 工作区标题、订阅 rerender |
 | `ctx.uiWorkspace.openSession` | 打开会话（与官方会话行同一入口） |

@@ -30,7 +30,7 @@ test('task draft prompt composes project context and task goal/context/acceptanc
   assert.match(source, /【验收标准】/u)
 })
 
-test('workbench exposes overview and project/task management editing', () => {
+test('workbench exposes project/task management editing', () => {
   assert.match(source, /function WorkbenchView\(/u)
   for (const action of ['setProjectContext', 'setTaskContext', 'setTaskStatus', 'moveTask', 'createProject', 'createTask', 'deleteProject', 'deleteTask']) {
     assert.ok(source.includes(action), 'workbench action missing: ' + action)
@@ -150,4 +150,23 @@ test('new task creation enters its new-session composer; blank draft sessions st
   assert.match(source, /void createNewSession\(created\)/u)
   assert.match(source, /const hasSession = typeof task\.sessionId === 'string' && task\.sessionId !== ''\s*&& sessions\[task\.sessionId\]\?\.blank !== true/u)
   assert.match(source, /task\.sessionId === null \|\| sessions\[task\.sessionId\]\?\.blank === true/u)
+})
+
+
+test('workbench is a persistent master-detail view with default task selection', () => {
+  assert.match(source, /const WORKBENCH_SELECTION_KEY = 'dsh\.aiDesk\.workbenchSelection'/u)
+  assert.match(source, /function readWorkbenchSelection\(/u)
+  assert.match(source, /function writeWorkbenchSelection\(/u)
+  assert.match(source, /const \[view, setView\] = useState\(null\)/u)
+  assert.match(source, /const \[searchQuery, setSearchQuery\] = useState\(''\)/u)
+  assert.match(source, /className: 'dadw-work'/u)
+  assert.match(source, /className: 'dadw-nav'/u)
+  assert.match(source, /className: 'dadw-editor'/u)
+  assert.match(source, /dadw-navTaskSelected/u)
+  assert.match(source, /placeholder: '搜索项目或任务'/u)
+  assert.match(source, /const sessionTask = tasks\.find\(\(task\) => task\.sessionId === currentSessionId\)/u)
+  assert.match(source, /const stored = readWorkbenchSelection\(\)/u)
+  assert.match(source, /writeWorkbenchSelection\(next\)/u)
+  assert.doesNotMatch(source, /renderOverview/u)
+  assert.doesNotMatch(source, /view\.kind === 'home'/u)
 })
