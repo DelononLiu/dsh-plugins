@@ -425,7 +425,7 @@ test('one project main conversation: link, replace, unlink, and ownership confli
   assert.equal(state.projects[0].mainSessionId, 'main-2')
   state = applyAction(state, { action: 'createTask', projectId: project.id, title: 'task' })
   const taskId = state.tasks[0].id
-  assert.throws(() => applyAction(state, { action: 'linkSession', taskId, sessionId: 'main-2' }), /主对话/)
+  assert.throws(() => applyAction(state, { action: 'linkSession', taskId, sessionId: 'main-2' }), /项目会话/)
   state = applyAction(state, { action: 'linkSession', taskId, sessionId: 'task-session' })
   assert.throws(() => applyAction(state, { action: 'linkMainSession', projectId: project.id, sessionId: 'task-session' }), /已属于任务/)
   state = applyAction(state, { action: 'unlinkMainSession', projectId: project.id, sessionId: 'main-2' })

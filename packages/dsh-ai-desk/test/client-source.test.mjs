@@ -100,10 +100,14 @@ test('runtime StateDot takes over the task leading slot; task status returns whe
   assert.equal((source.match(/renderTaskLeadGlyph\(status, statusMeta, runtime\)/gu) ?? []).length, 3)
 })
 
-test('main conversation and unassigned sessions show runtime StateDot in the leading slot without right-side badges', () => {
+test('project session has no idle icon but keeps runtime StateDot; unassigned sessions also show StateDot', () => {
   assert.match(source, /const runtime = mainSessionId === null \? null : runtimeOf\(mainSessionId\)/u)
   assert.match(source, /const runtime = runtimeOf\(sessionId\)/u)
-  assert.match(source, /runtime === null \? h\(IconNewChatOutlineRegular, \{ size: 16 \}\) : h\(StateDot, \{ state: runtime\.state \}\)/u)
+  assert.match(source, /runtime === null \? null : h\(StateDot, \{ state: runtime\.state \}\)/u)
+  const rowStart = source.indexOf('const renderMainConversation =')
+  const rowEnd = source.indexOf('const renderSubtask =', rowStart)
+  assert.ok(rowStart >= 0 && rowEnd > rowStart, 'project session renderer not found')
+  assert.doesNotMatch(source.slice(rowStart, rowEnd), /IconNewChatOutlineRegular/u)
   assert.equal((source.match(/h\(StateDot, \{ state: runtime\.state \}\)/gu) ?? []).length, 3)
   assert.match(source, /runtime === null \? null : h\('span', \{ className: 'dadp-srOnly' \}, runtime\.label\)/u)
   assert.match(source, /等待审批/u)
@@ -215,7 +219,7 @@ test('project main conversation uses mainSessionId, project-only draft, and a fi
   assert.match(source, /action: 'linkMainSession'/u)
   assert.match(source, /const renderMainConversation = \(project\) =>/u)
   assert.match(source, /children\.push\(renderMainConversation\(project\)\)/u)
-  assert.match(source, /'开始主对话' : '打开主对话'/u)
+  assert.match(source, /'开始项目会话' : '打开项目会话'/u)
   assert.match(source, /project\.mainSessionId/u)
   const start = source.indexOf('function buildProjectDraftPrompt(project)')
   const block = source.slice(start, source.indexOf('function TaskStatusIcon', start))

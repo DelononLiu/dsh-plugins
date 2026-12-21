@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-21：UI 文案定为「项目会话」（原称「主对话」）；内部字段仍为 `mainSessionId`，历史决策正文保留旧称。
+
 ## Problem
 
 一个项目除了任务会话，还需要一个不属于任何任务的「主对话」，用来讨论、酝酿新任务、后续派发。模型里不能把它假装成一个 task（会污染状态、进度、父子关系）。用户先确认设计后问「主会话没看到」——上一轮只做了设计，这次落地。
@@ -29,3 +31,5 @@ Status: implemented
 - 主对话会话被移入某个任务后，项目 mainSessionId 自动清空；之后打开主对话会新建。 
 - 历史数据 v6/v5/v4 读取自动补 mainSessionId null，不丢数据。
 - 搜索标题命中的 projectHit 包括 mainSession 的 displayTitle；`主对话` 行在所有项目（正常搜索/无搜索）都按项目子节点首项渲染。
+
+2026-12-21 补充：项目会话左侧**不再显示 `IconNewChatOutlineRegular` 常规图标**；保留 16px 对齐空槽。会话 running / pendingInteraction / completionFailed / completionUnread 时仍用官方 StateDot 显示运行态（即 doing / 有新消息时保留状态图标）；无运行态时槽内为空。`README` / `DETAIL` / `client-source.test.mjs` 已同步。

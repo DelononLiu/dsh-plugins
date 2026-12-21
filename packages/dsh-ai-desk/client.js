@@ -1039,7 +1039,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             draftError = '新会话已打开，但项目背景未能填入输入框：' + messageOf(reason)
           }
           const linked = await runAction({ action: 'linkMainSession', projectId: project.id, sessionId })
-          if (!linked) setError('新会话已打开，但主对话绑定失败')
+          if (!linked) setError('新会话已打开，但项目会话绑定失败')
           else if (draftError !== '') setError(draftError)
         } catch (reason) {
           setError(messageOf(reason))
@@ -1453,7 +1453,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             key: 'main-conversation', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => { setRowMenu(null); openMainSession(project) },
           }, h(IconNewChatOutlineRegular, { size: 14, 'aria-hidden': true }),
-          project.mainSessionId == null ? '开始主对话' : '打开主对话'))
+          project.mainSessionId == null ? '开始项目会话' : '打开项目会话'))
           items.push(h('button', {
             key: 'rename', type: 'button', role: 'menuitem', className: 'dadp-menuItem',
             onClick: () => beginRename('project', project.id, project.name),
@@ -1747,7 +1747,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           : null
         const selected = mainSessionId !== null && mainSessionId === selectedSessionId
         const open = () => openMainSession(project)
-        const title = mainSessionId === null ? '主对话' : `主对话 · ${titleOf(mainSessionId)}`
+        const title = mainSessionId === null ? '项目会话' : `项目会话 · ${titleOf(mainSessionId)}`
         const runtime = mainSessionId === null ? null : runtimeOf(mainSessionId)
         return h(
           'div',
@@ -1756,7 +1756,7 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
             className: 'dadp-row dadp-projectMainRow' + (selected ? ' dadp-selected' : ''),
             role: 'treeitem',
             tabIndex: 0,
-            'aria-label': mainSessionId === null ? '开始项目主对话' : '打开项目主对话',
+            'aria-label': mainSessionId === null ? '开始项目会话' : '打开项目会话',
             'aria-selected': selected,
             title: runtime === null ? title : `${title} · ${runtime.label}`,
             onClick: open,
@@ -1765,9 +1765,9 @@ html[data-input-modality='keyboard'] [data-dsh-ai-desk-projects] .dadp-row:focus
           h(
             'span',
             { className: 'dadp-lead', 'aria-hidden': true, title: runtime === null ? undefined : runtime.label },
-            runtime === null ? h(IconNewChatOutlineRegular, { size: 16 }) : h(StateDot, { state: runtime.state }),
+            runtime === null ? null : h(StateDot, { state: runtime.state }),
           ),
-          h('span', { className: 'dadp-name' }, '主对话'),
+          h('span', { className: 'dadp-name' }, '项目会话'),
           runtime === null ? null : h('span', { className: 'dadp-srOnly' }, runtime.label),
         )
       }

@@ -30,7 +30,7 @@
 - 任务 / 子任务 `⋯` 菜单的会话动作按是否有**非空白**会话显示：**已绑定**时只显示「解除会话关联」；解除后变成未绑定，菜单只显示「绑定已有会话」。`blank` 草稿会话（刚打开的新会话输入页，首条消息未发送）不算已绑定，同样只显示「绑定已有会话」；点击任务行本身就是新建并绑定，菜单不再重复提供「新建会话并绑定…」。换绑有意走两步：先解除，再点任务行新建或选择已有会话。**「打开会话」不在菜单里**——点任务/子任务整行就会打开（工作台任务详情仍保留按钮）。菜单还有重命名、删除；根任务还有「移动到项目…」，`任务` 行还提供新建子任务。
 - 官方**会话右键菜单 →「关联到任务…」**：弹出项目 / 任务 / 子任务选择器，选择一个节点即把该会话绑定过去（一个会话只属于一个节点）；当前所属的节点标「当前」。
 - **图标/交互照官方「工作区」**：项目行是叠层图标 `IconLayersOutlineRegular`；任务/子任务行左侧是**任务状态图标**（见下）；根任务有子任务时，hover 行首会换成官方展开三角 `IconTriangleRightFillRegular`（16px 图标槽，展开时旋转 90°），**只有这个三角负责展开/收起子任务**。点项目行仍整行展开/收起任务；点任务 / 子任务行的标题或其余区域直接打开它绑定的会话。
-- **项目主对话**：每个项目最多一个 `project.mainSessionId`，它**不是任务**：没有任务状态、不计入 `已完成/总任务数`、不进入任务的父子关系。展开项目后第一行固定是「主对话」：没有会话时点击打开官方新会话输入页，只预填项目背景（`buildProjectDraftPrompt`）并 `linkMainSession` 绑定；已有则打开。项目菜单也有「开始主对话 / 打开主对话」。主对话会话从「未归属会话」中排除；搜索也匹配它的会话标题。一个会话仍只属于一个任务、子任务或项目主对话。
+- **项目会话**：每个项目最多一个 `project.mainSessionId`，它**不是任务**：没有任务状态、不计入 `已完成/总任务数`、不进入任务的父子关系。展开项目后第一行固定是「项目会话」（无状态方块、无常规图标，只占左侧对齐槽）：没有会话时点击打开官方新会话输入页，只预填项目背景（`buildProjectDraftPrompt`）并 `linkMainSession` 绑定；已有则打开。项目菜单也有「开始项目会话 / 打开项目会话」。项目会话从「未归属会话」中排除；搜索也匹配它的会话标题。一个会话仍只属于一个任务、子任务或项目会话。
 - **项目 / 任务上下文**：项目有 `context`；任务/子任务有 `goal`、`context`、`acceptance`（默认空串）。已实现迁移、`setProjectContext` / `setTaskContext`；**工作台的项目/任务详情里有编辑表单**，新建会话的 prompt 会组合这些字段。
 - **任务状态（用户字段）**：每个任务/子任务有 `status`，默认「待办」。三态统一用自绘 16px 圆角方框（官方没有方形 checkbox 图标）：`待办` = 灰色空框；`进行中` = 蓝色空框（约 10% 蓝色底加强可辨）；`已完成` = 绿色实心方框 + 白勾。`⋯` 菜单按当前状态只显示**一个下一步动作**：待办 →「标记为进行中」；进行中 →「标记为已完成」；已完成 →「重新打开（待办）」。绑定会话有运行态时，左侧状态槽临时换成官方 `StateDot`（见「会话运行态」），不改 `status`。
 - **当前任务选中**：用官方主视图会话信号 `sessions.byId[*].retainedBy.mainView` 找到当前会话，对应任务/子任务行加 `.dadp-selected` 背景和 `aria-selected`（和官方 session 行同一个 hover token）；从任务打开会话后选中跟随，切到官方工作区打开同一会话也一样，子任务会话选中对应子任务。**新建任务/子任务成功后**（回车或按钮），先本地选中新节点（`selectedTaskId`），随后自动进入它的 blank 草稿会话输入页；主视图会话换成其它会话或点击任意任务行后清除本地选中、恢复按当前会话高亮。
@@ -39,7 +39,7 @@
 - **未归属会话**：项目列表之后有 `未归属会话 N` 分组；头部与项目行同款（左侧 `IconLayersOutlineRegular` 项目图标、hover 显示折叠三角），无顶部分隔线，**默认折叠**（偏好存 `dsh.aiDesk.collapsedUnassigned`）。展开后列出未绑定任务、非归档、非空白的会话（按最近更新，最多 50）；点行打开会话，hover / 键盘 focus 的链接按钮打开现有「关联到任务…」选择器。搜索激活时临时展开并过滤未归属会话标题。
 - **任务置顶**：任务/子任务菜单有「添加到置顶区 / 从置顶区移除」（`IconGlobeOutlineRegular`，同 dsh-focus-session 的会话置顶文案）；写 `task.pinnedAt`（`pinTask` / `unpinTask`）。任务钉与原有的**会话置顶共存**于 dsh-focus-session 的同一个侧栏「置顶区」：会话置顶行在前，任务行在后（标题 + 任务状态方块 + 所属项目小字）；任务行点击通过 `dsh-ai-desk:open-task` 回到标准任务行为（有会话打开，没会话新建并预填上下文），行尾菜单有「打开任务 / 从置顶区移除」。任务进归档或所属项目归档时不在置顶区显示，恢复后按 pinnedAt 回来；任务置顶不写官方会话 pin。
 - **归档 / 恢复**：项目、任务、子任务都有归档/恢复动作（记 `archivedAt`，不删会话）；归档后默认隐藏（项目归档会隐藏其下节点）。底部「已归档（N）」开关临时显示已归档节点（`.dadp-archivedRow` 变淡并标「已归档」），可恢复。项目进度与总数不计归档任务。
-- **会话运行态**：任务/子任务、项目主对话、未归属会话都在左侧固定 16px 状态槽显示运行态，复用官方工作区会话的 `StateDot`（来自 `@deepseek-ai/dsh-client-ui-primitives`）：`running` → `ongoing`（动画圆环）、`pendingInteraction`（等待审批/等待回答/等待确认）→ `warning`（黄点）、`completionFailed` → `error`（红点）、`completionUnread` → `done`（绿点，有新回复）。有运行态时它占用左侧状态槽：任务/子任务暂时盖住待办/进行中/已完成方框，主对话暂时盖住 `IconNewChatOutlineRegular`，未归属会话暂时盖住气泡；无运行态时恢复原图标。右侧不再显示运行态文字徽标。`status` 不写，只读视觉态；状态通过 `title` 和 `.dadp-srOnly` 文本保留可访问名称。来源是官方 `uiSession.sessionStatus` 快照（客户端 manifest 加 `@deepseek-ai/dsh-client-ui-session-status`）并订阅更新；列表的 `running` 作 fallback。
+- **会话运行态**：任务/子任务、项目会话、未归属会话都在左侧固定 16px 状态槽显示运行态，复用官方工作区会话的 `StateDot`（来自 `@deepseek-ai/dsh-client-ui-primitives`）：`running` → `ongoing`（动画圆环）、`pendingInteraction`（等待审批/等待回答/等待确认）→ `warning`（黄点）、`completionFailed` → `error`（红点）、`completionUnread` → `done`（绿点，有新回复）。有运行态时它占用左侧状态槽：任务/子任务暂时盖住待办/进行中/已完成方框，未归属会话暂时盖住气泡；项目会话**没有常规图标**，只在运行时显示 StateDot；运行结束无变化时留空槽位。右侧不再显示运行态文字徽标。`status` 不写，只读视觉态；状态通过 `title` 和 `.dadp-srOnly` 文本保留可访问名称。来源是官方 `uiSession.sessionStatus` 快照（客户端 manifest 加 `@deepseek-ai/dsh-client-ui-session-status`）并订阅更新；列表的 `running` 作 fallback。
 - **菜单分组 + 工作台入口**：新增「编辑项目信息… / 编辑任务信息…」→ `layout.selectPanel('ai-desk')` 切到工作台并直接定位到该项目的背景/该任务的信息编辑页（`dsh-ai-desk:open-workbench-target` 事件 + pending target；工作台的过滤见上）；菜单用分隔线分成查看/管理、会话、归档/删除等区段。
 - **右侧操作只在 hover / 键盘 focus 时显示**：项目是 `⋯` + 新建任务、任务是 `⋯` + 新建子任务、子任务是 `⋯`；项目常态的任务数在 hover 时让位给动作按钮。
 - **新建/增加图标**：新建项目 → `IconAppsAddOutlineRegular`；新建任务 / 子任务 → `IconListPenOutlineRegular`；选择会话 → `IconLinkOutlineRegular`。
@@ -82,7 +82,7 @@
 - `setProjectContext { projectId, context }` / `setTaskContext { taskId, goal?, context?, acceptance? }`：只接受字符串、两端 trim；任务字段可局部更新；上下文只属于用户，不读 AI TODO。
 - `archiveProject` / `restoreProject` / `archiveTask` / `restoreTask`：写/清 `archivedAt`（不级联修改子任务自己的归档标记；项目归档在视图上隐藏整棵树，恢复后按原状显示）。
 - `pinTask` / `unpinTask`：写/清任务 `pinnedAt`，不修改会话、状态或排序。
-- `linkMainSession { projectId, sessionId }` / `unlinkMainSession { projectId, sessionId }`：绑定/解除项目的单个主对话会话；`linkMainSession` 拒绝已属于任务或其他项目主对话的会话；`moveSession` 移到任务时也会清掉原项目的主对话引用。
+- `linkMainSession { projectId, sessionId }` / `unlinkMainSession { projectId, sessionId }`：绑定/解除项目的单个项目会话；`linkMainSession` 拒绝已属于任务或其他项目会话的会话；`moveSession` 移到任务时也会清掉原项目的项目会话引用。
 - 新建会话草稿由 `buildTaskDraftPrompt(task, project)` 组合：任务标题 + 项目名 / 项目背景 + 任务目标 / 上下文 / 验收标准；空字段省略，全空时只剩任务标题；仍只填草稿不发送。
 - `reorderTask`（`taskId` / `targetTaskId` / `position: before|after`）：只允许同一 `projectId` 且同一 `parentTaskId` 的两个任务节点；在 `tasks` 数组里重排 sibling 顺序（数组顺序即显示顺序，无额外 order 字段）；拒绝跨项目、跨父级及无效 position。
 - 新建排序：`createTask` / `createSubtask` 把新节点插入 `tasks` 数组最前，所以在各自的同级列表里排第一（已有节点的相对顺序不变）；之后仍可用 `reorderTask` / 拖动重排。

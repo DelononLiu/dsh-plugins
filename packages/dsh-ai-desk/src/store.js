@@ -458,7 +458,7 @@ export function applyAction(previous, action) {
       const owner = state.tasks.find((candidate) => candidate.id !== task.id && candidate.sessionId === sessionId)
       if (owner !== undefined) throw new Error(`该会话已属于任务「${owner.title}」`)
       const mainOwner = state.projects.find((candidate) => candidate.mainSessionId === sessionId)
-      if (mainOwner !== undefined) throw new Error(`该会话已属于项目「${mainOwner.name}」的主对话`)
+      if (mainOwner !== undefined) throw new Error(`该会话已属于项目「${mainOwner.name}」的项目会话`)
       if (task.sessionId !== sessionId) {
         task.sessionId = sessionId
         task.updatedAt = at
@@ -493,7 +493,7 @@ export function applyAction(previous, action) {
       const taskOwner = state.tasks.find((candidate) => candidate.sessionId === sessionId)
       if (taskOwner !== undefined) throw new Error(`该会话已属于任务「${taskOwner.title}」`)
       const mainOwner = state.projects.find((candidate) => candidate.id !== project.id && candidate.mainSessionId === sessionId)
-      if (mainOwner !== undefined) throw new Error(`该会话已属于项目「${mainOwner.name}」的主对话`)
+      if (mainOwner !== undefined) throw new Error(`该会话已属于项目「${mainOwner.name}」的项目会话`)
       if (project.mainSessionId !== sessionId) {
         project.mainSessionId = sessionId
         project.updatedAt = at
